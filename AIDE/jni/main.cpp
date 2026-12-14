@@ -1,0 +1,114 @@
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+
+#include <cstdio>
+#include <string>
+
+#include "ani/ani.h"
+
+static bool s_touch_through = false;
+static bool s_block_ss = false;
+static bool s_debug = false;
+static bool s_use_encryption = false;
+static char s_name[96] = "player";
+static float s_speed = 1.0f;
+static bool s_enabled = true;
+
+void ui_main() {
+    ImGuiIO &io = ImGui::GetIO();
+    ImVec2 center(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+    ImGui::SetNextWindowPos(center, ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 22.0f, 0.0f), ImGuiCond_FirstUseEver);
+
+    if (!ImGui::Begin("android-native-imgui")) {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::Text("Built-in helpers");
+
+    if (ImGui::Toggle("Touch through", &s_touch_through)) {
+        setTouchThrough(s_touch_through);
+        notify(s_touch_through ? "Touches pass through the menu"
+                               : "Menu touches are captured",
+               0);
+    }
+
+    if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
+        blockSS(s_block_ss);
+        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", 0);
+    }
+
+    if (ImGui::Toggle("Terminal log", &s_debug)) {
+        debug(s_debug);
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Widgets");
+
+    ImGui::InputText("Name", s_name, sizeof(s_name));
+    ImGui::SliderFloat("Speed", &s_speed, 0.0f, 10.0f, "%.2f");
+    ImGui::Toggle("Enabled", &s_enabled);
+
+    if (ImGui::Button("Info toast")) {
+        notify("This is an info toast", 3);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Warning toast")) {
+        notify("This is a warning toast", 1);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Error toast")) {
+        notify("This is an error toast", 2);
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Config");
+
+    if (ImGui::Button("Save config")) {
+        nlohmann::json data;
+        data["name"] = s_name;
+        data["speed"] = s_speed;
+        data["enabled"] = s_enabled;
+        data["touch_through"] = s_touch_through;
+        saveConfig(data, s_use_encryption);
+        notify("Config saved", 0);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Load config")) {
+        nlohmann::json data = loadConfig();
+        if (data.is_object() && !data.empty()) {
+            s_name[0] = '\0';
+            std::string name = data.value("name", std::string("player"));
+            std::snprintf(s_name, sizeof(s_name), "%s", name.c_str());
+            s_speed = data.value("speed", 1.0f);
+            s_enabled = data.value("enabled", true);
+            s_touch_through = data.value("touch_through", false);
+            setTouchThrough(s_touch_through);
+            notify("Config loaded", 0);
+        } else {
+            notify("No config found", 1);
+        }
+    }
+    ImGui::SameLine();
+    ImGui::Toggle("Encrypt", &s_use_encryption);
+
+    ImGui::TextDisabled("%s", configPath().c_str());
+
+    ImGui::Separator();
+    ImGui::Text("Memory");
+
+    if (ImGui::Button("Test patchWithAsm (no-op)")) {
+        notify("patchWithAsm is available", 3);
+    }
+
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
+    ImGui::End();
+}

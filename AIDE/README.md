@@ -1,11 +1,12 @@
 # AIDE / ndk-build
 
-Everything for the ndk-build path lives in this folder.
+Everything for the native ndk-build path lives in this folder. This layout builds an executable binary; it does not create or require an APK/Java app.
 
 ```
 AIDE/
-  jni/Android.mk        canonical module definition
+  jni/Android.mk        canonical executable module definition
   jni/Application.mk    ABI, platform, STL, flags
+  jni/main.cpp          default AIDE-editable UI source
   build.sh              command-line wrapper around ndk-build
 ```
 
@@ -33,7 +34,9 @@ folders.
 
 ## Build inside AIDE
 
-1. Open the `workspace` folder as an AIDE native project.
+1. Open `AIDE/jni` or the `workspace` folder as an AIDE native NDK project.
+2. Edit `AIDE/jni/main.cpp` for the default executable UI.
+3. Press AIDE's native build/run option; `Android.mk` builds `android-native-imgui` as a PIE executable.
 2. AIDE picks up `workspace/jni/Android.mk`, which includes `AIDE/jni/Android.mk`.
 3. Keep `APP_ABI` in `AIDE/jni/Application.mk` (default `arm64-v8a`) or change it
    to the ABI you need.
