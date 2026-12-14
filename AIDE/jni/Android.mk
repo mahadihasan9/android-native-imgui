@@ -21,8 +21,10 @@ LOCAL_SRC_FILES := \
     $(ROOT)/src/ani/net.cpp \
     $(ROOT)/src/ani/memory.cpp \
     $(ROOT)/src/ani/fonts.cpp \
+    $(ROOT)/src/ani/log.cpp \
     $(ROOT)/src/ani/terminal.cpp \
     $(ROOT)/src/ani/images.cpp \
+    $(wildcard $(ROOT)/libs/mbedtls/library/*.c) \
     $(ROOT)/third_party/imgui/imgui.cpp \
     $(ROOT)/third_party/imgui/imgui_draw.cpp \
     $(ROOT)/third_party/imgui/imgui_tables.cpp \
@@ -58,6 +60,7 @@ LOCAL_C_INCLUDES := \
     $(ROOT)/libs/keystone/include \
     $(ROOT)/libs/imgui-notify \
     $(ROOT)/libs/imgui-toggle \
+    $(ROOT)/libs/mbedtls/include \
     $(ROOT)/libs/nlohmann
 
 LOCAL_CPPFLAGS := \

@@ -62,3 +62,16 @@ cp build/arm64-v8a/keystone-build/llvm/lib/libkeystone.a \
 
 If neither archive exists, the build still succeeds with `-DkNO_KEYSTONE`, and
 `patchWithAsm()` returns `false`.
+
+## HTTPS and embedded assets
+
+`AIDE/jni/Android.mk` compiles the vendored mbedTLS sources through
+`$(wildcard $(ROOT)/libs/mbedtls/library/*.c)` and adds
+`libs/mbedtls/include`, so HTTPS works in AIDE builds as well.
+
+AIDE does not run the CMake embed scripts. `ANI_HAS_EMBEDDED_IMAGES` and
+`ANI_HAS_EMBEDDED_CERTS` are therefore undefined, and the runtime falls back to
+the non-embedded paths: `showImage()` reports that the image is not embedded,
+and the HTTP client relies on the Android system CA store instead of the bundled
+Mozilla roots. Use the CMake build when you need both embedded images and the
+portable CA bundle.

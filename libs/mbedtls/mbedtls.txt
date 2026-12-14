@@ -1,0 +1,11 @@
+name=mbedTLS
+repo=https://github.com/Mbed-TLS/mbedtls
+branch=v2.28.10
+commit=2fc8413bfcb51354c8e679141b17b3f1a5942561
+update=false
+compile=source-glob
+kind=library
+path=libs/mbedtls
+sources=library/*.c
+includes=libs/mbedtls/include
+notes=TLS 1.2 client library with X.509 and PEM support. Used by ani::http for HTTPS.

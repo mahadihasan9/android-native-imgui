@@ -9,4 +9,4 @@ path=src/ani
 includes=include/ani
 header=include/ani/net.h
 sources=src/ani/net.cpp
-notes=Small HTTP/1.1 client for GET, POST, PUT, DELETE with JSON helpers. No TLS, no cookies, no sessions.
+notes=cpr-like HTTP/1.1 client for GET, POST, PUT, PATCH, DELETE and HEAD. HTTP and HTTPS through mbedTLS, JSON helpers, redirects, chunked responses.

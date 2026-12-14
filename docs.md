@@ -1,0 +1,1403 @@
+# android-native-imgui — beginner's guide
+
+This guide starts from zero. It explains what the project does, how a frame is
+built, how the ImGui namespace works, which built-in function takes which
+arguments and what it returns, how to make a window, and how to add a new
+library. Every example in `examples/` is explained at the end.
+
+If you only want to compile and run, read [Quick start](#2-quick-start). If you
+are new to ImGui, read [ImGui in one page](#4-imgui-in-one-page) first.
+
+![android-native-imgui main workspace](docs/preview-main.png)
+
+## Table of contents
+
+1. [What this project is](#1-what-this-project-is)
+2. [Quick start](#2-quick-start)
+3. [How a frame works](#3-how-a-frame-works)
+4. [ImGui in one page](#4-imgui-in-one-page)
+5. [Built-in functions](#5-built-in-functions)
+6. [Terminal input, output and logs](#6-terminal-input-output-and-logs)
+7. [HTTPS and certificates](#7-https-and-certificates)
+8. [Images embedded at build time](#8-images-embedded-at-build-time)
+9. [Every example explained](#9-every-example-explained)
+10. [Create a new window](#10-create-a-new-window)
+11. [Add an example or workspace](#11-add-an-example-or-workspace)
+12. [Add a new library](#12-add-a-new-library)
+13. [Add a new built-in function](#13-add-a-new-built-in-function)
+14. [Build system reference](#14-build-system-reference)
+15. [Troubleshooting and FAQ](#15-troubleshooting-and-faq)
+16. [Architecture and code map](#16-architecture-and-code-map)
+17. [Style rules and license](#17-style-rules-and-license)
+
+---
+
+## 1. What this project is
+
+`android-native-imgui` builds one standalone executable for rooted Android.
+Your program is a single function:
+
+```cpp
+void ui_main();
+```
+
+The engine opens an Android surface, creates an OpenGL ES 3 context, starts Dear
+ImGui, reads touch and keyboard input from `/dev/input`, and calls `ui_main()`
+about 60 times per second. Everything else is optional.
+
+| Part | What it gives you |
+| --- | --- |
+| Dear ImGui 1.93 | Immediate-mode windows and widgets |
+| OpenGL ES 3 + EGL | Rendering without an Android app |
+| `ANativeWindowCreator` | A surface on top of the current app |
+| evdev + uinput | Touch, physical keys and touch passthrough |
+| On-screen keyboard | Text input without an IME |
+| nlohmann/json | JSON config and API bodies |
+| mbedTLS | HTTPS with certificate verification |
+| KittyMemoryEx + Keystone | Runtime memory patches and assembly |
+| imgui-notify + imgui-toggle | Toasts and animated toggles |
+| stb_image | PNG/JPEG decoding from embedded bytes |
+
+The executable is PIE with a static C++ runtime and static third-party code.
+Android graphics is still reached through platform libraries at runtime.
+
+---
+
+## 2. Quick start
+
+### Build
+
+```sh
+cd android-native-imgui
+make              # interactive menu
+make all          # both workspaces and every example
+make ITEM=3       # one item from the menu
+make main         # only the two workspace binaries
+```
+
+The NDK is found automatically. If it is not found:
+
+```sh
+make NDK=/path/to/android-ndk
+make check        # prints the detected NDK and library status
+```
+
+Output goes to `build/<abi>/` and `build/<abi>/examples/`.
+
+### Run on the device
+
+```sh
+adb push build/arm64-v8a/android-native-imgui /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/android-native-imgui
+adb shell su -c /data/local/tmp/android-native-imgui
+```
+
+For terminal input and live terminal logs, run it from an interactive shell:
+
+```sh
+adb shell
+su
+cd /data/local/tmp
+./android-native-imgui
+```
+
+From Termux or MT Manager, the same thing works with `su -c`.
+
+### Your first edit
+
+Open `workspace/main.cpp`, change a label, and rebuild:
+
+```sh
+make main
+adb push build/arm64-v8a/android-native-imgui /data/local/tmp/
+```
+
+The menu and CMake target list update automatically when you add a `.cpp` file to
+`workspace/` or `examples/`.
+
+---
+
+## 3. How a frame works
+
+The engine loop inside `src/ani/engine.cpp` does this for every frame:
+
+```text
+read touch/keyboard input
+ImGui_ImplOpenGL3_NewFrame()
+ImGui::NewFrame()
+ui_main()                 <-- your code
+virtualKeyboard()         <-- on-screen keyboard, engine-owned
+ImGui::RenderNotifications()
+ImGui::Render()
+present the frame
+sleep until ~60 FPS
+```
+
+Two consequences:
+
+1. **`ui_main()` is called continuously.** Do not write `while` loops or sleep
+   inside it. Save state in `static` variables or globals.
+2. **Every widget call is temporary.** A widget exists only for the frame in
+   which you call it. Re-declare it every frame; ImGui keeps its state (open,
+   active, value) internally.
+
+The notifications and the on-screen keyboard are drawn by the engine after
+`ui_main()`, so do not call `ImGui::Render()` or `ImGui::EndFrame()` yourself.
+
+---
+
+## 4. ImGui in one page
+
+### 4.1 The `ImGui::` namespace
+
+Dear ImGui puts its functions inside the `ImGui` namespace:
+
+```cpp
+ImGui::Text("hello");                 // function in namespace ImGui
+ImGui::Button("Save");                // returns bool
+ImGuiIO &io = ImGui::GetIO();         // ImGuiIO lives in namespace ImGui too
+```
+
+Math types such as `ImVec2`, `ImVec4` and `ImU32` are global types declared by
+`imgui.h`; they are written without `ImGui::`:
+
+```cpp
+ImVec2 pos(24.0f, 120.0f);
+ImVec4 red(1.0f, 0.2f, 0.2f, 1.0f);
+```
+
+You do not need to include ImGui yourself. `ani/ani.h` already includes:
+
+```cpp
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "imgui_notify.h"
+#include "imgui_toggle.h"
+#include "ani/net.h"
+#include "ani/keyboard.h"
+```
+
+So `ImGui::`, `ImGui::Toggle`, `notify`, `ani::http`, `KittyMemoryEx` and the
+built-ins are all available after `#include "ani/ani.h"`.
+
+### 4.2 The smallest window
+
+```cpp
+#include "ani/ani.h"
+
+void ui_main() {
+    ImGui::Begin("Hello");
+    ImGui::Text("This is a window.");
+    ImGui::End();
+}
+```
+
+`ImGui::Begin()` returns `false` when the window is collapsed or fully clipped.
+The safe pattern is:
+
+```cpp
+if (ImGui::Begin("Hello")) {
+    ImGui::Text("Visible content");
+}
+ImGui::End();            // always call End(), even if Begin() returned false
+```
+
+Windows are identified by their title. A second window with the same title in
+the same frame is an error; use a unique title or the `##id` syntax:
+
+```cpp
+ImGui::Begin("Player##left");
+ImGui::Begin("Player##right");
+```
+
+### 4.3 Widgets and return values
+
+Most interactive widgets return `bool`: `true` only on the frame the user
+confirms the action.
+
+| Call | Returns | Notes |
+| --- | --- | --- |
+| `ImGui::Text("...", ...)` | `void` | printf-style formatting |
+| `ImGui::TextWrapped(...)` | `void` | wraps to the window width |
+| `ImGui::TextDisabled(...)` | `void` | dimmed helper text |
+| `ImGui::Button("Save")` | `bool` | true on click/tap |
+| `ImGui::Checkbox("On", &flag)` | `bool` | writes the new value |
+| `ImGui::Toggle("On", &flag)` | `bool` | animated toggle from imgui-toggle |
+| `ImGui::SliderFloat("Speed", &v, 0, 10)` | `bool` | writes the new value |
+| `ImGui::SliderInt("Count", &n, 1, 16)` | `bool` | integer slider |
+| `ImGui::InputText("Name", buffer, size)` | `bool` | UTF-8 buffer, fixed size |
+| `ImGui::InputInt("Age", &n)` | `bool` | numeric text field |
+| `ImGui::Combo("Mode", &index, items, count)` | `bool` | drop-down |
+| `ImGui::ColorEdit4("Color", values)` | `bool` | RGBA editor |
+
+Example:
+
+```cpp
+static int count = 0;
+
+if (ImGui::Button("Tap me")) {
+    ++count;
+}
+ImGui::Text("count = %d", count);
+```
+
+`SameLine()`, `Separator()`, `Spacing()` and `ProgressBar()` change layout and
+do not return a value.
+
+### 4.4 Layout and next-window settings
+
+Next-window settings apply to the **next** `Begin()`:
+
+```cpp
+ImGui::SetNextWindowPos(ImVec2(40.0f, 120.0f), ImGuiCond_FirstUseEver);
+ImGui::SetNextWindowSize(ImVec2(600.0f, 400.0f), ImGuiCond_FirstUseEver);
+ImGui::Begin("Panel");
+```
+
+`ImGuiCond_FirstUseEver` means "use this only the first time"; after that the
+user can move and resize the window. Use `ImGuiCond_Always` only when you really
+want to force a position every frame.
+
+Inside a window you can use:
+
+```cpp
+ImGui::BeginChild("scroll", ImVec2(0, 200), ImGuiChildFlags_Borders);
+ImGui::Text("scrollable content");
+ImGui::EndChild();
+```
+
+Tabs:
+
+```cpp
+if (ImGui::BeginTabBar("tabs")) {
+    if (ImGui::BeginTabItem("Visuals")) {
+        ImGui::Text("visual settings");
+        ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem("Misc")) {
+        ImGui::Text("other settings");
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+}
+```
+
+Tables, trees, popups and modals are part of ImGui and can be used directly; the
+official demo window (`ImGui::ShowDemoWindow()`) is available in
+`workspace/tmp.cpp` and is the best live reference.
+
+### 4.5 State must live outside the frame
+
+```cpp
+static bool enabled = true;       // survives frames
+static float speed = 1.0f;
+static char name[64] = "player";
+
+void ui_main() {
+    ImGui::Checkbox("Enabled", &enabled);
+    ImGui::SliderFloat("Speed", &speed, 0.0f, 10.0f);
+    ImGui::InputText("Name", name, sizeof(name));
+}
+```
+
+A local variable would be re-created every frame and the widget would never keep
+its value. Use `static`, a global, or a value loaded from config.
+
+### 4.6 Labels and IDs
+
+The label is both what the user sees and the widget ID. Two widgets with the same
+label in the same window collide. Fix it in one of these ways:
+
+```cpp
+ImGui::Button("Save##left");
+ImGui::Button("Save##right");     // same visible text, different ID
+ImGui::PushID(index);
+ImGui::Button("Delete");          // unique inside this ID scope
+ImGui::PopID();
+```
+
+`##` and everything after it is hidden from the visible label.
+
+### 4.7 Colors and style
+
+```cpp
+ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.2f, 1.0f), "warning");
+
+ImGuiStyle &style = ImGui::GetStyle();
+style.WindowRounding = 10.0f;
+style.FramePadding = ImVec2(8.0f, 6.0f);
+```
+
+The project theme is applied in `src/ani/fonts.cpp` with `applyTheme()`.
+`11_custom_theme.cpp` shows runtime style switching.
+
+### 4.8 Common beginner mistakes
+
+| Mistake | Fix |
+| --- | --- |
+| `Begin()` without `End()` | Always call `End()` after `Begin()` |
+| State in a local variable | Use `static` or global state |
+| Same window title twice | Use unique titles or `##id` |
+| Same widget label twice | Use `##id` or `PushID`/`PopID` |
+| `return` before `End()` | Put `End()` before returning, or use the safe pattern |
+| Calling `ImGui::Render()` | The engine does it for you |
+| Doing HTTP or sleeps in `ui_main` | It blocks the UI; keep requests short or move them to a worker |
+
+---
+
+## 5. Built-in functions
+
+Everything below is declared in `include/ani/ani.h`.
+
+### 5.1 Lifecycle and display
+
+```cpp
+void ui_main();
+void ani::requestExit();
+void ani::run();
+bool ani::touchThrough();
+int ani::screenWidth();
+int ani::screenHeight();
+```
+
+| Function | Arguments | Returns | Description |
+| --- | --- | --- | --- |
+| `ui_main()` | none | `void` | Your frame callback. Implement it exactly once. |
+| `ani::requestExit()` | none | `void` | Stops the render loop after the current frame. |
+| `ani::run()` | none | `void` | Starts the engine. Already called by `src/entry.cpp`; do not call it from `ui_main()`. |
+| `ani::touchThrough()` | none | `bool` | Current touch-passthrough value. |
+| `ani::screenWidth()` | none | `int` | Surface width in pixels. |
+| `ani::screenHeight()` | none | `int` | Surface height in pixels. |
+
+### 5.2 Touch and screenshots
+
+```cpp
+void setTouchThrough(bool enable);
+void blockSS(bool enable);
+```
+
+`setTouchThrough(false)` (default) keeps a gesture that starts on a menu window
+inside the menu. A gesture that starts outside every window passes through to the
+app underneath. `setTouchThrough(true)` forwards every touch to the app while the
+menu still receives it.
+
+`blockSS(true)` recreates the surface with `FLAG_SECURE`, which blocks
+screenshots and screen recording. `blockSS(false)` removes it. Surface recreation
+resets ImGui state (window positions, active inputs), so expect one flicker.
+
+### 5.3 Automatic logs: `debug(bool)`
+
+```cpp
+void debug(bool enable);
+```
+
+The engine logs display setup, fonts, input devices, gestures, config, HTTP,
+memory patches and shutdown. These messages always go to logcat:
+
+```sh
+adb logcat -s android-native-imgui:V
+```
+
+`debug(true)` mirrors the **same automatic messages** to stderr. `debug(false)`
+stops the mirror. A normal launch leaves the terminal clean. `ANI_DEBUG=1`
+enables the mirror from startup.
+
+```cpp
+debug(true);
+```
+
+`debug()` does not affect your own `LOGI()`/`LOGW()`/`LOGE()`/`LOGD()` calls.
+
+### 5.4 Explicit logs: `LOGI`, `LOGW`, `LOGE`, `LOGD`
+
+```cpp
+void LOGI(const char *format, ...);
+void LOGW(const char *format, ...);
+void LOGE(const char *format, ...);
+void LOGD(const char *format, ...);
+```
+
+They take printf-style arguments, always print when called, and also go to
+logcat. On a terminal, the label is colored:
+
+- `LOGI` — green `[INFO]`
+- `LOGW` — yellow `[WARN]`
+- `LOGE` — red `[ERROR]`
+- `LOGD` — cyan `[DEBUG]`
+
+ANSI colors are omitted automatically when stderr is redirected to a file.
+
+```cpp
+LOGI("loaded %d entries", count);
+LOGW("retrying in %d ms", delay);
+LOGE("patch failed at 0x%llx", static_cast<unsigned long long>(address));
+```
+
+### 5.5 Config
+
+```cpp
+void saveConfig(const nlohmann::json &data, bool encrypted = false);
+nlohmann::json loadConfig();
+std::string configPath();
+```
+
+`saveConfig()` writes `<directory of the executable>/config/config.json`.
+`encrypted = false` writes readable JSON. `encrypted = true` writes the `ANI1`
+format: ChaCha20 with a project key, a random nonce and a truncated SHA-256 tag.
+
+`loadConfig()` detects `ANI1` and decrypts automatically. It returns an empty
+JSON object when the file is missing or invalid. `configPath()` returns the
+absolute path, useful for display and debugging.
+
+```cpp
+nlohmann::json data;
+data["name"] = name;
+data["speed"] = speed;
+saveConfig(data, true);
+
+nlohmann::json loaded = loadConfig();
+std::string name = loaded.value("name", std::string("player"));
+float speed = loaded.value("speed", 1.0f);
+```
+
+### 5.6 Notifications
+
+```cpp
+void notify(const char *message, int type = 0, int duration_ms = 3000);
+```
+
+| `type` | Toast |
+| --- | --- |
+| `0` | success |
+| `1` | warning |
+| `2` | error |
+| `3` or anything else | info |
+
+The engine renders the toast queue after `ui_main()`. Do not render notifications
+yourself.
+
+```cpp
+notify("Config saved", 0);
+notify("File not found", 2, 5000);
+```
+
+### 5.7 Terminal input and output
+
+```cpp
+std::string readTerminal();
+bool readTerminal(std::string &line);
+void writeTerminal(const std::string &text);
+void writeTerminal(const char *text);
+```
+
+These functions use the real process terminal, never an ImGui window.
+
+- `readTerminal()` polls stdin without blocking.
+- `readTerminal(std::string &line)` returns `true` when a complete line was read.
+  Use this overload if an empty line must be distinguished from "no line yet".
+- `writeTerminal()` appends a newline and flushes stdout.
+
+```cpp
+std::string line;
+while (readTerminal(line)) {
+    writeTerminal("echo: " + line);
+}
+```
+
+See [Terminal input, output and logs](#6-terminal-input-output-and-logs).
+
+### 5.8 Embedded images
+
+```cpp
+void showImage(const char *path, float height = 0.0f, float width = 0.0f);
+```
+
+`showImage()` creates its own ImGui window and draws an embedded PNG or JPEG.
+
+- `height` and `width` are in pixels.
+- Both zero: native image size.
+- One zero: preserve aspect ratio from the other dimension.
+- The path can be the full build path, a suffix, or just the file name.
+
+```cpp
+showImage("sample.png", 160.0f, 0.0f);
+showImage("assets/images/sample.jpg", 200.0f, 0.0f);
+```
+
+Images are compiled into the executable. No file is opened at runtime. See
+[Images embedded at build time](#8-images-embedded-at-build-time).
+
+### 5.9 HTTP and HTTPS
+
+```cpp
+ani::http::Response ani::http::get(url, headers = {});
+ani::http::Response ani::http::post(url, body, headers = {});
+ani::http::Response ani::http::put(url, body, headers = {});
+ani::http::Response ani::http::patch(url, body, headers = {});
+ani::http::Response ani::http::del(url, headers = {});
+ani::http::Response ani::http::head(url, headers = {});
+ani::http::Response ani::http::request(method, url, body = {},
+                                       headers = {}, timeout_ms = 10000);
+```
+
+`ani::http::Headers` is `std::map<std::string, std::string>`. Responses use
+lower-case header keys.
+
+| `Response` member | Type | Meaning |
+| --- | --- | --- |
+| `status` | `int` | HTTP status, `0` if the request failed |
+| `headers` | `Headers` | lower-case response headers |
+| `body` | `std::string` | raw response body |
+| `error` | `std::string` | empty on success, reason on failure |
+| `ok()` | `bool` | `status >= 200 && status < 300` |
+| `json()` | `nlohmann::json` | parsed body, or `{}` if parsing fails |
+
+```cpp
+ani::http::Response r =
+    ani::http::get("https://httpbin.org/anything", {{"Accept", "application/json"}});
+if (!r.error.empty()) {
+    LOGE("request failed: %s", r.error.c_str());
+} else {
+    LOGI("HTTP %d, %zu bytes", r.status, r.body.size());
+    nlohmann::json data = r.json();
+}
+```
+
+HTTPS is real TLS, not a placeholder. See [HTTPS and certificates](#7-https-and-certificates).
+
+### 5.10 Memory patches
+
+```cpp
+namespace KittyMemoryEx {
+KittyMemoryMgr &mem();
+MemoryPatch asmPatch(uintptr_t address, const std::string &asm_code);
+MemoryPatch hexPatch(uintptr_t address, const std::string &hex);
+MemoryPatch bytesPatch(uintptr_t address, const void *data, size_t size);
+bool patchWithAsm(uintptr_t address, const std::string &asm_code);
+}
+```
+
+Example flow:
+
+```cpp
+MemoryPatch patch = KittyMemoryEx::asmPatch(address, "mov x0, #0\nret");
+if (patch.isValid() && patch.Modify()) {
+    notify("patched", 0);
+}
+```
+
+`patchWithAsm()` assembles with Keystone and applies the patch in one call.
+`MemoryPatch` is the KittyMemoryEx class, not namespaced. `get_PatchSize()`,
+`Restore()`, `get_OriginalBytes()` and the other KittyMemoryEx methods are
+available. `14_memory_hex_bytes.cpp` patches a live variable in the process so you
+can experiment safely.
+
+### 5.11 Keyboard helpers
+
+```cpp
+namespace ani {
+void virtualKeyboard();
+void keyboardTap(float x, float y);
+}
+```
+
+`virtualKeyboard()` is called by the engine after `ui_main()`; you do not need to
+call it. `keyboardTap()` is the entry used by the input layer to forward a tap to
+the on-screen keyboard. Text fields open the keyboard automatically when tapped.
+A physical keyboard is also mapped from evdev.
+
+---
+
+## 6. Terminal input, output and logs
+
+### Starting from a terminal
+
+The application is a normal process with a normal terminal. Start it from an
+interactive shell, not from a detached background command:
+
+```sh
+# Linux host, over adb
+adb shell
+su
+cd /data/local/tmp
+./android-native-imgui
+```
+
+```sh
+# Termux or MT Manager terminal
+su
+cd /data/local/tmp
+./android-native-imgui
+```
+
+The Android window opens while the shell remains attached to the process. Type
+in that shell; `readTerminal()` receives complete lines. Anything you pass to
+`writeTerminal()` appears in that same shell.
+
+### Why the terminal may look empty
+
+By design the engine does not spam the terminal with its automatic logs. You have
+two independent ways to get output:
+
+1. Call `LOGI()`, `LOGW()`, `LOGE()` or `LOGD()` in your code. They always print.
+2. Call `debug(true)` (or launch with `ANI_DEBUG=1`) to mirror the engine's
+   automatic logs.
+
+If neither is active, only your explicit `writeTerminal()` output appears.
+logcat always receives everything, regardless of the terminal settings:
+
+```sh
+adb logcat -s android-native-imgui:V
+```
+
+### Piped input
+
+Pipes and files work because the helpers only need stdin/stdout:
+
+```sh
+printf 'first\nsecond\n' | ./example_16_image_terminal
+```
+
+In that case stdin is not a TTY, so ANSI colors and line echo come from the
+terminal driver rather than the app. Use `LOGI`/`LOGE` even when piped; the
+labels stay readable and the colors are skipped.
+
+### Passwords and hidden input
+
+`readTerminal()` reads through the normal terminal line discipline. If you want
+to hide typed characters, switch the terminal to no-echo mode yourself with
+`termios` before reading and restore it afterwards. The helper API intentionally
+does not change terminal modes because that would also affect the shell after the
+app exits.
+
+---
+
+## 7. HTTPS and certificates
+
+HTTPS is implemented with **mbedTLS 2.28**, which provides TLS 1.2, X.509 chain
+verification and SNI. The same `ani::http` functions work for `http://` and
+`https://` URLs.
+
+### What is verified
+
+- The server certificate chain must lead to a trusted root.
+- The host name in the URL must match the certificate CN or SAN.
+- Expiry is checked against the device clock.
+- Failed verification fills `response.error` and returns no body.
+
+### Where roots come from
+
+Two sources are combined:
+
+1. The Android system store: `/system/etc/security/cacerts`, plus
+   `/etc/security/cacerts` and `/data/misc/keychain/cacerts-added` when present.
+2. A Mozilla CA bundle embedded into the executable from
+   `assets/certs/ca-bundle.pem`.
+
+The embedded bundle makes HTTPS work even if the system store is unreadable or
+missing on a modified ROM. To update it, replace `assets/certs/ca-bundle.pem`
+with a fresh `ca-certificates.crt` and rebuild.
+
+### Supported behaviour
+
+| Feature | Supported |
+| --- | --- |
+| GET, POST, PUT, PATCH, DELETE, HEAD | yes |
+| HTTPS with TLS 1.2 | yes |
+| SNI and host verification | yes |
+| Redirect following (up to 5 hops) | yes |
+| Chunked responses | yes |
+| Content-Length | yes |
+| HTTP/2 | no |
+| Cookies and cookie jar | no |
+| Proxy | no |
+| Asynchronous/streaming requests | no |
+
+Requests are synchronous. A slow server blocks `ui_main()` for up to the timeout
+(10 seconds by default). For long requests, run them on a worker thread and pick
+up the result in `ui_main()`.
+
+### Test endpoints
+
+```cpp
+// simple GET
+ani::http::Response r1 = ani::http::get("https://example.com/");
+
+// echoes method, headers and JSON body
+ani::http::Response r2 = ani::http::post(
+    "https://httpbin.org/anything",
+    "{\"name\":\"imgui\",\"value\":42}",
+    {{"Content-Type", "application/json"}});
+```
+
+`13_http_rest.cpp` exercises all of these on the device.
+
+---
+
+## 8. Images embedded at build time
+
+Put PNG or JPEG files in `assets/images/`, run `make`, and the CMake script
+`cmake/embed_images.cmake` converts them into C++ byte arrays inside
+`build/<abi>/generated/embedded_images.cpp`. The file is linked into the
+executable.
+
+```text
+assets/images/*.png|jpg|jpeg
+        |
+        v
+cmake/embed_images.cmake
+        |
+        v
+build/<abi>/generated/embedded_images.cpp
+        |
+        v
+showImage("sample.png", height, width)
+```
+
+At runtime `showImage()`:
+
+1. Finds the image by full path, path suffix or file name.
+2. Decodes the embedded bytes with stb_image (PNG/JPEG only).
+3. Uploads one OpenGL texture per image and caches it.
+4. Draws it in its own auto-sized window.
+
+No file is opened after the build. You can delete or move the original image and
+the binary still works. Textures are released when the surface is recreated by
+`blockSS()`.
+
+Sizing rules:
+
+| `height` | `width` | Result |
+| --- | --- | --- |
+| `0` | `0` | native pixel size |
+| `> 0` | `0` | height fixed, width keeps aspect ratio |
+| `0` | `> 0` | width fixed, height keeps aspect ratio |
+| `> 0` | `> 0` | exact size |
+
+AIDE builds do not run the embed step, so `showImage()` shows a
+"not embedded" message there. Use the CMake build for embedded images.
+
+![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)
+
+---
+
+## 9. Every example explained
+
+All examples are standalone files in `examples/`. Each one defines `ui_main()`.
+Build one with `make ITEM=<n>` or open the interactive menu with `make`.
+
+| # | File | Demonstrates | Libraries/functions |
+| --- | --- | --- | --- |
+| 1 | `01_hello_menu.cpp` | window, pid, exit | `ImGui::Begin`, `ani::requestExit` |
+| 2 | `02_button_toggle.cpp` | buttons, counter, toggle | `ImGui::Button`, `ImGui::Toggle`, `setTouchThrough`, `notify` |
+| 3 | `03_slider_color.cpp` | sliders, color picker, drawing | `SliderFloat`, `ColorEdit4`, `GetForegroundDrawList` |
+| 4 | `04_tabs_menu.cpp` | tab bar with three pages | `BeginTabBar`, `BeginTabItem`, `notify` |
+| 5 | `05_notify_menu.cpp` | all toast types | `notify` |
+| 6 | `06_config_menu.cpp` | plain and encrypted config | `saveConfig`, `loadConfig`, `configPath` |
+| 7 | `07_http_get.cpp` | HTTP/HTTPS GET and JSON | `ani::http::get`, `json()` |
+| 8 | `08_memory_patch.cpp` | assemble and apply a patch | `asmPatch`, `patchWithAsm` |
+| 9 | `09_keyboard_input.cpp` | text, number and multiline input | `InputText`, `InputInt`, `InputFloat` |
+| 10 | `10_touch_through.cpp` | passthrough and screenshot blocking | `setTouchThrough`, `blockSS`, `ani::touchThrough` |
+| 11 | `11_custom_theme.cpp` | runtime style switching | `StyleColorsDark/Light/Classic` |
+| 12 | `12_multi_window.cpp` | several independent windows | `SetNextWindowPos`, `Begin` |
+| 13 | `13_http_rest.cpp` | HTTPS REST methods | `get/post/put/patch/del`, `Response::json` |
+| 14 | `14_memory_hex_bytes.cpp` | hex and byte patches | `hexPatch`, `bytesPatch`, `Modify` |
+| 15 | `15_display_control.cpp` | screen info and display controls | `screenWidth`, `screenHeight`, `blockSS` |
+| 16 | `16_image_terminal.cpp` | embedded images, terminal I/O, colors | `showImage`, `readTerminal`, `writeTerminal`, `LOGI` |
+
+### 1–5: basic widgets
+
+`01_hello_menu.cpp` is the smallest useful program: one window, a pid line and a
+button that calls `ani::requestExit()`.
+
+`02_button_toggle.cpp` counts button taps and demonstrates `ImGui::Toggle`.
+Toggling "Touch through" calls `setTouchThrough()` and shows a toast.
+
+`03_slider_color.cpp` edits floats and a color, then paints a translucent
+rectangle with `ImGui::GetForegroundDrawList()`.
+
+`04_tabs_menu.cpp` uses `BeginTabBar` / `BeginTabItem` / `EndTabItem` to build
+three pages inside one window.
+
+`05_notify_menu.cpp` has one button for each toast type: success, warning, error
+and info.
+
+### 6: config
+
+`06_config_menu.cpp` reads a name, level and encryption flag, then calls
+`saveConfig(data, encrypted)`. "Load" calls `loadConfig()` and repopulates the
+widgets. The path shown by `configPath()` is next to the executable, not a fixed
+Android path.
+
+### 7 and 13: HTTP and HTTPS
+
+`07_http_get.cpp` focuses on GET and JSON parsing. `13_http_rest.cpp` sends GET,
+POST, PUT, PATCH and DELETE to `https://httpbin.org/anything` and prints the
+returned JSON. Both go through the same `ani::http` layer and verify TLS
+certificates.
+
+### 8 and 14: memory
+
+`08_memory_patch.cpp` takes a hex address and ARM64 assembly, then assembles and
+patches. `14_memory_hex_bytes.cpp` patches a live `unsigned int` in the process
+using `hexPatch()` and `bytesPatch()`, so you can watch the value change without
+touching another app.
+
+### 9: keyboard
+
+`09_keyboard_input.cpp` shows every text widget variant. Tap a field and the
+on-screen keyboard appears at the bottom; the physical keyboard also works.
+
+### 10 and 15: display control
+
+`10_touch_through.cpp` and `15_display_control.cpp` toggle touch passthrough,
+screenshot blocking, and read screen dimensions. They show the difference between
+"menu captures this gesture" and "every touch is forwarded".
+
+### 11: theme
+
+`11_custom_theme.cpp` switches between the dark, light and classic ImGui styles
+at runtime, with sample widgets to compare.
+
+### 12: windows
+
+`12_multi_window.cpp` creates three extra windows with independent visibility
+flags. It is the template for building a multi-panel overlay.
+
+### 16: images and terminal
+
+`16_image_terminal.cpp` shows the embedded PNG/JPG samples, echoes lines typed in
+the real terminal back to that terminal, and has buttons for `LOGI`, `LOGW`,
+`LOGE` and `LOGD`. Run it from an interactive shell to see the terminal side.
+
+---
+
+## 10. Create a new window
+
+A complete, copy-pasteable example:
+
+```cpp
+#include "ani/ani.h"
+
+static bool show_details = false;
+
+void ui_main() {
+    ImGui::SetNextWindowPos(ImVec2(40.0f, 120.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(620.0f, 0.0f), ImGuiCond_FirstUseEver);
+
+    if (ImGui::Begin("My panel")) {
+        ImGui::Text("Hello from my panel");
+
+        if (ImGui::Button("Toggle details")) {
+            show_details = !show_details;
+        }
+
+        if (show_details) {
+            ImGui::Separator();
+            ImGui::TextWrapped("Details are visible.");
+        }
+    }
+    ImGui::End();
+}
+```
+
+Rules:
+
+1. Every `Begin()` needs an `End()`.
+2. Use a unique title.
+3. Keep state global/static.
+4. Do not call `Render()` or `EndFrame()`.
+5. If you return early, call `End()` first.
+
+A second window:
+
+```cpp
+if (show_details) {
+    ImGui::SetNextWindowPos(ImVec2(520.0f, 160.0f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Details", &show_details)) {
+        ImGui::Text("Extra panel");
+    }
+    ImGui::End();
+}
+```
+
+Passing `&show_details` as the second argument adds a close button that clears
+the flag.
+
+### Modal example
+
+```cpp
+static bool open_modal = false;
+
+if (ImGui::Button("Open")) {
+    open_modal = true;
+}
+if (open_modal) {
+    ImGui::OpenPopup("Confirm");
+    open_modal = false;
+}
+if (ImGui::BeginPopupModal("Confirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::Text("Are you sure?");
+    if (ImGui::Button("Yes")) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("No")) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+```
+
+---
+
+## 11. Add an example or workspace
+
+1. Create a `.cpp` file in `examples/` or `workspace/`.
+2. Include `ani/ani.h`.
+3. Implement `void ui_main()`.
+4. Run `make` and pick the new menu entry, or `make all`.
+
+```cpp
+#include "ani/ani.h"
+
+void ui_main() {
+    ImGui::Begin("My example");
+    ImGui::Text("It was detected automatically.");
+    ImGui::End();
+}
+```
+
+Naming rules:
+
+| Location | File | Output |
+| --- | --- | --- |
+| `workspace/main.cpp` | special | `build/<abi>/android-native-imgui` |
+| `workspace/anything.cpp` | any | `build/<abi>/android-native-imgui-anything` |
+| `examples/17_my_demo.cpp` | any | `build/<abi>/examples/example_17_my_demo` |
+
+No Makefile or CMakeLists edit is needed. CMake uses `CONFIGURE_DEPENDS` and the
+menu script globs the same directories.
+
+---
+
+## 12. Add a new library
+
+A "library" here is any third-party source tree placed under `libs/` or
+`third_party/`, plus a `.txt` metadata file describing how to build and update
+it.
+
+### 12.1 Choose a build rule
+
+| `compile=` | Use when | CMake wiring |
+| --- | --- | --- |
+| `header-only` | only `.h`/`.hpp` files | add an include directory |
+| `source-glob` | `.c`/`.cpp` files compiled from source | `add_library(...)` or add sources to `ani_core` |
+| `built-in` | code lives in `src/ani/` and is part of the engine | add to `ANI_SOURCES` |
+| `bundled-archive-or-cmake-external` | a prebuilt `.a` with an optional source build | imported target or `ExternalProject` |
+
+### 12.2 Metadata format
+
+Create `libs/<name>/<name>.txt`:
+
+```ini
+name=Example Library
+repo=https://github.com/example/example
+branch=main
+commit=0123456789abcdef0123456789abcdef01234567
+update=true
+compile=source-glob
+kind=library
+path=libs/example
+sources=src/*.c
+includes=libs/example/include
+notes=What it does and why the project needs it.
+```
+
+Keys used by `scripts/check.sh` and `scripts/update.sh`:
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `name` | yes | display name |
+| `path` | yes | directory relative to the project root |
+| `repo` | for updates | git URL |
+| `branch` | for updates | branch or tag |
+| `commit` | recommended | pinned commit for humans/CI |
+| `update` | yes | `true` allows `make update` to refresh it |
+| `compile` | yes | build rule label |
+| `files` | optional | comma-separated files for a partial update |
+| `includes` | recommended | include directories |
+| `sources` | for source libs | glob used by the build |
+| `notes` | recommended | one-line description |
+
+### 12.3 Wire it into CMake
+
+Header-only example:
+
+```cmake
+set(ANI_EXAMPLE "${ANI_ROOT}/libs/example")
+target_include_directories(ani_core PUBLIC "${ANI_EXAMPLE}/include")
+```
+
+Source-glob example:
+
+```cmake
+file(GLOB ANI_EXAMPLE_SOURCES "${ANI_ROOT}/libs/example/src/*.c")
+add_library(ani_example STATIC ${ANI_EXAMPLE_SOURCES})
+target_include_directories(ani_example PUBLIC "${ANI_ROOT}/libs/example/include")
+target_link_libraries(ani_core PUBLIC ani_example)
+```
+
+`ani_core` is an object library; libraries linked to it are propagated to every
+workspace and example executable.
+
+### 12.4 Wire it into AIDE
+
+Edit `AIDE/jni/Android.mk`:
+
+```make
+LOCAL_SRC_FILES += \
+    $(wildcard $(ROOT)/libs/example/src/*.c)
+
+LOCAL_C_INCLUDES += \
+    $(ROOT)/libs/example/include
+```
+
+If the library is prebuilt, add it to `LOCAL_LDLIBS` or link it as a prebuilt
+static library module. Keep the CMake build and the AIDE build in sync.
+
+### 12.5 Update and verify
+
+```sh
+make check     # sees the metadata and checks the path
+make update    # only when update=true
+make main      # compile
+make aide      # optional ndk-build check
+```
+
+### 12.6 Real examples in this repository
+
+- `libs/imgui-notify` — header-only, copied from the upstream example folder.
+- `libs/imgui-toggle` — source-glob, four `.cpp` files.
+- `libs/nlohmann` — header-only, single `json.hpp`.
+- `libs/kittymemoryex` — source library with a relocatable `KittyMemoryEx/`
+  subdirectory.
+- `libs/keystone` — prebuilt archive bundled inside KittyMemoryEx, with an
+  optional `ExternalProject` source build.
+- `libs/mbedtls` — source-glob TLS library compiled through CMake and ndk-build.
+- `libs/http` — built-in engine code with metadata that points at `src/ani`.
+
+---
+
+## 13. Add a new built-in function
+
+A built-in is a C++ function declared in `include/ani/ani.h` and implemented in
+`src/ani/*.cpp`.
+
+### Steps
+
+1. Declare it in `include/ani/ani.h`:
+
+```cpp
+std::string myHelper(const std::string &input);
+```
+
+2. Implement it in an existing file or a new `src/ani/myhelper.cpp`:
+
+```cpp
+#include "ani/ani.h"
+
+std::string myHelper(const std::string &input) {
+    return "hello " + input;
+}
+```
+
+3. Add the source to `CMakeLists.txt`:
+
+```cmake
+set(ANI_SOURCES
+    ...
+    src/ani/myhelper.cpp
+)
+```
+
+4. Add the source to `AIDE/jni/Android.mk`:
+
+```make
+LOCAL_SRC_FILES := \
+    ...
+    $(ROOT)/src/ani/myhelper.cpp \
+```
+
+5. Add a check to `scripts/check.sh` if the file is required.
+6. Build both paths:
+
+```sh
+make main
+make aide
+```
+
+7. Document the signature, arguments and return value in this file and in
+   `README.md` if it is user-facing.
+8. Add an example if the feature is not obvious.
+
+### Rules used by this project
+
+- Public functions are declared in `include/ani/ani.h`.
+- Engine-private helpers go in `src/ani/internal.h` inside `namespace ani`.
+- Include the MIT license header at the top of every source file.
+- Do not add code comments except the license header.
+- Prefer `std::string`, `bool`, `int` and plain structs at the public boundary.
+- Log with `ani::logMessage()` for automatic engine messages, and with
+  `LOGI/LOGW/LOGE` for user-visible explicit messages.
+
+---
+
+## 14. Build system reference
+
+### Make targets
+
+| Command | Result |
+| --- | --- |
+| `make` | interactive menu; `0` builds everything |
+| `make ITEM=n` | build one menu item without prompting |
+| `make all` | both workspaces and all examples |
+| `make main` | both workspace binaries only |
+| `make examples` | alias for `make all` |
+| `make build TARGET=<target>` | build one CMake target |
+| `make allcpu` | workspace binaries for all four ABIs |
+| `make ABI=x86_64` | select a different ABI |
+| `make JOBS=2` | limit parallel jobs |
+| `make aide` | ndk-build executable under `build/aide/<abi>` |
+| `make check` | environment, NDK, libraries and compile rules |
+| `make ndk` | print the detected NDK path |
+| `make update` | update libraries whose metadata says `update=true` |
+| `make clean` | remove build output |
+
+### Output layout
+
+```text
+build/<abi>/android-native-imgui                 workspace main
+build/<abi>/android-native-imgui-tmp             workspace tmp
+build/<abi>/examples/example_XX_name             examples
+build/<abi>/generated/embedded_images.cpp        generated image registry
+build/<abi>/generated/embedded_certs.cpp         generated CA bundle
+build/aide/<abi>/libs/<abi>/                     make aide output
+```
+
+### NDK detecton
+
+`scripts/find_ndk.sh` and `CMakeLists.txt` search environment variables,
+Android Studio's SDK directory, Termux's `$PREFIX`, common `/opt` paths and
+Windows/macOS defaults. `make NDK=/path` overrides everything. The Makefile
+exports the result as both `ANDROID_NDK_HOME` and `ANDROID_NDK_ROOT`.
+
+Defaults: `ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`, release build,
+position-independent code.
+
+### Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `ABI` | `arm64-v8a` | target ABI |
+| `JOBS` | `4` | parallel build jobs |
+| `KEYSTONE_FROM_SOURCE=1` | off | build Keystone from source instead of the bundled archive |
+| `ANI_ABI` / `ANDROID_ABI` | — | CMake ABI cache variable |
+| `ANI_NDK` | auto | CMake NDK override |
+| `ANI_BUILD_EXAMPLES` | off | include the examples subdirectory in CMake |
+
+### GitHub Actions
+
+`.github/workflows/build.yaml` installs NDK r28c, builds all four ABIs with
+`make allcpu JOBS=4`, builds both workspaces and all examples for arm64 for
+validation, and uploads the `android-native-imgui-all-abis` artifact. A tag push
+also attaches the four binaries to the release.
+
+---
+
+## 15. Troubleshooting and FAQ
+
+### `make check` says the NDK is missing
+
+Install the NDK, then export one of:
+
+```sh
+export ANDROID_NDK_HOME=/path/to/android-ndk
+export ANDROID_NDK_ROOT=/path/to/android-ndk
+```
+
+or run `make NDK=/path/to/android-ndk`. Run `make ndk` to see what was detected.
+
+### `make` builds everything without asking
+
+When stdin is not a terminal, the menu selects `0`. Run `make` from an
+interactive shell, or use `make ITEM=n`.
+
+### The app starts but touch does nothing
+
+- Run it as root.
+- Check `adb shell getevent -pl` for the touch device.
+- If the coordinates are rotated, set `ANI_TOUCH_ROTATION=90`, `180` or `270`.
+- Check `adb logcat -s android-native-imgui:V` for `gesture start` lines.
+- Remember that a collapsed window and a window under another window do not
+  receive input.
+
+### The on-screen keyboard does not open
+
+Tap directly inside a text field, not on its label. If a hardware keyboard is
+connected, ImGui may prefer it. Check `adb logcat` for input device logs.
+
+### The title bar minimize button does not react
+
+The project sets `TouchExtraPadding = (0, 0)`. A large touch padding makes the
+invisible resize border claim the top of the window before the collapse button.
+If you re-enable padding, reduce the resize border at the same time. See
+`note.md`, section 10.12.
+
+### The terminal stays empty after launch
+
+That is expected. Call `LOGI()`/`LOGW()`/`LOGE()` for your own messages, or call
+`debug(true)` / launch with `ANI_DEBUG=1` to mirror the engine's automatic logs.
+If you launched the app in the background with `&` or from a detached shell, it
+may not have a usable stdin for `readTerminal()`.
+
+### `readTerminal()` never returns a line
+
+It returns only complete lines terminated by Enter. It also requires stdin to be
+connected to the process. Start the app from an interactive terminal, not from a
+service or a detached `nohup` process.
+
+### HTTPS fails with a certificate error
+
+- Check the device date and time.
+- The error is in `response.error` and logcat.
+- Custom/self-signed servers need their root in the system store; the embedded
+  Mozilla bundle does not know private CAs.
+- Only TLS 1.2 is supported. A server that requires TLS 1.3 will fail.
+- Redirects are followed up to five hops; more than that returns
+  `too many redirects`.
+
+### `showImage()` says "not embedded"
+
+- The file must be in `assets/images/` before the build.
+- Only `.png`, `.jpg` and `.jpeg` are indexed.
+- Rebuild after adding the file.
+- AIDE builds do not run the embed step; use the CMake build.
+
+### The config is not found
+
+The path is relative to the executable, not the current directory. Use
+`configPath()` to print it. Run the binary from any directory; the path still
+points next to the binary.
+
+### AIDE build fails after adding a source file
+
+Add the new `.cpp` to `AIDE/jni/Android.mk`. AIDE/ndk-build does not glob
+`src/ani/*.cpp` automatically.
+
+### The first Keystone build is slow
+
+The default uses the Keystone archive bundled with KittyMemoryEx. Only
+`KEYSTONE_FROM_SOURCE=1` builds LLVM from source, which needs 2–4 GB of RAM.
+Use `JOBS=1` or `JOBS=2` on small machines.
+
+### CI artifacts
+
+Open the workflow run, download `android-native-imgui-all-abis`, and pick the
+binary for the device ABI. `adb shell getprop ro.product.cpu.abi` prints the ABI.
+
+---
+
+## 16. Architecture and code map
+
+```text
+android-native-imgui/
+  CMakeLists.txt              root build, NDK detection, targets, embed steps
+  Makefile                    menu, all, main, allcpu, aide, update, check
+  README.md                   short project overview
+  docs.md                     this guide
+  note.md                     developer hand-off notes
+  docs/                       preview images
+  assets/
+    images/                   embedded PNG/JPG samples
+    certs/ca-bundle.pem       embedded Mozilla CA bundle
+  cmake/
+    embed_images.cmake        assets/images -> embedded_images.cpp
+    embed_certs.cmake         assets/certs -> embedded_certs.cpp
+  include/ani/
+    ani.h                     public umbrella header and built-ins
+    net.h                     HTTP/HTTPS client API
+    keyboard.h                on-screen keyboard API
+  src/
+    entry.cpp                 main()
+    ani/
+      engine.cpp              surface, EGL, frame loop, built-ins, logs
+      input.cpp               evdev reader, uinput, gestures
+      keyboard.cpp            on-screen keyboard
+      fonts.cpp               font loading and theme
+      config.cpp              JSON config path and save/load
+      crypto.cpp              ChaCha20 config encryption
+      net.cpp                 HTTP/1.1 + mbedTLS HTTPS client
+      memory.cpp              KittyMemoryEx initialization and helpers
+      terminal.cpp            non-blocking stdin/stdout helpers
+      images.cpp              embedded image decode and GL textures
+      log.cpp                 LOGI/LOGW/LOGE/LOGD
+      internal.h              engine-private declarations
+  third_party/
+    imgui/                    Dear ImGui 1.93
+    stb/                      stb_image
+    native_surface/           ANativeWindowCreator
+  libs/
+    kittymemoryex/            memory patch library
+    keystone/                 assembler
+    keystone-compat/          compatibility shims
+    mbedtls/                  TLS 1.2
+    imgui-notify/             toast notifications
+    imgui-toggle/             animated toggles
+    nlohmann/                 JSON
+    http/                     metadata for the built-in HTTP layer
+  workspace/
+    main.cpp                  toggle + notify workspace
+    tmp.cpp                   pure ImGui scratch workspace
+  examples/                   16 standalone examples
+  scripts/
+    find_ndk.sh               NDK detection
+    menu.sh                   interactive menu
+    update.sh                 vendored library updater
+    check.sh                  environment and readiness report
+  AIDE/                       ndk-build project
+```
+
+### Runtime flow
+
+1. `src/entry.cpp` calls `ani::run()`.
+2. `ani::run()` creates the surface, EGL context and ImGui context.
+3. `initFonts()` loads a system font and merges icons.
+4. `initInput()` opens evdev devices and creates the uinput passthrough.
+5. The loop calls `ui_main()` every frame.
+6. Notifications and the on-screen keyboard are drawn by the engine.
+7. `ani::requestExit()` or a lost surface stops the loop.
+8. Shutdown releases textures, input devices, EGL and the surface.
+
+---
+
+## 17. Style rules and license
+
+- License header in every source file:
+
+```cpp
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+```
+
+- No comments in project code except the license header.
+- Keep `workspace/*.cpp` and `examples/*.cpp` auto-detectable; do not hard-code
+  lists of examples in the build.
+- AIDE build files must be updated when a new engine source or library is added.
+- Third-party code keeps its own license and is not reformatted.
+
+MIT. Copyright (c) 2026 Mahadi Bin Iqbal,
+[islammdmahadi943@gmail.com](mailto:islammdmahadi943@gmail.com).

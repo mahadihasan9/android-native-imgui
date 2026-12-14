@@ -15,7 +15,7 @@ and drive an ImGui menu is linked into the executable:
 - evdev touch/keyboard input, with `/dev/uinput` passthrough
 - on-screen keyboard for text fields (no IME available to a bare executable)
 - encrypted or plain JSON config next to the binary
-- small plain-HTTP client with a cpr-like API
+- HTTP/HTTPS client with a cpr-like API (mbedTLS TLS 1.2)
 - toast notifications, animated toggles
 - KittyMemoryEx with Keystone assembler (`patchWithAsm`)
 - AIDE / ndk-build files
@@ -39,6 +39,7 @@ Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 - `make aide` builds the ndk-build executable under `build/aide/<abi>/`
 - `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts
 - `readelf -d` shows only Android system libraries as runtime dependencies
+- `docs.md` is the beginner guide; README links every support section
 
 Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
 
@@ -48,6 +49,11 @@ Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
 - both workspace designs render and accept input
 - `blockSS()` surface recreation
 - `debug(true)` and `ANI_DEBUG=1` terminal logging on the device
+- `LOGI`/`LOGW`/`LOGE`/`LOGD` colored output and logcat mirroring
+- `readTerminal()`/`writeTerminal()` through an interactive shell
+- embedded PNG and JPG rendering from `showImage()`
+- HTTPS GET/POST/PUT/PATCH/DELETE to `https://httpbin.org/anything`
+  (certificate verification, SNI, redirects)
 - font loading with the dynamic ImGui texture API; no `ImFontAtlas::Build()`
   errors
 
@@ -55,6 +61,8 @@ Not verified:
 
 - Orientation behaviour on landscape-first devices is still unverified (see
   10.6).
+- AIDE builds do not run the CMake embed steps, so embedded images and the
+  bundled CA fall back at runtime there.
 
 ## 3. Repository layout
 
@@ -62,15 +70,22 @@ Not verified:
 android-native-imgui/
   CMakeLists.txt              root build, NDK detection, keystone, targets
   Makefile                    menu / all / main / allcpu / update / check / clean
-  README.md                   user-facing documentation
+  README.md                   user-facing overview and support links
+  docs.md                     beginner guide: ImGui, built-ins, examples, FAQ
+  docs/                       preview screenshots for README
   note.md                     this file
   LICENSE                     MIT
   .gitignore
 
-  cmake/                      reserved for future helper modules
+  assets/
+    images/                   PNG/JPG samples embedded at build time
+    certs/ca-bundle.pem       Mozilla CA roots embedded into the binary
+  cmake/
+    embed_images.cmake        assets/images -> generated/embedded_images.cpp
+    embed_certs.cmake         assets/certs -> generated/embedded_certs.cpp
   include/ani/
     ani.h                     umbrella public header
-    net.h                     HTTP client API
+    net.h                     HTTP/HTTPS client API
     keyboard.h                keyboard API
   src/
     entry.cpp                 main(), calls ani::run()
@@ -83,10 +98,11 @@ android-native-imgui/
       config.cpp              config path, save/load, encryption wrapper
       crypto.cpp              base64, ChaCha20, SHA-256, random bytes
       crypto.h                crypto declarations
-      net.cpp                 HTTP/1.1 client
+      net.cpp                 HTTP/1.1 client with mbedTLS HTTPS
       memory.cpp              KittyMemoryEx init and patch helpers
       terminal.cpp            non-blocking stdin and stdout helpers
       images.cpp              embedded PNG/JPG decoding and GL textures
+      log.cpp                 LOGI/LOGW/LOGE/LOGD terminal and logcat output
 
   workspace/
     main.cpp                  toggle + notify design; defines ui_main()
@@ -116,6 +132,7 @@ android-native-imgui/
     imgui-toggle/             toggle source + metadata
     nlohmann/                 nlohmann/json.hpp + metadata
     keystone-compat/          include shim for "Deps/Keystone/includes/keystone.h"
+    mbedtls/                  mbedTLS 2.28.10 source used for HTTPS
     http/                     metadata pointing at src/ani/net.cpp
 
   scripts/
@@ -128,7 +145,7 @@ android-native-imgui/
     build.yaml                CI: all four ABIs, artifacts, tag releases
 ```
 
-`cmake/` is currently empty and may be removed or filled with helper modules.
+`cmake/` contains the two embed scripts; it is no longer empty.
 
 ## 4. Build system
 
@@ -450,6 +467,13 @@ terminal mirror; logcat always receives everything under the
 logs (display, EGL, fonts) are included. `src/ani/engine.cpp` implements
 `logMessage()`; other modules call it instead of `__android_log_print`.
 
+`LOGI()`, `LOGW()`, `LOGE()` and `LOGD()` are explicit printf-style calls
+implemented in `src/ani/log.cpp`. They always print when called, regardless of
+`debug()`, and also go to logcat. When stderr is a terminal the label is colored
+(green, yellow, red, cyan); when redirected to a file the ANSI codes are
+omitted. Use them for user-visible messages; use `debug()` only to mirror the
+engine's own logs.
+
 HTTP:
 
 ```cpp
@@ -462,10 +486,19 @@ namespace ani::http {
   Response get(url, headers = {});
   Response post(url, body, headers = {});
   Response put(url, body, headers = {});
+  Response patch(url, body, headers = {});
   Response del(url, headers = {});
+  Response head(url, headers = {});
   Response request(method, url, body = {}, headers = {}, timeout_ms = 10000);
 }
 ```
+
+`http://` and `https://` URLs take the same path. HTTPS is handled by the
+vendored mbedTLS 2.28.10 (TLS 1.2) with `MBEDTLS_SSL_VERIFY_REQUIRED`, SNI and
+host-name verification. Roots come from the Android system store plus
+`assets/certs/ca-bundle.pem`, embedded as `generated/embedded_certs.cpp` by
+`cmake/embed_certs.cmake`. Redirects are followed up to five hops. The response
+cap is 16 MiB. See `10.8 HTTP` for the remaining limits.
 
 ## 8. Config
 
@@ -568,14 +601,23 @@ multi-display. If text and touch are misaligned, compare the surface size from
 Changing it recreates the surface. ImGui is destroyed and re-created; any
 transient state (window position, active text field) is lost. This is expected.
 
-### 10.8 HTTP
+### 10.8 HTTP and HTTPS
 
-Plain HTTP only. HTTPS returns `error = "https is not supported..."`. Requests
-run on the render thread and block the UI. There is no cookie jar, redirect
-handling is absent, chunked decoding is basic, and the response cap is 16 MiB.
-If HTTPS is required, a TLS implementation must be added (mbedTLS/BoringSSL) and
-the request path reworked; do not add libcurl/cpr, the project explicitly avoids
-them.
+HTTP and HTTPS share one code path. HTTPS uses mbedTLS 2.28.10 (TLS 1.2 only)
+with `MBEDTLS_SSL_VERIFY_REQUIRED`, SNI and host-name verification. The client
+loads `/system/etc/security/cacerts`, `/etc/security/cacerts` and
+`/data/misc/keychain/cacerts-added` when readable, then adds the embedded
+Mozilla bundle from `assets/certs/ca-bundle.pem`. A verification failure sets
+`error` and returns no body.
+
+Requests run on the render thread and block the UI. There is no cookie jar,
+proxy, HTTP/2 or streaming. Redirects are followed up to five hops, chunked and
+`Content-Length` bodies are decoded, and the response cap is 16 MiB. A slow
+server can block a frame for up to the timeout (10 seconds by default); move
+long requests to a worker thread when that matters.
+
+Keep the in-house client: do not add libcurl/cpr. TLS is provided only by the
+vendored mbedTLS tree, so both CMake and AIDE builds stay self-contained.
 
 ### 10.9 Multi-touch
 
@@ -679,23 +721,26 @@ up with a glob. Do not add a `main()`; `src/entry.cpp` provides it.
 8. Save/load config; check `<binary dir>/config/config.json`, including the
    `ANI1` prefix when encrypted.
 9. Toggle blockSS; the surface must be recreated and screenshots blocked.
-10. Plain HTTP GET to a local server; JSON parse in `07_http_get`.
+10. Plain HTTP GET to a local server and HTTPS GET to `https://example.com/`;
+    JSON parse in `07_http_get`, all methods in `13_http_rest`.
 11. `patchWithAsm` against a throwaway mapped page.
 12. Rotate the device; verify touch alignment or set `ANI_TOUCH_ROTATION`.
+13. Run `16_image_terminal` from an interactive shell; verify `LOGI`/`LOGW`/
+    `LOGE`/`LOGD` colors, `readTerminal()` input and `writeTerminal()` output.
+14. Check embedded images with and without the original files present.
 
 ## 13. Roadmap ideas
 
 - Verify and fix portrait/landscape geometry against real devices.
 - Add cursor movement and selection gestures to the on-screen keyboard.
 - Add long-press key repeat.
-- Optional HTTPS backend behind a compile flag.
 - Move HTTP requests to a worker thread with a result queue.
 - Fingerprint/keystore-derived config key instead of a fixed constant.
 - Multi-touch ImGui pointers.
 - Split `engine.cpp` if it grows; keep surface, renderer, and built-ins separate.
 - Add a small integration test that links the headers and instantiates every
   public symbol for each ABI.
-- Consider a `docs/` folder with generated API docs.
+- Keep `docs.md` and the README support links current when adding built-ins.
 
 ## 14. Quick commands
 
@@ -732,4 +777,7 @@ ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=AIDE/jni/Android.mk \
 - C++20 in project code; Keystone stays on its own standard.
 - Keep per-ABI output under `build/<abi>/`.
 - Never hard-code `/data/local/tmp`; resolve paths from the executable.
-- Do not add cpr/libcurl. The HTTP client is in-house and plain HTTP only.
+- Do not add cpr/libcurl. The HTTP client is in-house; HTTPS uses the vendored
+  mbedTLS tree only.
+- Keep `README.md` and `docs.md` in sync whenever a public function or library
+  changes.

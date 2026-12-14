@@ -92,6 +92,7 @@ set(ANI_KEYSTONE "${ANI_ROOT}/libs/keystone")
 set(ANI_NOTIFY "${ANI_ROOT}/libs/imgui-notify")
 set(ANI_TOGGLE "${ANI_ROOT}/libs/imgui-toggle")
 set(ANI_NLOHMANN "${ANI_ROOT}/libs/nlohmann")
+set(ANI_MBEDTLS "${ANI_ROOT}/libs/mbedtls")
 
 if(NOT EXISTS "${ANI_IMGUI}/imgui.cpp")
     message(FATAL_ERROR "Dear ImGui is missing. Run 'make update' or place sources in third_party/imgui.")
@@ -101,6 +102,9 @@ if(NOT EXISTS "${ANI_KMEX}/KittyMemoryEx/KittyMemoryMgr.hpp")
 endif()
 if(NOT EXISTS "${ANI_KEYSTONE}/include/keystone/keystone.h")
     message(FATAL_ERROR "Keystone is missing. Run 'make update'.")
+endif()
+if(NOT EXISTS "${ANI_MBEDTLS}/include/mbedtls/ssl.h")
+    message(FATAL_ERROR "mbedTLS is missing. Run 'make update'.")
 endif()
 
 option(ANI_KEYSTONE_FROM_SOURCE "Build Keystone from source instead of using the bundled archive" OFF)
@@ -153,6 +157,11 @@ else()
     )
 endif()
 
+file(GLOB ANI_MBEDTLS_SOURCES "${ANI_MBEDTLS}/library/*.c")
+add_library(ani_mbedtls STATIC ${ANI_MBEDTLS_SOURCES})
+target_include_directories(ani_mbedtls PUBLIC "${ANI_MBEDTLS}/include")
+target_compile_options(ani_mbedtls PRIVATE -O2 -w)
+
 set(ANI_SOURCES
     src/ani/engine.cpp
     src/ani/input.cpp
@@ -162,6 +171,7 @@ set(ANI_SOURCES
     src/ani/net.cpp
     src/ani/memory.cpp
     src/ani/fonts.cpp
+    src/ani/log.cpp
     src/ani/terminal.cpp
     src/ani/images.cpp
 )
@@ -188,6 +198,21 @@ add_custom_command(
 )
 set_source_files_properties("${ANI_EMBED_OUTPUT}" PROPERTIES GENERATED TRUE)
 list(APPEND ANI_SOURCES "${ANI_EMBED_OUTPUT}")
+
+set(ANI_CERT_INPUT "${ANI_ROOT}/assets/certs/ca-bundle.pem")
+set(ANI_CERT_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_certs.cpp")
+add_custom_command(
+    OUTPUT "${ANI_CERT_OUTPUT}"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DANI_CERT_INPUT=${ANI_CERT_INPUT}"
+        "-DANI_OUTPUT=${ANI_CERT_OUTPUT}"
+        -P "${ANI_ROOT}/cmake/embed_certs.cmake"
+    DEPENDS "${ANI_CERT_INPUT}" "${ANI_ROOT}/cmake/embed_certs.cmake"
+    COMMENT "Embedding the CA certificate bundle into the executable"
+    VERBATIM
+)
+set_source_files_properties("${ANI_CERT_OUTPUT}" PROPERTIES GENERATED TRUE)
+list(APPEND ANI_SOURCES "${ANI_CERT_OUTPUT}")
 
 set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/imgui.cpp"
@@ -235,6 +260,7 @@ target_compile_definitions(ani_core PUBLIC
     IMGUI_DEFINE_MATH_OPERATORS
     GLM_FORCE_CTOR_INIT
     ANI_HAS_EMBEDDED_IMAGES
+    ANI_HAS_EMBEDDED_CERTS
 )
 
 target_compile_options(ani_core PRIVATE
@@ -247,6 +273,7 @@ target_compile_options(ani_core PRIVATE
 
 target_link_libraries(ani_core PUBLIC
     keystone
+    ani_mbedtls
     android
     log
     EGL

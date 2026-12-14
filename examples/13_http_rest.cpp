@@ -8,7 +8,7 @@
 
 #include "ani/ani.h"
 
-static char s_url[256] = "http://httpbin.org/post";
+static char s_url[256] = "https://httpbin.org/anything";
 static std::string s_status = "idle";
 static std::string s_body;
 
@@ -31,11 +31,11 @@ static void showResponse(const ani::http::Response &response) {
 }
 
 void ui_main() {
-    ImGui::SetNextWindowPos(ImVec2(90, 120), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(780, 640), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(30, 110), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(660, 660), ImGuiCond_FirstUseEver);
     ImGui::Begin("HTTP REST");
 
-    ImGui::TextWrapped("Plain HTTP only. HTTPS is not implemented, use an http:// endpoint.");
+    ImGui::TextWrapped("HTTP and HTTPS. TLS certificates are verified against the system store.");
     ImGui::InputText("URL", s_url, sizeof(s_url));
 
     const std::string json = "{\"name\":\"imgui\",\"value\":42}";
@@ -49,6 +49,10 @@ void ui_main() {
     ImGui::SameLine();
     if (ImGui::Button("PUT")) {
         showResponse(ani::http::put(s_url, json, {{"Content-Type", "application/json"}}));
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("PATCH")) {
+        showResponse(ani::http::patch(s_url, json, {{"Content-Type", "application/json"}}));
     }
     ImGui::SameLine();
     if (ImGui::Button("DELETE")) {
