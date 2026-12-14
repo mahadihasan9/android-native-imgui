@@ -1,0 +1,33 @@
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+
+#include "ani/ani.h"
+
+static bool s_touch = false;
+static bool s_block = false;
+
+void ui_main() {
+    ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Touch and screenshot");
+
+    ImGui::TextWrapped("Touch through off: touches on this window never reach the app. "
+                       "Touch through on: every touch is forwarded.");
+    if (ImGui::Toggle("Touch through", &s_touch)) {
+        setTouchThrough(s_touch);
+    }
+
+    ImGui::Separator();
+    ImGui::TextWrapped("Screenshot blocking recreates the surface, so the menu may flicker once.");
+    if (ImGui::Toggle("Block screenshot", &s_block)) {
+        blockSS(s_block);
+    }
+
+    ImGui::Separator();
+    ImGui::Text("touchThrough() reports: %s", ani::touchThrough() ? "true" : "false");
+    ImGui::Text("window: %dx%d", ani::screenWidth(), ani::screenHeight());
+
+    ImGui::End();
+}

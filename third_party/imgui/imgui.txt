@@ -1,0 +1,10 @@
+name=Dear ImGui
+repo=https://github.com/ocornut/imgui
+branch=master
+commit=f81df82ba56d69b58adf881525f1f0ca980c3677
+update=true
+compile=built-in
+kind=base
+path=third_party/imgui
+sources=imgui.cpp,imgui_draw.cpp,imgui_tables.cpp,imgui_widgets.cpp,imgui_demo.cpp,backends/imgui_impl_opengl3.cpp
+notes=Base GUI library. Not a library entry. Built directly into ani_core.

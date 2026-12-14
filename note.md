@@ -1,0 +1,541 @@
+# Project note: android-native-imgui
+
+This file is the hand-off document for the next developer or AI agent. It
+describes what exists, how it fits together, what is verified, what is not, and
+where to continue.
+
+## 1. Goal
+
+`android-native-imgui` is a standalone rooted-Android executable. You write one
+function, `void ui_main()`, in `workspace/main.cpp`. Everything needed to show
+and drive an ImGui menu is linked into the executable:
+
+- Dear ImGui (base, not a library) with an OpenGL ES 3 backend
+- Surface creation on top of SurfaceFlinger through `ANativeWindowCreator`
+- evdev touch/keyboard input, with `/dev/uinput` passthrough
+- on-screen keyboard for text fields (no IME available to a bare executable)
+- encrypted or plain JSON config next to the binary
+- small plain-HTTP client with a cpr-like API
+- toast notifications, animated toggles
+- KittyMemoryEx with Keystone assembler (`patchWithAsm`)
+- AIDE / ndk-build files
+
+The binary is PIE with static C++ and static third-party code. It cannot be
+fully static because Android graphics is reached through `dlopen`/system
+libraries.
+
+## 2. Current status
+
+Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
+
+- `make` builds `build/arm64-v8a/android-native-imgui` (exit 0)
+- `make examples` builds all 12 examples in `build/arm64-v8a/examples/`
+- `make check` reports ready
+- Keystone is built as a separate CMake project and linked into the executable
+- `readelf -d` shows only Android system libraries as runtime dependencies
+
+Not verified:
+
+- Nothing has been run on a real Android device. There was no adb device during
+  development. The full touch/uinput/surface/keyboard path is compile-checked
+  only.
+- Orientation behaviour on portrait/landscape devices is unverified (see 10.6).
+- `make allcpu` is being validated; each ABI compiles Keystone on its own.
+
+## 3. Repository layout
+
+```
+android-native-imgui/
+  CMakeLists.txt              root build, NDK detection, keystone, targets
+  Makefile                    make / allcpu / examples / update / check / clean
+  README.md                   user-facing documentation
+  note.md                     this file
+  LICENSE                     MIT
+  .gitignore
+
+  cmake/                      reserved for future helper modules
+  include/ani/
+    ani.h                     umbrella public header
+    net.h                     HTTP client API
+    keyboard.h                keyboard API
+  src/
+    entry.cpp                 main(), calls ani::run()
+    ani/
+      internal.h              engine-private declarations and QueuedInput
+      engine.cpp              surface, EGL/GLES3, ImGui loop, built-ins
+      input.cpp               evdev reader, uinput writer, hit testing
+      keyboard.cpp            on-screen keyboard, key layout, taps
+      fonts.cpp               theme, system font loading, icon merge
+      config.cpp              config path, save/load, encryption wrapper
+      crypto.cpp              base64, ChaCha20, SHA-256, random bytes
+      crypto.h                crypto declarations
+      net.cpp                 HTTP/1.1 client
+      memory.cpp              KittyMemoryEx init and patch helpers
+
+  workspace/
+    main.cpp                  the file users edit; defines ui_main()
+    jni/Android.mk            AIDE / ndk-build executable
+    jni/Application.mk        ABI, STL, flags
+
+  examples/
+    01_hello_menu.cpp ... 12_multi_window.cpp
+
+  third_party/
+    imgui/                    Dear ImGui + imgui.txt metadata
+    native_surface/           ANativeWindowCreator.h (vendored, patched)
+    stb/                      stb_image.h
+
+  libs/
+    kittymemoryex/            KittyMemoryEx source + metadata
+    keystone/                 Keystone source + metadata
+    imgui-notify/             flattened notify headers + metadata
+    imgui-toggle/             toggle source + metadata
+    nlohmann/                 nlohmann/json.hpp + metadata
+    keystone-compat/          include shim for "Deps/Keystone/includes/keystone.h"
+    http/                     metadata pointing at src/ani/net.cpp
+
+  scripts/
+    update.sh                 per-library git update honoring update=true/false
+    check.sh                  environment, NDK, metadata, compile-rule report
+
+  aidemk/README.md            AIDE / ndk-build notes
+```
+
+`cmake/` is currently empty and may be removed or filled with helper modules.
+
+## 4. Build system
+
+### 4.1 NDK detection
+
+`CMakeLists.txt` searches, in this order:
+
+1. `-DANI_NDK=...`
+2. `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `NDK_ROOT`, `NDK_HOME`, `ANDROID_NDK`
+3. Termux: `$PREFIX/opt/android-ndk*`
+4. `$HOME/android-ndk*`, `$HOME/Android/Sdk/ndk/*`,
+   `$HOME/android-sdk/ndk/*`
+5. `/opt/android-ndk*`, `/usr/local/android-ndk*`, `/opt/android-sdk/ndk/*`
+6. macOS: `$HOME/Library/Android/sdk/ndk/*`
+7. Windows: `%LOCALAPPDATA%/Android/Sdk/ndk/*`
+
+The first directory containing `source.properties` and
+`build/cmake/android.toolchain.cmake` wins. It is assigned to
+`CMAKE_TOOLCHAIN_FILE` before `project()`, which is the portable way to start an
+Android cross build without a wrapper toolchain file.
+
+`ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`.
+
+### 4.2 Output layout
+
+Every ABI has its own build directory. The executable is written directly into
+that directory:
+
+```
+build/<abi>/android-native-imgui
+build/<abi>/examples/example_<name>
+build/<abi>/keystone-build/llvm/lib/libkeystone.a
+```
+
+`Makefile` targets:
+
+- `make` -> `ABI=arm64-v8a`
+- `make allcpu` -> arm64-v8a, armeabi-v7a, x86, x86_64
+- `make ABI=x86_64`
+- `make examples` -> adds `-DANI_BUILD_EXAMPLES=ON`
+- `make update`, `make check`, `make clean`, `make help`
+- `CMAKE_FLAGS=...` is forwarded; `JOBS=n` overrides parallelism
+
+### 4.3 Keystone, and why it is an ExternalProject
+
+Keystone's LLVM build calls
+`llvm_create_cross_target_internal(NATIVE ...)`, which runs an `execute_process`
+that configures `${CMAKE_SOURCE_DIR}` as a host build. If Keystone is added with
+`add_subdirectory`, `CMAKE_SOURCE_DIR` is this project's root, so the host build
+re-enters this CMakeLists, cross-compiles again, and recurses forever
+(`build/<abi>/NATIVE/NATIVE/...`). This actually happened and is the reason for
+the current design.
+
+The fix:
+
+- Keystone is configured at build time with `ExternalProject_Add`, so its
+  `CMAKE_SOURCE_DIR` is `libs/keystone`.
+- `build/<abi>/keystone-build/NATIVE` is pre-created with
+  `file(MAKE_DIRECTORY ...)`. Keystone's guard `if(NOT IS_DIRECTORY ...)` then
+  skips the useless host configure entirely.
+- Keystone is built with `-DBUILD_LIBS_ONLY=1`, static runtime off, shared off,
+  and only the `keystone` target.
+- An imported `keystone` target points at
+  `keystone-build/llvm/lib/libkeystone.a`. `ani_core` links it, and every
+  executable depends on `keystone_project`.
+
+Keystone is C++11-era LLVM. Do not force C++20 into its sources; the separate
+build keeps its own flags. KittyMemoryEx itself needs C++20, which is why the
+root project sets C++20 and includes the compat shim
+`libs/keystone-compat/Deps/Keystone/includes/keystone.h` that forwards to
+`<keystone/keystone.h>`.
+
+### 4.4 NDK defaults that need overriding
+
+The NDK toolchain adds `-Wformat -Werror=format-security`. `imgui_notify.h`
+passes runtime format strings to `vsnprintf`, so the build would fail. The root
+CMakeLists adds `-Wno-error=format-security -Wno-format-security`; the AIDE
+`Android.mk` does the same.
+
+## 5. Runtime flow
+
+`src/entry.cpp` -> `ani::run()` in `src/ani/engine.cpp`.
+
+1. `ANativeWindowCreator::GetDisplayInfo()` for width, height, orientation.
+   Fallback is 1080x1920.
+2. `ANativeWindowCreator::Create("android-native-imgui", w, h, blockSS)`.
+3. EGL display/config/context (OpenGL ES 3), `eglSwapInterval(0)`, viewport.
+4. `ImGui::CreateContext()`, no ini/log files, display size, keyboard nav on.
+5. `applyTheme()` then `initFonts()` then `ImGui_ImplOpenGL3_Init("#version 300 es")`.
+6. `initInput()` starts the evdev thread.
+7. Loop until `g_running` is false:
+   - recreate surface if `g_force_recreate`
+   - `drainInput()` to feed ImGui
+   - `ImGui_ImplOpenGL3_NewFrame()` / `ImGui::NewFrame()`
+   - `ui_main()` (the user function)
+   - `virtualKeyboard()`
+   - `ImGui::RenderNotifications()`
+   - `ImGui::Render()` / clear / `ImGui_ImplOpenGL3_RenderDrawData()` /
+     `eglSwapBuffers()`
+   - `updateHitRects()` (menu rectangles used by touch classification)
+   - `ANativeWindowCreator::ProcessMirrorDisplay()`
+   - sleep to cap roughly 60 FPS
+8. Shutdown input, ImGui backend, context, EGL, surface; `Cleanup()`.
+
+`blockSS(bool)` sets an atomic and requests a surface recreate. Recreation
+destroys and rebuilds ImGui state, so window positions and active input do not
+survive the toggle.
+
+## 6. Input path
+
+### 6.1 Devices
+
+`src/ani/input.cpp` scans `/dev/input/event*`:
+
+- Touch: has `ABS_MT_POSITION_X/Y`, or `ABS_X/Y` plus `BTN_TOUCH`. Protocol B is
+  detected by `ABS_MT_SLOT`.
+- Keyboard: any non-touch device exposing `KEY_A` and `KEY_SPACE`.
+
+Touch devices get a uinput virtual device (`/dev/uinput`, BUS_VIRTUAL) with the
+same ABS ranges, then `EVIOCGRAB`. If uinput creation fails, the device is not
+grabbed. Only root can do this.
+
+### 6.2 Touch to ImGui
+
+Each `SYN_REPORT` calls `reportTouch()`:
+
+- Raw ABS coordinates are normalized to 0..1, optionally rotated by
+  `ANI_TOUCH_ROTATION` (90/180/270), then scaled to the surface size.
+- The first finger down classifies the gesture:
+  - inside the on-screen keyboard area -> keyboard gesture
+  - inside a menu window and `touchThrough == false` -> blocked gesture
+  - otherwise -> passthrough gesture
+- Mouse position is always queued for ImGui.
+- A keyboard gesture queues one `Tap` and suppresses mouse buttons for the whole
+  gesture.
+- A blocked gesture keeps ImGui mouse buttons but never writes uinput events.
+- A passthrough gesture writes the original evdev batch to uinput.
+
+Classification is per gesture, not per frame, so dragging out of a window does
+not suddenly leak the gesture to the app.
+
+`drainInput()` defers a mouse-up by one frame when the down and up land in the
+same queue batch. Without this, fast taps are lost because ImGui sees
+down+up in one `NewFrame` and never reports `MouseClicked`.
+
+`updateHitRects()` collects active windows that accept mouse input and stores
+their padded rectangles under a mutex. Menu hit testing runs on the input
+thread, so access is guarded.
+
+### 6.3 Physical keyboard
+
+Linux key codes map to `ImGuiKey` values, plus a shifted character for
+`AddInputCharacter`. Shift state is tracked per device. Function keys and
+international layouts are not mapped.
+
+### 6.4 On-screen keyboard
+
+`src/ani/keyboard.cpp`:
+
+- Visible while `io.WantTextInput`.
+- Four rows: letters or symbols, shift/layout, arrows, space, enter.
+- Layout is rebuilt every frame from a 3x10 table, scaled from
+  `min(display width, height) / 1080`.
+- Drawn into the foreground draw list, so it covers menus.
+- `keyboardTap(x, y)` stores a pending press. `virtualKeyboard()` resolves it to
+  a key and applies an action.
+- Characters go through `ImGuiIO::AddInputCharactersUTF8`; special keys are
+  queued as key events. Input reaches the active `InputText` on the next frame.
+- `isPointOnKeyboard()` is used by the input thread to capture the gesture. The
+  keyboard rectangle is mutex-protected.
+
+Known limitations: no long-press repeat, no cursor-drag selection, only ASCII
+plus the symbol table, no IME composition, no clipboard.
+
+## 7. Public API
+
+Everything is available from `#include "ani/ani.h"`.
+
+```cpp
+void ui_main();                       // implemented by the user
+void blockSS(bool enable);
+void setTouchThrough(bool enable);
+void saveConfig(const nlohmann::json &data, bool encrypted = false);
+nlohmann::json loadConfig();
+std::string configPath();
+
+namespace ani {
+  void run();
+  void requestExit();
+  bool touchThrough();
+  int screenWidth();
+  int screenHeight();
+}
+
+void notify(const char *message, int type = 0, int duration_ms = 3000);
+// type: 0 success, 1 warning, 2 error, default info (3)
+```
+
+KittyMemoryEx helpers:
+
+```cpp
+namespace KittyMemoryEx {
+  KittyMemoryMgr &mem();
+  MemoryPatch asmPatch(uintptr_t, const std::string &asm_code);
+  MemoryPatch hexPatch(uintptr_t, const std::string &hex);
+  MemoryPatch bytesPatch(uintptr_t, const void *data, size_t size);
+  bool patchWithAsm(uintptr_t, const std::string &asm_code);
+}
+```
+
+`MemoryPatch` itself is a global class from KittyMemoryEx, not namespaced.
+
+HTTP:
+
+```cpp
+namespace ani::http {
+  using Headers = std::map<std::string, std::string>;
+  struct Response {
+    int status; Headers headers; std::string body; std::string error;
+    bool ok() const; nlohmann::json json() const;
+  };
+  Response get(url, headers = {});
+  Response post(url, body, headers = {});
+  Response put(url, body, headers = {});
+  Response del(url, headers = {});
+  Response request(method, url, body = {}, headers = {}, timeout_ms = 10000);
+}
+```
+
+## 8. Config
+
+Path is derived at runtime: `executableDir()/config/config.json`.
+`executableDir()` uses `readlink("/proc/self/exe")` on Android/Linux,
+`_NSGetExecutablePath` on macOS, `GetModuleFileNameA` on Windows. Never
+hard-code `/data/local/tmp`.
+
+Encrypted format:
+
+```
+ANI1 + base64(nonce[12] || tag[16] || ciphertext)
+ciphertext = ChaCha20(static_key, nonce, plaintext)
+tag        = SHA-256(static_key || nonce || ciphertext)[0..15]
+```
+
+`loadConfig()` auto-detects `ANI1`. The key is a fixed project constant, so this
+is obfuscation, not secret storage. Writes go to `config.json.tmp` and are
+renamed, so a crash does not truncate the previous config.
+
+## 9. Libraries and metadata
+
+Every vendored entry has a `.txt` metadata file. Required keys used by scripts:
+
+```
+name=...            display name
+repo=...            git URL
+branch=...          branch to fetch
+commit=...          pinned reference (informational)
+update=true|false   may make update move it
+compile=...         built-in | source-glob | cmake-external | header-only
+kind=...            library | base
+path=...            directory relative to the root
+sources=...         explicit sources when relevant
+includes=...        include roots
+notes=...           free text
+```
+
+`make update`:
+
+- With a `.git` directory: fetch `--depth 1 origin branch`, hard reset, clean.
+- Without `.git` and with `files=`: shallow clone to a temp dir and copy only
+  the listed files (flattened). Used by imgui-notify.
+- Without `.git` and no `files=`: shallow clone to a temp dir, replace the
+  directory, preserve `*.txt` metadata, delete the nested `.git`.
+- `update=false` entries are skipped.
+
+Nested `.git` directories were removed from vendored trees so the root repo
+contains the sources instead of gitlinks. `make update` still works through the
+clone-and-copy path.
+
+`make check` prints host, Termux detection, tool versions, NDK, metadata status,
+compile-rule files, and readiness. It ignores non-metadata `.txt` files such as
+`CMakeLists.txt` and `LICENSE.txt` by requiring a `name=` line.
+
+## 10. Gotchas and known issues
+
+### 10.1 Do not add Keystone with add_subdirectory
+
+See 4.3. It recurses through LLVM's host-tool configure. Keep the
+`ExternalProject` and the pre-created `NATIVE` directory.
+
+### 10.2 C++ standard split
+
+Root project: C++20 (KittyMemoryEx, `ANativeWindowCreator.h` uses
+`__VA_OPT__` and designated initializers). Keystone: keep it out of the C++20
+build; its LLVM 3.9 sources use `std::unary_function`, removed in C++17.
+
+### 10.3 Format-security
+
+The NDK treats non-literal format strings as errors. The notify header uses
+them. The flags are already set in CMake and Android.mk.
+
+### 10.4 Font ownership
+
+`MergeIconsWithLatestFont(size, false)` must receive `false`, because the
+Font Awesome data is a static array and must not be freed by ImGui.
+
+### 10.5 notify layout
+
+`libs/imgui-notify` is intentionally flattened from the upstream
+`example/src/` directory. The CMake include path is `libs/imgui-notify`, not
+`libs/imgui-notify/example/src`. If the library is re-cloned without
+flattening, update the include path or the copy step.
+
+### 10.6 Display geometry and orientation
+
+`ANativeWindowCreator` was patched so `GetDisplayInfo()` returns
+`layerStackSpaceRect.width/height` directly. The upstream fork forced
+max/min landscape dimensions, which is wrong for portrait devices. Touch
+transform assumes raw coordinates match the surface frame; if a device reports a
+rotated frame, launch with `ANI_TOUCH_ROTATION=90|180|270`.
+
+Still unverified on hardware: action bar insets, cutouts, per-app rotation,
+multi-display. If text and touch are misaligned, compare the surface size from
+`GetDisplayInfo()` with the raw ABS ranges and the compositor rotation.
+
+### 10.7 blockSS
+
+Changing it recreates the surface. ImGui is destroyed and re-created; any
+transient state (window position, active text field) is lost. This is expected.
+
+### 10.8 HTTP
+
+Plain HTTP only. HTTPS returns `error = "https is not supported..."`. Requests
+run on the render thread and block the UI. There is no cookie jar, redirect
+handling is absent, chunked decoding is basic, and the response cap is 16 MiB.
+If HTTPS is required, a TLS implementation must be added (mbedTLS/BoringSSL) and
+the request path reworked; do not add libcurl/cpr, the project explicitly avoids
+them.
+
+### 10.9 Multi-touch
+
+Only the first finger drives the ImGui mouse. Additional fingers are parsed into
+slots but do not produce independent ImGui pointers. This is enough for menus,
+not for pinch gestures.
+
+### 10.10 AIDE
+
+`workspace/jni/Android.mk` is a `BUILD_EXECUTABLE` project. It links the
+Keystone archive bundled with KittyMemoryEx at
+`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
+falling back to `libs/prebuilt/<abi>/libkeystone.a`, then to
+`-DkNO_KEYSTONE`. AIDE's support for executables differs by version; Termux +
+the normal CMake build is the reference path.
+
+## 11. How to continue
+
+### Add a menu
+
+Edit `workspace/main.cpp`, keep the single `ui_main()`. Use any symbol from
+`ani/ani.h`. Add new modules under `src/ani/` and list them in `ANI_SOURCES` and
+`workspace/jni/Android.mk`.
+
+### Add a library
+
+1. Put sources under `libs/<name>/`.
+2. Add `<name>.txt` with the metadata keys above.
+3. Add include paths and sources to `CMakeLists.txt` (`ANI_SOURCES` or a new
+   target), and to `workspace/jni/Android.mk`.
+4. If it is header-only, only the include path is needed.
+5. Verify `make` and `make examples`.
+
+### Add a built-in
+
+Declare it in `include/ani/ani.h` and implement it in `src/ani/engine.cpp` (or a
+new file). Keep the no-comments policy: only the license header is allowed in
+source files.
+
+### Add an example
+
+Drop `examples/NN_name.cpp` implementing `ui_main()`. `make examples` picks it
+up with a glob. Do not add a `main()`; `src/entry.cpp` provides it.
+
+## 12. Device test checklist
+
+1. `adb push build/arm64-v8a/android-native-imgui /data/local/tmp/`
+2. `chmod 755`, run as root.
+3. Surface appears on top of the current app.
+4. Touch a button; the app under the menu must not receive that gesture with
+   touchThrough off.
+5. Toggle touchThrough on; both menu and app react.
+6. Drag starting outside the menu; the app must receive the full gesture.
+7. Tap an InputText; the on-screen keyboard appears and typing works.
+8. Save/load config; check `<binary dir>/config/config.json`, including the
+   `ANI1` prefix when encrypted.
+9. Toggle blockSS; the surface must be recreated and screenshots blocked.
+10. Plain HTTP GET to a local server; JSON parse in `07_http_get`.
+11. `patchWithAsm` against a throwaway mapped page.
+12. Rotate the device; verify touch alignment or set `ANI_TOUCH_ROTATION`.
+
+## 13. Roadmap ideas
+
+- Verify and fix portrait/landscape geometry against real devices.
+- Add cursor movement and selection gestures to the on-screen keyboard.
+- Add long-press key repeat.
+- Optional HTTPS backend behind a compile flag.
+- Move HTTP requests to a worker thread with a result queue.
+- Fingerprint/keystore-derived config key instead of a fixed constant.
+- Multi-touch ImGui pointers.
+- Split `engine.cpp` if it grows; keep surface, renderer, and built-ins separate.
+- Add a small integration test that links the headers and instantiates every
+  public symbol for each ABI.
+- Consider a `docs/` folder with generated API docs.
+
+## 14. Quick commands
+
+```sh
+make check
+make
+make ABI=x86_64
+make allcpu
+make examples
+make update
+make clean
+
+cmake -S . -B build/arm64-v8a -DANDROID_ABI=arm64-v8a -G Ninja
+cmake --build build/arm64-v8a -j"$(nproc)"
+
+ndk-build NDK_PROJECT_PATH=workspace APP_BUILD_SCRIPT=workspace/jni/Android.mk
+```
+
+## 15. Style rules
+
+- Source files carry only the MIT license/copyright header, no other comments.
+- C++20 in project code; Keystone stays on its own standard.
+- Keep per-ABI output under `build/<abi>/`.
+- Never hard-code `/data/local/tmp`; resolve paths from the executable.
+- Do not add cpr/libcurl. The HTTP client is in-house and plain HTTP only.

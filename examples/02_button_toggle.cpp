@@ -1,0 +1,32 @@
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+
+#include "ani/ani.h"
+
+static bool s_touch = false;
+static int s_count = 0;
+
+void ui_main() {
+    ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Buttons and toggles");
+
+    if (ImGui::Button("Tap me")) {
+        ++s_count;
+    }
+    ImGui::Text("count: %d", s_count);
+    ImGui::SameLine();
+    if (ImGui::Button("Reset")) {
+        s_count = 0;
+    }
+
+    ImGui::Separator();
+    if (ImGui::Toggle("Touch through", &s_touch)) {
+        setTouchThrough(s_touch);
+        notify(s_touch ? "Touches pass through" : "Touches captured", 0);
+    }
+
+    ImGui::End();
+}

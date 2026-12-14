@@ -1,0 +1,11 @@
+name=ImGui Notify
+repo=https://github.com/patrickcjk/imgui-notify
+branch=master
+commit=eb35d8d9505c6f59a54e9fdb402952e2e4faf1ee
+update=true
+compile=header-only
+kind=library
+path=libs/imgui-notify
+files=example/src/imgui_notify.h,example/src/font_awesome_5.h,example/src/fa_solid_900.h,LICENSE,README.md
+includes=libs/imgui-notify
+notes=Toast notifications. Render is called by the engine after the user menu.

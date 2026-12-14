@@ -1,0 +1,249 @@
+# Copyright (c) 2026 Mahadi Bin Iqbal
+# islammdmahadi943@gmail.com
+# MIT License
+
+cmake_minimum_required(VERSION 3.22)
+
+if(NOT DEFINED ANDROID_ABI OR ANDROID_ABI STREQUAL "")
+    set(ANDROID_ABI "arm64-v8a" CACHE STRING "" FORCE)
+endif()
+
+function(ani_find_ndk out_var)
+    set(candidates "")
+    foreach(var ANDROID_NDK_HOME ANDROID_NDK_ROOT NDK_ROOT NDK_HOME ANDROID_NDK)
+        if(DEFINED ENV{${var}})
+            list(APPEND candidates "$ENV{${var}}")
+        endif()
+    endforeach()
+
+    if(DEFINED ENV{PREFIX} AND "$ENV{PREFIX}" MATCHES "com.termux")
+        file(GLOB termux_ndk "$ENV{PREFIX}/opt/android-ndk*")
+        list(APPEND candidates ${termux_ndk})
+    endif()
+
+    file(GLOB home_ndk "$ENV{HOME}/android-ndk*" "$ENV{HOME}/Android/Sdk/ndk/*" "$ENV{HOME}/android-sdk/ndk/*")
+    file(GLOB opt_ndk "/opt/android-ndk*" "/usr/local/android-ndk*" "/opt/android-sdk/ndk/*")
+    list(APPEND candidates ${home_ndk} ${opt_ndk})
+
+    if(WIN32)
+        file(GLOB win_ndk "$ENV{LOCALAPPDATA}/Android/Sdk/ndk/*" "$ENV{USERPROFILE}/AppData/Local/Android/Sdk/ndk/*")
+        list(APPEND candidates ${win_ndk})
+    endif()
+
+    if(APPLE)
+        file(GLOB mac_ndk "$ENV{HOME}/Library/Android/sdk/ndk/*")
+        list(APPEND candidates ${mac_ndk})
+    endif()
+
+    list(REMOVE_DUPLICATES candidates)
+    list(SORT candidates COMPARE NATURAL ORDER DESCENDING)
+
+    foreach(candidate IN LISTS candidates)
+        if(EXISTS "${candidate}/source.properties" AND EXISTS "${candidate}/build/cmake/android.toolchain.cmake")
+            set(${out_var} "${candidate}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+
+    set(${out_var} "" PARENT_SCOPE)
+endfunction()
+
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE OR CMAKE_TOOLCHAIN_FILE STREQUAL "")
+    if(DEFINED ANI_NDK AND NOT ANI_NDK STREQUAL "")
+        set(_ani_ndk "${ANI_NDK}")
+    else()
+        ani_find_ndk(_ani_ndk)
+    endif()
+
+    if(_ani_ndk STREQUAL "" OR NOT EXISTS "${_ani_ndk}/build/cmake/android.toolchain.cmake")
+        message(FATAL_ERROR
+            "Android NDK not found.\n"
+            "Set ANDROID_NDK_HOME, ANDROID_NDK_ROOT or pass -DANI_NDK=/path/to/ndk.\n"
+            "Run 'make check' to see the detected environment.")
+    endif()
+
+    set(CMAKE_TOOLCHAIN_FILE "${_ani_ndk}/build/cmake/android.toolchain.cmake" CACHE FILEPATH "" FORCE)
+    message(STATUS "Using NDK: ${_ani_ndk}")
+endif()
+
+set(ANDROID_PLATFORM "android-21" CACHE STRING "" FORCE)
+set(ANDROID_STL "c++_static" CACHE STRING "" FORCE)
+message(STATUS "Using ABI: ${ANDROID_ABI}")
+
+project(android_native_imgui VERSION 1.0.0 LANGUAGES C CXX)
+
+add_compile_options(-Wno-error=format-security -Wno-format-security)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+set(ANI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+set(ANI_IMGUI "${ANI_ROOT}/third_party/imgui")
+set(ANI_KMEX "${ANI_ROOT}/libs/kittymemoryex")
+set(ANI_KEYSTONE "${ANI_ROOT}/libs/keystone")
+set(ANI_NOTIFY "${ANI_ROOT}/libs/imgui-notify")
+set(ANI_TOGGLE "${ANI_ROOT}/libs/imgui-toggle")
+set(ANI_NLOHMANN "${ANI_ROOT}/libs/nlohmann")
+
+if(NOT EXISTS "${ANI_IMGUI}/imgui.cpp")
+    message(FATAL_ERROR "Dear ImGui is missing. Run 'make update' or place sources in third_party/imgui.")
+endif()
+if(NOT EXISTS "${ANI_KMEX}/KittyMemoryEx/KittyMemoryMgr.hpp")
+    message(FATAL_ERROR "KittyMemoryEx is missing. Run 'make update'.")
+endif()
+if(NOT EXISTS "${ANI_KEYSTONE}/include/keystone/keystone.h")
+    message(FATAL_ERROR "Keystone is missing. Run 'make update'.")
+endif()
+
+include(ExternalProject)
+
+get_filename_component(ANI_TOOLCHAIN "${CMAKE_TOOLCHAIN_FILE}" ABSOLUTE)
+set(ANI_KEYSTONE_BUILD "${CMAKE_BINARY_DIR}/keystone-build")
+file(MAKE_DIRECTORY "${ANI_KEYSTONE_BUILD}/NATIVE")
+
+ExternalProject_Add(keystone_project
+    SOURCE_DIR "${ANI_KEYSTONE}"
+    BINARY_DIR "${ANI_KEYSTONE_BUILD}"
+    CMAKE_GENERATOR "${CMAKE_GENERATOR}"
+    CMAKE_ARGS
+        "-DCMAKE_TOOLCHAIN_FILE=${ANI_TOOLCHAIN}"
+        "-DANDROID_ABI=${ANDROID_ABI}"
+        "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
+        "-DANDROID_STL=c++_static"
+        "-DCMAKE_BUILD_TYPE=Release"
+        "-DBUILD_LIBS_ONLY=1"
+        "-DBUILD_SHARED_LIBS=OFF"
+        "-DKEYSTONE_BUILD_STATIC_RUNTIME=OFF"
+        "-DKEYSTONE_BUILD_TESTS=OFF"
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target keystone --parallel
+    INSTALL_COMMAND ""
+    UPDATE_COMMAND ""
+    BUILD_BYPRODUCTS "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
+    LOG_BUILD ON
+)
+
+add_library(keystone STATIC IMPORTED GLOBAL)
+set_target_properties(keystone PROPERTIES
+    IMPORTED_LOCATION "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
+    INTERFACE_INCLUDE_DIRECTORIES "${ANI_KEYSTONE}/include"
+)
+
+set(ANI_SOURCES
+    src/ani/engine.cpp
+    src/ani/input.cpp
+    src/ani/keyboard.cpp
+    src/ani/config.cpp
+    src/ani/crypto.cpp
+    src/ani/net.cpp
+    src/ani/memory.cpp
+    src/ani/fonts.cpp
+)
+
+set(ANI_IMGUI_SOURCES
+    "${ANI_IMGUI}/imgui.cpp"
+    "${ANI_IMGUI}/imgui_draw.cpp"
+    "${ANI_IMGUI}/imgui_tables.cpp"
+    "${ANI_IMGUI}/imgui_widgets.cpp"
+    "${ANI_IMGUI}/imgui_demo.cpp"
+    "${ANI_IMGUI}/backends/imgui_impl_opengl3.cpp"
+)
+
+file(GLOB ANI_KMEX_SOURCES "${ANI_KMEX}/KittyMemoryEx/*.cpp")
+
+set(ANI_TOGGLE_SOURCES
+    "${ANI_TOGGLE}/imgui_toggle.cpp"
+    "${ANI_TOGGLE}/imgui_toggle_palette.cpp"
+    "${ANI_TOGGLE}/imgui_toggle_presets.cpp"
+    "${ANI_TOGGLE}/imgui_toggle_renderer.cpp"
+)
+
+
+add_library(ani_core OBJECT
+    ${ANI_SOURCES}
+    ${ANI_IMGUI_SOURCES}
+    ${ANI_KMEX_SOURCES}
+    ${ANI_TOGGLE_SOURCES}
+)
+
+target_include_directories(ani_core PUBLIC
+    "${ANI_ROOT}/include"
+    "${ANI_ROOT}/src"
+    "${ANI_IMGUI}"
+    "${ANI_IMGUI}/backends"
+    "${ANI_ROOT}/third_party/native_surface"
+    "${ANI_ROOT}/third_party/stb"
+    "${ANI_KMEX}"
+    "${ANI_ROOT}/libs/keystone-compat"
+    "${ANI_KEYSTONE}/include"
+    "${ANI_NOTIFY}"
+    "${ANI_TOGGLE}"
+    "${ANI_NLOHMANN}"
+)
+
+target_compile_definitions(ani_core PUBLIC
+    IMGUI_IMPL_OPENGL_ES3
+    IMGUI_DEFINE_MATH_OPERATORS
+    GLM_FORCE_CTOR_INIT
+)
+
+target_compile_options(ani_core PRIVATE
+    -O2
+    -fvisibility=hidden
+    -fexceptions
+    -Wno-unused-parameter
+    -Wno-missing-field-initializers
+)
+
+target_link_libraries(ani_core PUBLIC
+    keystone
+    android
+    log
+    EGL
+    GLESv3
+    dl
+    z
+    m
+)
+
+set(ANI_LINK_OPTIONS
+    -fPIE
+    -pie
+    -Wl,--gc-sections
+    -Wl,--exclude-libs,ALL
+    -s
+)
+
+add_executable(android-native-imgui workspace/main.cpp src/entry.cpp)
+add_dependencies(android-native-imgui keystone_project)
+target_link_libraries(android-native-imgui PRIVATE ani_core)
+target_link_options(android-native-imgui PRIVATE ${ANI_LINK_OPTIONS})
+set_target_properties(android-native-imgui PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    OUTPUT_NAME "android-native-imgui"
+)
+
+option(ANI_BUILD_EXAMPLES "Build every file in examples/" OFF)
+if(ANI_BUILD_EXAMPLES)
+    file(GLOB ANI_EXAMPLE_SOURCES "${ANI_ROOT}/examples/*.cpp")
+    foreach(example IN LISTS ANI_EXAMPLE_SOURCES)
+        get_filename_component(example_name "${example}" NAME_WE)
+        add_executable("example_${example_name}" "${example}" src/entry.cpp)
+        add_dependencies("example_${example_name}" keystone_project)
+        target_link_libraries("example_${example_name}" PRIVATE ani_core)
+        target_link_options("example_${example_name}" PRIVATE ${ANI_LINK_OPTIONS})
+        set_target_properties("example_${example_name}" PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
+        )
+    endforeach()
+endif()
+
+message(STATUS "android-native-imgui configured for ${ANDROID_ABI}")
+message(STATUS "Output: ${CMAKE_BINARY_DIR}/android-native-imgui")

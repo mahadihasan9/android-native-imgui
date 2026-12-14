@@ -1,0 +1,11 @@
+name=ImGui Toggle
+repo=https://github.com/cmdwtf/imgui_toggle
+branch=main
+commit=7c8898099a7ed84946dcaefd910e2ef983494fa1
+update=true
+compile=source-glob
+kind=library
+path=libs/imgui-toggle
+sources=*.cpp
+includes=libs/imgui-toggle
+notes=Animated toggle switch widget exposed as ImGui::Toggle.

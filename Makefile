@@ -1,0 +1,58 @@
+# Copyright (c) 2026 Mahadi Bin Iqbal
+# islammdmahadi943@gmail.com
+# MIT License
+
+SHELL := /bin/bash
+
+ABI ?= arm64-v8a
+ABIS := arm64-v8a armeabi-v7a x86 x86_64
+BUILD_DIR ?= build
+CMAKE ?= cmake
+JOBS ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+ROOT := $(CURDIR)
+
+CMAKE_FLAGS ?=
+COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release $(CMAKE_FLAGS)
+
+.PHONY: all allcpu examples clean update check help
+
+all:
+	@set -e; \
+	"$(CMAKE)" -S "$(ROOT)" -B "$(BUILD_DIR)/$(ABI)" -DANDROID_ABI="$(ABI)" $(COMMON_FLAGS); \
+	"$(CMAKE)" --build "$(BUILD_DIR)/$(ABI)" -j"$(JOBS)"; \
+	echo; \
+	echo "Built: $(BUILD_DIR)/$(ABI)/android-native-imgui"
+
+allcpu:
+	@set -e; \
+	for abi in $(ABIS); do \
+		echo; \
+		echo "=== $$abi ==="; \
+		"$(MAKE)" --no-print-directory ABI=$$abi all; \
+	done
+
+examples:
+	@set -e; \
+	"$(CMAKE)" -S "$(ROOT)" -B "$(BUILD_DIR)/$(ABI)" -DANDROID_ABI="$(ABI)" -DANI_BUILD_EXAMPLES=ON $(COMMON_FLAGS); \
+	"$(CMAKE)" --build "$(BUILD_DIR)/$(ABI)" -j"$(JOBS)"; \
+	echo; \
+	echo "Examples: $(BUILD_DIR)/$(ABI)/examples/"
+
+update:
+	@bash "$(ROOT)/scripts/update.sh"
+
+check:
+	@bash "$(ROOT)/scripts/check.sh"
+
+clean:
+	@rm -rf "$(BUILD_DIR)" aidemk/libs aidemk/obj workspace/libs workspace/obj
+	@echo "Cleaned $(BUILD_DIR)"
+
+help:
+	@echo "make            Build for $(ABI) (default arm64-v8a)"
+	@echo "make allcpu     Build for every supported ABI"
+	@echo "make ABI=x86_64 Build a single ABI"
+	@echo "make examples   Build the example executables"
+	@echo "make update     Update vendored libraries"
+	@echo "make check      Report environment and library status"
+	@echo "make clean      Remove build outputs"

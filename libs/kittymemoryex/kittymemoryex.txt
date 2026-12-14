@@ -1,0 +1,12 @@
+name=KittyMemoryEx
+repo=https://github.com/MJx0/KittyMemoryEx
+branch=main
+commit=1228be9fb56940299bd0e5a4ef6254bbcd6e1d76
+update=true
+compile=source-glob
+kind=library
+path=libs/kittymemoryex
+sources=KittyMemoryEx/*.cpp
+includes=libs/kittymemoryex
+depends=keystone
+notes=Memory patch/scanner library. Keystone is provided through libs/keystone and libs/keystone-compat.
