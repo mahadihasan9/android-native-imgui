@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <grp.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -79,6 +80,7 @@ std::string dexPath() {
     }
     fsync(fd);
     close(fd);
+    chmod(path.c_str(), 0644);
     return path;
 }
 
@@ -99,6 +101,9 @@ std::string runHelper(const std::string &class_name, const std::string &argument
         dup2(pipefd[1], STDOUT_FILENO);
         close(pipefd[1]);
 
+        setgroups(0, nullptr);
+        setgid(2000);
+        setuid(2000);
         setenv("CLASSPATH", dex.c_str(), 1);
         if (argument.empty()) {
             execl("/system/bin/app_process", "app_process", "/system/bin", class_name.c_str(),
