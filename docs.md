@@ -512,9 +512,12 @@ See [Terminal input, output and logs](#6-terminal-input-output-and-logs).
 std::string readClipboard();
 void writeClipboard(const std::string &text);
 bool pasteClipboard(std::string &text);
+bool pasteClipboard();
 ```
 
-These functions access Android's primary text clipboard. `readClipboard()`
+These functions access Android's system primary text clipboard through the
+`ClipboardManager`/IClipboard service. Android exposes the current copied item,
+not Gboard or another keyboard app's private clipboard-history database. `readClipboard()`
 returns only printable ASCII (`0x20` through `0x7e`) and discards Bengali,
 emoji, control bytes and all other Unicode. `writeClipboard()` writes the ASCII
 subset of the supplied string. `pasteClipboard(text)` performs a read and returns
@@ -525,12 +528,21 @@ std::string text;
 if (pasteClipboard(text)) {
     ImGui::Text("Clipboard: %s", text.c_str());
 }
+if (pasteClipboard()) {
+    LOGI("clipboard pasted into the active text field");
+}
 writeClipboard("Hello 123");
 ```
 
-The on-screen keyboard's **Paste** key calls `pasteClipboard()` and adds the
-result to the active text field. Holding backspace uses repeated
-`ImGuiKey_Backspace` events, deleting one character at a time until release.
+The no-argument overload reads the clipboard and adds its ASCII text directly to
+the active ImGui text field. It returns `true` only when printable text was
+available. The keyboard's **Paste** key opens a Clipboard window before it
+pastes. The window shows the complete copied text, lets the user select a line
+or the full text, and has a **Paste** button. Reading is asynchronous, so tapping
+**Paste** does not freeze the application while the Android clipboard helper
+starts. A successful paste inserts text at the active cursor and shows a success
+toast. Holding backspace uses repeated `ImGuiKey_Backspace` events, deleting one
+character at a time until release.
 
 ### 5.9 Embedded images
 
@@ -638,13 +650,19 @@ Holding the backspace key performs the first deletion immediately, waits for a
 short delay, and then deletes repeatedly every few frames until the finger is
 released or moved away. The keyboard also has a **Paste** key. It reads Android's
 primary clipboard through the embedded helper DEX, filters it to printable ASCII
-(ASCII 32-126), and inserts it into the active ImGui text field. Bengali and
+(ASCII 32-126), then opens a Clipboard window. The window shows the full text,
+allows a line or the full clipboard to be selected, and pastes only after the
+**Paste** button is pressed. A success toast confirms the paste. Text is inserted
+at the active text field cursor and does not replace an unrelated field. Bengali and
 other Unicode text are not inserted; they are ignored safely.
 
 ```cpp
 std::string text;
 if (pasteClipboard(text)) {
     LOGI("pasted %zu ASCII characters", text.size());
+}
+if (pasteClipboard()) {
+    LOGI("pasted directly into the active field");
 }
 writeClipboard("Hello 123");
 std::string copied = readClipboard();

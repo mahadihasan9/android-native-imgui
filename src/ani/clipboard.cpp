@@ -5,6 +5,7 @@
  */
 
 #include "ani/ani.h"
+#include "imgui_internal.h"
 
 #include <cerrno>
 #include <cstring>
@@ -164,4 +165,27 @@ void writeClipboard(const std::string &text) {
 bool pasteClipboard(std::string &text) {
     text = readClipboard();
     return !text.empty();
+}
+
+bool pasteClipboard() {
+    std::string text;
+    if (!pasteClipboard(text)) {
+        return false;
+    }
+
+    ImGuiID active_id = ImGui::GetActiveID();
+    ImGuiInputTextState *state = active_id != 0
+        ? ImGui::GetInputTextState(active_id)
+        : nullptr;
+    if (state) {
+        for (unsigned char c : text) {
+            state->OnCharPressed(static_cast<unsigned int>(c));
+        }
+        state->EditedThisFrame = true;
+        state->EditedBefore = true;
+        state->WantReloadUserBuf = true;
+    } else {
+        ImGui::GetIO().AddInputCharactersUTF8(text.c_str());
+    }
+    return true;
 }

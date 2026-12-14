@@ -7,10 +7,12 @@
 #include "ani/keyboard.h"
 #include "ani/internal.h"
 #include "ani/ani.h"
+#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <future>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -79,6 +81,15 @@ bool s_touch_down = false;
 std::chrono::steady_clock::time_point s_backspace_hold_started;
 std::chrono::steady_clock::time_point s_backspace_repeat_last;
 bool s_backspace_holding = false;
+bool s_clipboard_popup_open = false;
+bool s_clipboard_loading = false;
+std::future<std::string> s_clipboard_future;
+std::string s_clipboard_text;
+std::string s_clipboard_selected;
+ImGuiID s_clipboard_active_id = 0;
+ImGuiWindow *s_clipboard_active_window = nullptr;
+ImGuiInputTextState *s_clipboard_input_state = nullptr;
+
 void queueKey(ImGuiKey key) {
     ImGuiIO &io = ImGui::GetIO();
     io.AddKeyEvent(key, true);
@@ -117,13 +128,15 @@ void perform(int action, const std::string &label) {
         case KeyRight:
             queueKey(ImGuiKey_RightArrow);
             break;
-        case KeyPaste: {
-            std::string text;
-            if (::pasteClipboard(text)) {
-                io.AddInputCharactersUTF8(text.c_str());
-            }
+        case KeyPaste:
+            s_clipboard_active_id = ImGui::GetActiveID();
+            s_clipboard_active_window = ImGui::GetCurrentContext()->ActiveIdWindow;
+            s_clipboard_input_state = s_clipboard_active_id != 0
+                ? ImGui::GetInputTextState(s_clipboard_active_id)
+                : nullptr;
+            s_clipboard_loading = true;
+            s_clipboard_future = std::async(std::launch::async, ::readClipboard);
             break;
-        }
         case KeySpace:
             io.AddInputCharactersUTF8(" ");
             break;
@@ -235,7 +248,7 @@ bool isPointOnKeyboard(float x, float y) {
 
 void virtualKeyboard() {
     ImGuiIO &io = ImGui::GetIO();
-    if (!io.WantTextInput) {
+    if (!io.WantTextInput && !s_clipboard_popup_open) {
         {
             std::lock_guard<std::mutex> lock(s_area_mutex);
             s_area = HitRect{};
@@ -244,6 +257,14 @@ void virtualKeyboard() {
         s_touch_down = false;
         s_backspace_holding = false;
         return;
+    }
+
+    if (s_clipboard_loading && s_clipboard_future.valid() &&
+        s_clipboard_future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+        s_clipboard_text = s_clipboard_future.get();
+        s_clipboard_selected = s_clipboard_text;
+        s_clipboard_loading = false;
+        s_clipboard_popup_open = true;
     }
 
     float width = static_cast<float>(g_display.width);
@@ -301,6 +322,101 @@ void virtualKeyboard() {
                 break;
             }
         }
+    }
+
+    if (s_clipboard_popup_open) {
+        ImVec2 popup_size(std::min(width - 40.0f, 620.0f), std::min(height - 60.0f, 520.0f));
+        ImGui::SetNextWindowPos(ImVec2(width * 0.5f, height * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(popup_size, ImGuiCond_Always);
+        ImGui::OpenPopup("Clipboard");
+
+        if (ImGui::BeginPopupModal("Clipboard", nullptr, ImGuiWindowFlags_NoCollapse)) {
+            ImGui::TextUnformatted("Select copied text, or paste the full clipboard:");
+
+            if (s_clipboard_text.empty()) {
+                ImGui::TextDisabled("Clipboard is empty.");
+            } else {
+                ImGui::BeginChild("ClipboardText", ImVec2(popup_size.x - 36.0f, popup_size.y - 180.0f * scale), true);
+                if (ImGui::Selectable("[Paste full clipboard]", s_clipboard_selected == s_clipboard_text)) {
+                    s_clipboard_selected = s_clipboard_text;
+                }
+                ImGui::Separator();
+
+                size_t line_start = 0;
+                while (line_start <= s_clipboard_text.size()) {
+                    size_t line_end = s_clipboard_text.find('\n', line_start);
+                    if (line_end == std::string::npos) {
+                        line_end = s_clipboard_text.size();
+                    }
+                    std::string line = s_clipboard_text.substr(line_start, line_end - line_start);
+                    if (line.empty()) {
+                        line = " ";
+                    }
+                    if (ImGui::Selectable(line.c_str(), s_clipboard_selected == s_clipboard_text.substr(line_start, line_end - line_start))) {
+                        s_clipboard_selected = s_clipboard_text.substr(line_start, line_end - line_start);
+                    }
+                    if (line_end == s_clipboard_text.size()) {
+                        break;
+                    }
+                    line_start = line_end + 1;
+                }
+                ImGui::EndChild();
+
+                if (ImGui::Button("Paste", ImVec2(180.0f * scale, 58.0f * scale))) {
+                    if (!s_clipboard_selected.empty()) {
+                        if (s_clipboard_active_id != 0) {
+                            ImGui::SetActiveID(s_clipboard_active_id, s_clipboard_active_window);
+                        }
+                        io.WantTextInput = true;
+                        ImGuiInputTextState *state = s_clipboard_input_state;
+                        if (!state) {
+                            state = s_clipboard_active_id != 0
+                                ? ImGui::GetInputTextState(s_clipboard_active_id)
+                                : nullptr;
+                        }
+                        if (state) {
+                            for (unsigned char c : s_clipboard_selected) {
+                                state->OnCharPressed(static_cast<unsigned int>(c));
+                            }
+                            state->EditedThisFrame = true;
+                            state->EditedBefore = true;
+                            state->WantReloadUserBuf = true;
+                        } else {
+                            io.AddInputCharactersUTF8(s_clipboard_selected.c_str());
+                        }
+                        notify("Clipboard text pasted successfully", 0, 1800);
+                        s_clipboard_selected.clear();
+                        s_clipboard_popup_open = false;
+                        ImGui::CloseCurrentPopup();
+                    } else {
+                        notify("Clipboard text is empty", 2, 1800);
+                    }
+                }
+                ImGui::SameLine();
+            }
+
+            if (ImGui::Button("Close", ImVec2(180.0f * scale, 58.0f * scale))) {
+                if (s_clipboard_active_id != 0) {
+                    ImGui::SetActiveID(s_clipboard_active_id, s_clipboard_active_window);
+                }
+                io.WantTextInput = true;
+                s_clipboard_popup_open = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+    }
+
+    if (!s_clipboard_popup_open && s_clipboard_active_id != 0) {
+        ImGui::SetActiveID(s_clipboard_active_id, s_clipboard_active_window);
+        io.WantTextInput = true;
+        s_clipboard_active_id = 0;
+        s_clipboard_active_window = nullptr;
+        s_clipboard_input_state = nullptr;
+    }
+
+    if (s_clipboard_popup_open) {
+        io.WantTextInput = true;
     }
 
     if (s_touch_down && s_backspace_holding) {

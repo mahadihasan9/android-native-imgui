@@ -428,14 +428,20 @@ through ImGui key events. A physical keyboard is mapped from evdev as well.
 confirms.
 
 Holding the backspace key repeats deletion after a short delay. The **Paste** key
-reads Android's primary clipboard and inserts printable ASCII text into the
-active ImGui field. Bengali, Unicode symbols and non-ASCII bytes are filtered
+opens a Clipboard window containing the printable ASCII text. A line or the full
+text can be selected, then **Paste** inserts it into the active ImGui field.
+A success toast confirms the action. The text is inserted at the field cursor,
+not appended elsewhere. Android exposes the current system primary clipboard only;
+Gboard and other keyboard apps' private clipboard-history lists are not accessible. Bengali, Unicode symbols and non-ASCII bytes are filtered
 out, so a mixed clipboard becomes English/ASCII text only.
 
 ```cpp
 std::string text;
 if (pasteClipboard(text)) {
     LOGI("ASCII clipboard: %s", text.c_str());
+}
+if (pasteClipboard()) {
+    LOGI("clipboard pasted into the active field");
 }
 
 writeClipboard("Hello 123");
