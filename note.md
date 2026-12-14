@@ -75,11 +75,18 @@ android-native-imgui/
 
   workspace/
     main.cpp                  the file users edit; defines ui_main()
-    jni/Android.mk            AIDE / ndk-build executable
-    jni/Application.mk        ABI, STL, flags
+    jni/Android.mk            wrapper that includes AIDE/jni/Android.mk
+    jni/Application.mk        wrapper that includes AIDE/jni/Application.mk
+
+  AIDE/
+    README.md                 AIDE / ndk-build notes
+    build.sh                  command-line ndk-build wrapper
+    jni/Android.mk            canonical BUILD_EXECUTABLE definition
+    jni/Application.mk        ABI, platform, STL, flags
 
   examples/
     01_hello_menu.cpp ... 12_multi_window.cpp
+    CMakeLists.txt            one executable per examples/*.cpp
 
   third_party/
     imgui/                    Dear ImGui + imgui.txt metadata
@@ -98,8 +105,6 @@ android-native-imgui/
   scripts/
     update.sh                 per-library git update honoring update=true/false
     check.sh                  environment, NDK, metadata, compile-rule report
-
-  aidemk/README.md            AIDE / ndk-build notes
 ```
 
 `cmake/` is currently empty and may be removed or filled with helper modules.
@@ -134,8 +139,19 @@ that directory:
 ```
 build/<abi>/android-native-imgui
 build/<abi>/examples/example_<name>
+build/<abi>/examples-build/          CMake files for the examples subproject
 build/<abi>/keystone-build/llvm/lib/libkeystone.a
+build/aide/<abi>/libs/<abi>/android-native-imgui
+build/aide/<abi>/obj/
 ```
+
+`examples/CMakeLists.txt` globs `examples/*.cpp` and creates one executable per
+file, so `make examples` lands the binaries in `build/<abi>/examples/`. The
+`examples-build/` directory only holds CMake internals; it is a separate
+sub-build so example targets never overwrite the main binary.
+
+`make aide` puts every ndk-build artifact under `build/aide/<abi>/`; no source
+folder receives `libs/` or `obj/` output.
 
 `Makefile` targets:
 
@@ -143,6 +159,7 @@ build/<abi>/keystone-build/llvm/lib/libkeystone.a
 - `make allcpu` -> arm64-v8a, armeabi-v7a, x86, x86_64
 - `make ABI=x86_64`
 - `make examples` -> adds `-DANI_BUILD_EXAMPLES=ON`
+- `make aide` -> ndk-build executable under `build/aide/<abi>`
 - `make update`, `make check`, `make clean`, `make help`
 - `CMAKE_FLAGS=...` is forwarded; `JOBS=n` overrides parallelism
 
@@ -465,8 +482,15 @@ not for pinch gestures.
 
 ### 10.10 AIDE
 
-`workspace/jni/Android.mk` is a `BUILD_EXECUTABLE` project. It links the
-Keystone archive bundled with KittyMemoryEx at
+`AIDE/jni/Android.mk` is the canonical `BUILD_EXECUTABLE` project;
+`AIDE/jni/Application.mk` sets the ABI, platform, STL and flags.
+`workspace/jni/Android.mk` and `workspace/jni/Application.mk` are one-line
+wrappers that include those files, so `workspace` can also be opened directly
+in AIDE without duplicating the module definition.
+
+`make aide` (or `AIDE/build.sh <abi>`) runs ndk-build with all output under
+`build/aide/<abi>/`. The build links the Keystone archive bundled with
+KittyMemoryEx at
 `libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
 falling back to `libs/prebuilt/<abi>/libkeystone.a`, then to
 `-DkNO_KEYSTONE`. AIDE's support for executables differs by version; Termux +
@@ -478,14 +502,14 @@ the normal CMake build is the reference path.
 
 Edit `workspace/main.cpp`, keep the single `ui_main()`. Use any symbol from
 `ani/ani.h`. Add new modules under `src/ani/` and list them in `ANI_SOURCES` and
-`workspace/jni/Android.mk`.
+`AIDE/jni/Android.mk`.
 
 ### Add a library
 
 1. Put sources under `libs/<name>/`.
 2. Add `<name>.txt` with the metadata keys above.
 3. Add include paths and sources to `CMakeLists.txt` (`ANI_SOURCES` or a new
-   target), and to `workspace/jni/Android.mk`.
+   target), and to `AIDE/jni/Android.mk`.
 4. If it is header-only, only the include path is needed.
 5. Verify `make` and `make examples`.
 
@@ -547,7 +571,10 @@ make clean
 cmake -S . -B build/arm64-v8a -DANDROID_ABI=arm64-v8a -G Ninja
 cmake --build build/arm64-v8a -j"$(nproc)"
 
-ndk-build NDK_PROJECT_PATH=workspace APP_BUILD_SCRIPT=workspace/jni/Android.mk
+make aide
+ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=AIDE/jni/Android.mk \
+    NDK_APPLICATION_MK=AIDE/jni/Application.mk NDK_OUT=build/aide/arm64-v8a/obj \
+    NDK_LIBS_OUT=build/aide/arm64-v8a/libs
 ```
 
 ## 15. Style rules

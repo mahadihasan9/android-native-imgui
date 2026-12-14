@@ -27,18 +27,26 @@ make                 # arm64-v8a
 make allcpu          # arm64-v8a, armeabi-v7a, x86, x86_64
 make ABI=x86_64      # single ABI
 make JOBS=2          # limit parallel jobs (use 1 on low-RAM machines)
-make examples        # all example executables
+make examples        # all example executables under build/<abi>/examples
+make aide            # ndk-build executable under build/aide/<abi>
 make check           # environment, NDK and library report
 make update          # update vendored libraries
 make clean
 ```
 
-Outputs:
+CMake output layout:
 
 ```
-build/arm64-v8a/android-native-imgui
-build/arm64-v8a/examples/example_01_hello_menu
+build/<abi>/android-native-imgui
+build/<abi>/examples/example_01_hello_menu
+build/<abi>/examples-build/          CMake files for the example subproject
+build/<abi>/keystone-build/          only with KEYSTONE_FROM_SOURCE=1
+build/aide/<abi>/libs/<abi>/         only with make aide
 ```
+
+`examples/CMakeLists.txt` builds every `examples/*.cpp` file into its own
+executable. `make examples` enables it. The main `make` target builds the single
+`android-native-imgui` executable.
 
 The first build is fast because it links the Keystone archive bundled with
 KittyMemoryEx. If you want to compile Keystone from source instead, run
@@ -176,9 +184,26 @@ every entry.
 
 ## AIDE
 
-`workspace/jni/` contains `Android.mk` and `Application.mk` for an ndk-build
-executable. The AIDE build links the Keystone archive bundled with
-KittyMemoryEx, so `patchWithAsm()` works there too. See `aidemk/README.md`.
+The `AIDE/` folder contains the canonical ndk-build project:
+
+```
+AIDE/jni/Android.mk
+AIDE/jni/Application.mk
+AIDE/build.sh
+```
+
+`workspace/jni/` contains thin wrappers that include those files, so opening
+`workspace` as an AIDE project works too. The ndk-build output stays under
+`build/`:
+
+```sh
+make aide                 # build/aide/arm64-v8a/libs/arm64-v8a/android-native-imgui
+make aide ABI=x86_64
+AIDE/build.sh armeabi-v7a
+```
+
+The AIDE build links the Keystone archive bundled with KittyMemoryEx, so
+`patchWithAsm()` works there too. See `AIDE/README.md`.
 
 ## Examples
 

@@ -15,7 +15,7 @@ ROOT := $(CURDIR)
 CMAKE_FLAGS ?=
 COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release -DANI_JOBS=$(JOBS) -DANI_KEYSTONE_FROM_SOURCE=$(KEYSTONE_FROM_SOURCE) $(CMAKE_FLAGS)
 
-.PHONY: all allcpu examples clean update check help
+.PHONY: all allcpu examples aide clean update check help
 
 all:
 	@set -e; \
@@ -42,18 +42,22 @@ examples:
 update:
 	@bash "$(ROOT)/scripts/update.sh"
 
+aide:
+	@bash "$(ROOT)/AIDE/build.sh" "$(ABI)"
+
 check:
 	@bash "$(ROOT)/scripts/check.sh"
 
 clean:
-	@rm -rf "$(BUILD_DIR)" aidemk/libs aidemk/obj workspace/libs workspace/obj
+	@rm -rf "$(BUILD_DIR)" AIDE/libs AIDE/obj workspace/libs workspace/obj
 	@echo "Cleaned $(BUILD_DIR)"
 
 help:
 	@echo "make            Build for $(ABI) (default arm64-v8a)"
 	@echo "make allcpu     Build for every supported ABI"
 	@echo "make ABI=x86_64 Build a single ABI"
-	@echo "make examples   Build the example executables"
+	@echo "make examples   Build the example executables under build/$(ABI)/examples"
+	@echo "make aide       Build with ndk-build under build/aide/$(ABI)"
 	@echo "make KEYSTONE_FROM_SOURCE=1  Compile Keystone instead of using the bundled archive"
 	@echo "make update     Update vendored libraries"
 	@echo "make check      Report environment and library status"

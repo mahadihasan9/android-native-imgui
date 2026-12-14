@@ -251,19 +251,8 @@ set_target_properties(android-native-imgui PROPERTIES
 
 option(ANI_BUILD_EXAMPLES "Build every file in examples/" OFF)
 if(ANI_BUILD_EXAMPLES)
-    file(GLOB ANI_EXAMPLE_SOURCES "${ANI_ROOT}/examples/*.cpp")
-    foreach(example IN LISTS ANI_EXAMPLE_SOURCES)
-        get_filename_component(example_name "${example}" NAME_WE)
-        add_executable("example_${example_name}" "${example}" src/entry.cpp)
-        if(TARGET keystone_project)
-            add_dependencies("example_${example_name}" keystone_project)
-        endif()
-        target_link_libraries("example_${example_name}" PRIVATE ani_core)
-        target_link_options("example_${example_name}" PRIVATE ${ANI_LINK_OPTIONS})
-        set_target_properties("example_${example_name}" PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
-        )
-    endforeach()
+    add_subdirectory(examples "${CMAKE_BINARY_DIR}/examples-build")
+    message(STATUS "Examples: ${CMAKE_BINARY_DIR}/examples")
 endif()
 
 message(STATUS "android-native-imgui configured for ${ANDROID_ABI}")

@@ -11,8 +11,8 @@ compile_commands.json
 workspace/libs/
 workspace/obj/
 workspace/build/
-aidemk/libs/
-aidemk/obj/
+AIDE/libs/
+AIDE/obj/
 .idea/
 .vscode/
 *.ini
