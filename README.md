@@ -26,6 +26,7 @@ The build finds the NDK automatically from `ANDROID_NDK_HOME`,
 make                 # arm64-v8a
 make allcpu          # arm64-v8a, armeabi-v7a, x86, x86_64
 make ABI=x86_64      # single ABI
+make JOBS=2          # limit parallel jobs (use 1 on low-RAM machines)
 make examples        # all example executables
 make check           # environment, NDK and library report
 make update          # update vendored libraries
@@ -38,6 +39,11 @@ Outputs:
 build/arm64-v8a/android-native-imgui
 build/arm64-v8a/examples/example_01_hello_menu
 ```
+
+The first build is fast because it links the Keystone archive bundled with
+KittyMemoryEx. If you want to compile Keystone from source instead, run
+`make KEYSTONE_FROM_SOURCE=1`; that is the heavy LLVM build and needs 2-4 GB of
+free RAM, so use `JOBS=1` or `JOBS=2` on small machines.
 
 `build/<abi>/` is the only output directory. The binary is position independent,
 uses the static C++ runtime and has the C++/third-party code linked in. Android
@@ -162,7 +168,7 @@ every entry.
 | --- | --- | --- |
 | Dear ImGui | `third_party/imgui` | built into the engine |
 | KittyMemoryEx | `libs/kittymemoryex` | source glob |
-| Keystone | `libs/keystone` | separate CMake build |
+| Keystone | `libs/keystone` | bundled archive, source optional |
 | ImGui Notify | `libs/imgui-notify` | header only |
 | ImGui Toggle | `libs/imgui-toggle` | source glob |
 | nlohmann/json | `libs/nlohmann` | header only |

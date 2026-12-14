@@ -31,7 +31,9 @@ Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 - `make` builds `build/arm64-v8a/android-native-imgui` (exit 0)
 - `make examples` builds all 12 examples in `build/arm64-v8a/examples/`
 - `make check` reports ready
-- Keystone is built as a separate CMake project and linked into the executable
+- Keystone is linked from the archive bundled with KittyMemoryEx; the source
+  build path (`KEYSTONE_FROM_SOURCE=1`) also works
+- all four ABIs build: arm64-v8a, armeabi-v7a, x86, x86_64
 - `readelf -d` shows only Android system libraries as runtime dependencies
 
 Not verified:
@@ -40,7 +42,6 @@ Not verified:
   development. The full touch/uinput/surface/keyboard path is compile-checked
   only.
 - Orientation behaviour on portrait/landscape devices is unverified (see 10.6).
-- `make allcpu` is being validated; each ABI compiles Keystone on its own.
 
 ## 3. Repository layout
 
@@ -145,7 +146,22 @@ build/<abi>/keystone-build/llvm/lib/libkeystone.a
 - `make update`, `make check`, `make clean`, `make help`
 - `CMAKE_FLAGS=...` is forwarded; `JOBS=n` overrides parallelism
 
-### 4.3 Keystone, and why it is an ExternalProject
+### 4.3 Keystone: bundled archive by default, source optional
+
+By default the build links
+`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`.
+That archive ships with KittyMemoryEx, exists for all four ABIs, and makes a
+clean build take about a minute with low RAM usage. `patchWithAsm()` works.
+
+`make KEYSTONE_FROM_SOURCE=1` switches to compiling Keystone from
+`libs/keystone`. That is the LLVM build: several minutes, high memory, and it is
+what caused "the whole PC hangs" on low-memory machines. `JOBS` is capped at 4
+by default; use `JOBS=1` or `JOBS=2` for a source build.
+
+The source path is implemented as an ExternalProject for a reason, described
+next. It remains available and tested.
+
+### 4.3.1 Why the source build uses an ExternalProject
 
 Keystone's LLVM build calls
 `llvm_create_cross_target_internal(NATIVE ...)`, which runs an `execute_process`
@@ -521,6 +537,8 @@ up with a glob. Do not add a `main()`; `src/entry.cpp` provides it.
 make check
 make
 make ABI=x86_64
+make JOBS=2
+make KEYSTONE_FROM_SOURCE=1 JOBS=2
 make allcpu
 make examples
 make update

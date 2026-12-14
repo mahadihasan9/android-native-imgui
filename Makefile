@@ -8,11 +8,12 @@ ABI ?= arm64-v8a
 ABIS := arm64-v8a armeabi-v7a x86 x86_64
 BUILD_DIR ?= build
 CMAKE ?= cmake
-JOBS ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+JOBS ?= $(shell n=$$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2); if [ "$$n" -gt 4 ]; then echo 4; else echo $$n; fi)
+KEYSTONE_FROM_SOURCE ?= 0
 ROOT := $(CURDIR)
 
 CMAKE_FLAGS ?=
-COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release $(CMAKE_FLAGS)
+COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release -DANI_JOBS=$(JOBS) -DANI_KEYSTONE_FROM_SOURCE=$(KEYSTONE_FROM_SOURCE) $(CMAKE_FLAGS)
 
 .PHONY: all allcpu examples clean update check help
 
@@ -53,6 +54,7 @@ help:
 	@echo "make allcpu     Build for every supported ABI"
 	@echo "make ABI=x86_64 Build a single ABI"
 	@echo "make examples   Build the example executables"
+	@echo "make KEYSTONE_FROM_SOURCE=1  Compile Keystone instead of using the bundled archive"
 	@echo "make update     Update vendored libraries"
 	@echo "make check      Report environment and library status"
 	@echo "make clean      Remove build outputs"

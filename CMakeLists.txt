@@ -103,38 +103,55 @@ if(NOT EXISTS "${ANI_KEYSTONE}/include/keystone/keystone.h")
     message(FATAL_ERROR "Keystone is missing. Run 'make update'.")
 endif()
 
-include(ExternalProject)
+option(ANI_KEYSTONE_FROM_SOURCE "Build Keystone from source instead of using the bundled archive" OFF)
+set(ANI_JOBS 4 CACHE STRING "Parallel jobs used for the Keystone build")
 
-get_filename_component(ANI_TOOLCHAIN "${CMAKE_TOOLCHAIN_FILE}" ABSOLUTE)
-set(ANI_KEYSTONE_BUILD "${CMAKE_BINARY_DIR}/keystone-build")
-file(MAKE_DIRECTORY "${ANI_KEYSTONE_BUILD}/NATIVE")
+set(ANI_KEYSTONE_PREBUILT
+    "${ANI_KMEX}/KittyMemoryEx/Deps/Keystone/libs-android/${ANDROID_ABI}/libkeystone.a")
 
-ExternalProject_Add(keystone_project
-    SOURCE_DIR "${ANI_KEYSTONE}"
-    BINARY_DIR "${ANI_KEYSTONE_BUILD}"
-    CMAKE_GENERATOR "${CMAKE_GENERATOR}"
-    CMAKE_ARGS
-        "-DCMAKE_TOOLCHAIN_FILE=${ANI_TOOLCHAIN}"
-        "-DANDROID_ABI=${ANDROID_ABI}"
-        "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
-        "-DANDROID_STL=c++_static"
-        "-DCMAKE_BUILD_TYPE=Release"
-        "-DBUILD_LIBS_ONLY=1"
-        "-DBUILD_SHARED_LIBS=OFF"
-        "-DKEYSTONE_BUILD_STATIC_RUNTIME=OFF"
-        "-DKEYSTONE_BUILD_TESTS=OFF"
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target keystone --parallel
-    INSTALL_COMMAND ""
-    UPDATE_COMMAND ""
-    BUILD_BYPRODUCTS "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
-    LOG_BUILD ON
-)
+if(NOT ANI_KEYSTONE_FROM_SOURCE AND EXISTS "${ANI_KEYSTONE_PREBUILT}")
+    message(STATUS "Using bundled Keystone: ${ANI_KEYSTONE_PREBUILT}")
+    add_library(keystone STATIC IMPORTED GLOBAL)
+    set_target_properties(keystone PROPERTIES
+        IMPORTED_LOCATION "${ANI_KEYSTONE_PREBUILT}"
+        INTERFACE_INCLUDE_DIRECTORIES
+            "${ANI_KEYSTONE}/include;${ANI_KMEX}/KittyMemoryEx/Deps/Keystone/includes"
+    )
+else()
+    message(STATUS "Building Keystone from source (this is the heaviest step)")
+    include(ExternalProject)
 
-add_library(keystone STATIC IMPORTED GLOBAL)
-set_target_properties(keystone PROPERTIES
-    IMPORTED_LOCATION "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
-    INTERFACE_INCLUDE_DIRECTORIES "${ANI_KEYSTONE}/include"
-)
+    get_filename_component(ANI_TOOLCHAIN "${CMAKE_TOOLCHAIN_FILE}" ABSOLUTE)
+    set(ANI_KEYSTONE_BUILD "${CMAKE_BINARY_DIR}/keystone-build")
+    file(MAKE_DIRECTORY "${ANI_KEYSTONE_BUILD}/NATIVE")
+
+    ExternalProject_Add(keystone_project
+        SOURCE_DIR "${ANI_KEYSTONE}"
+        BINARY_DIR "${ANI_KEYSTONE_BUILD}"
+        CMAKE_GENERATOR "${CMAKE_GENERATOR}"
+        CMAKE_ARGS
+            "-DCMAKE_TOOLCHAIN_FILE=${ANI_TOOLCHAIN}"
+            "-DANDROID_ABI=${ANDROID_ABI}"
+            "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
+            "-DANDROID_STL=c++_static"
+            "-DCMAKE_BUILD_TYPE=Release"
+            "-DBUILD_LIBS_ONLY=1"
+            "-DBUILD_SHARED_LIBS=OFF"
+            "-DKEYSTONE_BUILD_STATIC_RUNTIME=OFF"
+            "-DKEYSTONE_BUILD_TESTS=OFF"
+        BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target keystone --parallel ${ANI_JOBS}
+        INSTALL_COMMAND ""
+        UPDATE_COMMAND ""
+        BUILD_BYPRODUCTS "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
+        LOG_BUILD ON
+    )
+
+    add_library(keystone STATIC IMPORTED GLOBAL)
+    set_target_properties(keystone PROPERTIES
+        IMPORTED_LOCATION "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${ANI_KEYSTONE}/include"
+    )
+endif()
 
 set(ANI_SOURCES
     src/ani/engine.cpp
@@ -222,7 +239,9 @@ set(ANI_LINK_OPTIONS
 )
 
 add_executable(android-native-imgui workspace/main.cpp src/entry.cpp)
-add_dependencies(android-native-imgui keystone_project)
+if(TARGET keystone_project)
+    add_dependencies(android-native-imgui keystone_project)
+endif()
 target_link_libraries(android-native-imgui PRIVATE ani_core)
 target_link_options(android-native-imgui PRIVATE ${ANI_LINK_OPTIONS})
 set_target_properties(android-native-imgui PROPERTIES
@@ -236,7 +255,9 @@ if(ANI_BUILD_EXAMPLES)
     foreach(example IN LISTS ANI_EXAMPLE_SOURCES)
         get_filename_component(example_name "${example}" NAME_WE)
         add_executable("example_${example_name}" "${example}" src/entry.cpp)
-        add_dependencies("example_${example_name}" keystone_project)
+        if(TARGET keystone_project)
+            add_dependencies("example_${example_name}" keystone_project)
+        endif()
         target_link_libraries("example_${example_name}" PRIVATE ani_core)
         target_link_options("example_${example_name}" PRIVATE ${ANI_LINK_OPTIONS})
         set_target_properties("example_${example_name}" PROPERTIES
