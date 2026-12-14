@@ -566,7 +566,8 @@ See 4.3. It recurses through LLVM's host-tool configure. Keep the
 ### 10.2 C++ standard split
 
 Root project: C++20 (KittyMemoryEx, `ANativeWindowCreator.h` uses
-`__VA_OPT__` and designated initializers). Keystone: keep it out of the C++20
+C++20-only `__VA_OPT__` removed from the native surface logging macros; they now
+use C++17-compatible variadic macros. Keystone: keep it out of the C++20
 build; its LLVM 3.9 sources use `std::unary_function`, removed in C++17.
 
 ### 10.3 Format-security
