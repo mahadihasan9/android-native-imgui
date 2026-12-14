@@ -68,6 +68,7 @@ LOCAL_CPPFLAGS := \
     -O2 \
     -fPIE \
     -fexceptions \
+    -std=c++17 \
     -DIMGUI_IMPL_OPENGL_ES3 \
     -DIMGUI_DEFINE_MATH_OPERATORS \
     -Wno-error=format-security \

@@ -35,6 +35,7 @@ folders.
 ## Build inside AIDE
 
 1. Open `AIDE/jni` or the `workspace` folder as an AIDE native NDK project.
+   AIDE-compatible `-std=c++17` is set in `Application.mk` and `Android.mk`.
 2. Edit `AIDE/jni/main.cpp` for the default executable UI.
 3. Press AIDE's native build/run option; `Android.mk` builds `android-native-imgui` as a PIE executable.
 4. `workspace/jni/Android.mk` also includes `AIDE/jni/Android.mk`, so `workspace` can be opened directly.
