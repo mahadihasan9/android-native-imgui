@@ -17,3 +17,8 @@ AIDE/obj/
 .idea/
 .vscode/
 *.ini
+*.apk
+*.aab
+*.aar
+.gradle/
+/local.properties

@@ -631,6 +631,7 @@ not for pinch gestures.
 
 `AIDE/jni/Android.mk` is the canonical `BUILD_EXECUTABLE` project;
 `AIDE/jni/Application.mk` sets the ABI, platform, STL and flags.
+`AIDE/jni/main.cpp` is the default source AIDE users edit directly.
 `workspace/jni/Android.mk` and `workspace/jni/Application.mk` are one-line
 wrappers that include those files, so `workspace` can also be opened directly
 in AIDE without duplicating the module definition.

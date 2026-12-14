@@ -37,9 +37,8 @@ folders.
 1. Open `AIDE/jni` or the `workspace` folder as an AIDE native NDK project.
 2. Edit `AIDE/jni/main.cpp` for the default executable UI.
 3. Press AIDE's native build/run option; `Android.mk` builds `android-native-imgui` as a PIE executable.
-2. AIDE picks up `workspace/jni/Android.mk`, which includes `AIDE/jni/Android.mk`.
-3. Keep `APP_ABI` in `AIDE/jni/Application.mk` (default `arm64-v8a`) or change it
-   to the ABI you need.
+4. `workspace/jni/Android.mk` also includes `AIDE/jni/Android.mk`, so `workspace` can be opened directly.
+5. Keep `APP_ABI` in `AIDE/jni/Application.mk` (default `arm64-v8a`) or change it to the ABI you need.
 
 AIDE versions differ in how they expose `BUILD_EXECUTABLE` projects. If AIDE
 only offers an app/apk project, use `make aide` from Termux or a desktop shell

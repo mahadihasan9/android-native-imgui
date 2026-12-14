@@ -836,7 +836,9 @@ Sizing rules:
 | `0` | `> 0` | width fixed, height keeps aspect ratio |
 | `> 0` | `> 0` | exact size |
 
-AIDE builds do not run the embed step, so `showImage()` shows a
+AIDE uses `AIDE/jni/main.cpp` as the default executable UI source. Add a new
+native source to `AIDE/jni/Android.mk` only when needed. AIDE builds do not run
+the embed step, so `showImage()` shows a
 "not embedded" message there. Use the CMake build for embedded images.
 
 ![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)

@@ -586,11 +586,13 @@ in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
 ## AIDE
 
-`AIDE/` contains the canonical ndk-build project. `workspace/jni/` holds thin
-wrappers that include the same files, so opening `workspace` as an AIDE project
-works too.
+`AIDE/` contains the canonical native executable ndk-build project.
+`AIDE/jni/main.cpp` is the directly editable default UI source.
+`workspace/jni/` holds thin wrappers that include the same files, so opening
+`workspace` as an AIDE native project works too.
 
 ```text
+AIDE/jni/main.cpp
 AIDE/jni/Android.mk
 AIDE/jni/Application.mk
 AIDE/build.sh
