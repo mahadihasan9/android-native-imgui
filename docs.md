@@ -506,7 +506,33 @@ while (readTerminal(line)) {
 
 See [Terminal input, output and logs](#6-terminal-input-output-and-logs).
 
-### 5.8 Embedded images
+### 5.8 Clipboard helpers
+
+```cpp
+std::string readClipboard();
+void writeClipboard(const std::string &text);
+bool pasteClipboard(std::string &text);
+```
+
+These functions access Android's primary text clipboard. `readClipboard()`
+returns only printable ASCII (`0x20` through `0x7e`) and discards Bengali,
+emoji, control bytes and all other Unicode. `writeClipboard()` writes the ASCII
+subset of the supplied string. `pasteClipboard(text)` performs a read and returns
+`true` when at least one printable character was available.
+
+```cpp
+std::string text;
+if (pasteClipboard(text)) {
+    ImGui::Text("Clipboard: %s", text.c_str());
+}
+writeClipboard("Hello 123");
+```
+
+The on-screen keyboard's **Paste** key calls `pasteClipboard()` and adds the
+result to the active text field. Holding backspace uses repeated
+`ImGuiKey_Backspace` events, deleting one character at a time until release.
+
+### 5.9 Embedded images
 
 ```cpp
 void showImage(const char *path, float height = 0.0f, float width = 0.0f);
@@ -598,13 +624,31 @@ can experiment safely.
 namespace ani {
 void virtualKeyboard();
 void keyboardTap(float x, float y);
+void keyboardMove(float x, float y);
+void keyboardRelease();
 }
 ```
 
 `virtualKeyboard()` is called by the engine after `ui_main()`; you do not need to
-call it. `keyboardTap()` is the entry used by the input layer to forward a tap to
-the on-screen keyboard. Text fields open the keyboard automatically when tapped.
-A physical keyboard is also mapped from evdev.
+call it. `keyboardTap()` forwards the first touch, `keyboardMove()` tracks it and
+`keyboardRelease()` ends the hold. Text fields open the keyboard automatically
+when tapped. A physical keyboard is also mapped from evdev.
+
+Holding the backspace key performs the first deletion immediately, waits for a
+short delay, and then deletes repeatedly every few frames until the finger is
+released or moved away. The keyboard also has a **Paste** key. It reads Android's
+primary clipboard through the embedded helper DEX, filters it to printable ASCII
+(ASCII 32-126), and inserts it into the active ImGui text field. Bengali and
+other Unicode text are not inserted; they are ignored safely.
+
+```cpp
+std::string text;
+if (pasteClipboard(text)) {
+    LOGI("pasted %zu ASCII characters", text.size());
+}
+writeClipboard("Hello 123");
+std::string copied = readClipboard();
+```
 
 ---
 
@@ -804,6 +848,7 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 14 | `14_memory_hex_bytes.cpp` | hex and byte patches | `hexPatch`, `bytesPatch`, `Modify` |
 | 15 | `15_display_control.cpp` | screen info and display controls | `screenWidth`, `screenHeight`, `blockSS` |
 | 16 | `16_image_terminal.cpp` | embedded images, terminal I/O, colors | `showImage`, `readTerminal`, `writeTerminal`, `LOGI` |
+| 17 | `17_password_terminal.cpp` | terminal password gate | `readTerminal`, `writeTerminal`, `ImGui::Begin` |
 
 ### 1–5: basic widgets
 
@@ -869,6 +914,11 @@ flags. It is the template for building a multi-panel overlay.
 `16_image_terminal.cpp` shows the embedded PNG/JPG samples, echoes lines typed in
 the real terminal back to that terminal, and has buttons for `LOGI`, `LOGW`,
 `LOGE` and `LOGD`. Run it from an interactive shell to see the terminal side.
+
+`17_password_terminal.cpp` does not open an ImGui window until stdin provides
+`admin`. Wrong input prints an error and asks again. A successful line prints
+`Congratulations!` in the terminal and opens the success window. It demonstrates
+how to mix terminal input/output with an ImGui UI.
 
 ---
 
@@ -1359,7 +1409,7 @@ android-native-imgui/
   workspace/
     main.cpp                  toggle + notify workspace
     tmp.cpp                   pure ImGui scratch workspace
-  examples/                   16 standalone examples
+  examples/                   17 standalone examples
   scripts/
     find_ndk.sh               NDK detection
     menu.sh                   interactive menu

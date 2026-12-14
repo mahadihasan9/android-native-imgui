@@ -73,5 +73,7 @@ AIDE does not run the CMake embed scripts. `ANI_HAS_EMBEDDED_IMAGES` and
 `ANI_HAS_EMBEDDED_CERTS` are therefore undefined, and the runtime falls back to
 the non-embedded paths: `showImage()` reports that the image is not embedded,
 and the HTTP client relies on the Android system CA store instead of the bundled
-Mozilla roots. Use the CMake build when you need both embedded images and the
-portable CA bundle.
+Mozilla roots. The clipboard helper searches for `/data/local/tmp/ani_clipboard.dex`
+or `/data/local/tmp/ani-debug/ani_clipboard.dex` in AIDE builds. Use the CMake
+build when you need embedded images, the portable CA bundle and the clipboard
+helper DEX.

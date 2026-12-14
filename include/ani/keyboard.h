@@ -11,4 +11,6 @@
 namespace ani {
 void virtualKeyboard();
 void keyboardTap(float x, float y);
+void keyboardMove(float x, float y);
+void keyboardRelease();
 }

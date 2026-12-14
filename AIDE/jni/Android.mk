@@ -22,6 +22,7 @@ LOCAL_SRC_FILES := \
     $(ROOT)/src/ani/memory.cpp \
     $(ROOT)/src/ani/fonts.cpp \
     $(ROOT)/src/ani/log.cpp \
+    $(ROOT)/src/ani/clipboard.cpp \
     $(ROOT)/src/ani/terminal.cpp \
     $(ROOT)/src/ani/images.cpp \
     $(wildcard $(ROOT)/libs/mbedtls/library/*.c) \

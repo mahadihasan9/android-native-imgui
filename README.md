@@ -155,6 +155,7 @@ Termux and MT Manager work the same way with `su -c ./android-native-imgui`.
   3) Example 01 hello menu
   ...
  18) Example 16 image terminal
+ 19) Example 17 password terminal
 ```
 
 The same selection works non-interactively:
@@ -238,7 +239,7 @@ rendering and surface recreation run without ImGui errors.
 | `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, config, notifications, helpers |
 | `workspace/tmp.cpp` | `android-native-imgui-tmp` | clean scratch file with standard ImGui widgets |
 
-`examples/` holds 16 small standalone menus, one per feature:
+`examples/` holds 17 small standalone menus, one per feature:
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -258,6 +259,7 @@ rendering and surface recreation run without ImGui errors.
 | 14 | `14_memory_hex_bytes.cpp` | hex and byte patches on a live value |
 | 15 | `15_display_control.cpp` | screen size, touch-through, blockSS |
 | 16 | `16_image_terminal.cpp` | embedded PNG/JPG, terminal I/O, colored logs |
+| 17 | `17_password_terminal.cpp` | terminal password gate, `readTerminal`, `writeTerminal`, success window |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -424,6 +426,21 @@ It sends characters through `ImGuiIO::AddInputCharactersUTF8` and special keys
 through ImGui key events. A physical keyboard is mapped from evdev as well.
 `?123` switches to symbols, `Shift` toggles case, backspace deletes and `Enter`
 confirms.
+
+Holding the backspace key repeats deletion after a short delay. The **Paste** key
+reads Android's primary clipboard and inserts printable ASCII text into the
+active ImGui field. Bengali, Unicode symbols and non-ASCII bytes are filtered
+out, so a mixed clipboard becomes English/ASCII text only.
+
+```cpp
+std::string text;
+if (pasteClipboard(text)) {
+    LOGI("ASCII clipboard: %s", text.c_str());
+}
+
+writeClipboard("Hello 123");
+std::string copied = readClipboard();
+```
 
 ---
 
@@ -592,7 +609,7 @@ embedded images and the CA bundle fall back to their non-embedded paths. See
 
 `.github/workflows/build.yaml` runs on every push, pull request and manual
 dispatch. It downloads NDK r28c, builds all four ABIs with `make allcpu JOBS=4`,
-validates both workspaces and all 16 examples for arm64, and uploads one
+validates both workspaces and all 17 examples for arm64, and uploads one
 artifact:
 
 ```text

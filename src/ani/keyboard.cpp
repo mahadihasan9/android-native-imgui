@@ -6,9 +6,11 @@
 
 #include "ani/keyboard.h"
 #include "ani/internal.h"
+#include "ani/ani.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -37,7 +39,8 @@ enum KeyAction {
     KeyLayout,
     KeySpace,
     KeyLeft,
-    KeyRight
+    KeyRight,
+    KeyPaste
 };
 
 const char *kLettersLower[3][10] = {
@@ -72,7 +75,10 @@ bool s_symbols = false;
 float s_press_x = -1.0f;
 float s_press_y = -1.0f;
 bool s_has_press = false;
-
+bool s_touch_down = false;
+std::chrono::steady_clock::time_point s_backspace_hold_started;
+std::chrono::steady_clock::time_point s_backspace_repeat_last;
+bool s_backspace_holding = false;
 void queueKey(ImGuiKey key) {
     ImGuiIO &io = ImGui::GetIO();
     io.AddKeyEvent(key, true);
@@ -111,6 +117,13 @@ void perform(int action, const std::string &label) {
         case KeyRight:
             queueKey(ImGuiKey_RightArrow);
             break;
+        case KeyPaste: {
+            std::string text;
+            if (::pasteClipboard(text)) {
+                io.AddInputCharactersUTF8(text.c_str());
+            }
+            break;
+        }
         case KeySpace:
             io.AddInputCharactersUTF8(" ");
             break;
@@ -179,7 +192,11 @@ void buildLayout(float width, float height) {
     float right_x = left_x + arrow + gap;
     addKey(s_keys, right_x, y, arrow, row_height, ">", KeyRight);
 
-    float space_x = right_x + arrow + gap;
+    float paste_w = std::max(unit, arrow * 1.35f);
+    float paste_x = right_x + arrow + gap;
+    addKey(s_keys, paste_x, y, paste_w, row_height, "Paste", KeyPaste);
+
+    float space_x = paste_x + paste_w + gap;
     float space_w = back_x - gap - space_x;
     if (space_w > unit) {
         addKey(s_keys, space_x, y, space_w, row_height, "space", KeySpace);
@@ -198,6 +215,17 @@ void keyboardTap(float x, float y) {
     s_press_x = x;
     s_press_y = y;
     s_has_press = true;
+    s_touch_down = true;
+}
+
+void keyboardMove(float x, float y) {
+    s_press_x = x;
+    s_press_y = y;
+}
+
+void keyboardRelease() {
+    s_touch_down = false;
+    s_backspace_holding = false;
 }
 
 bool isPointOnKeyboard(float x, float y) {
@@ -213,6 +241,8 @@ void virtualKeyboard() {
             s_area = HitRect{};
         }
         s_has_press = false;
+        s_touch_down = false;
+        s_backspace_holding = false;
         return;
     }
 
@@ -239,7 +269,7 @@ void virtualKeyboard() {
 
     float rounding = 8.0f * scale;
     for (const auto &key : s_keys) {
-        bool hot = pressed && press_x >= key.x0 && press_x <= key.x1 &&
+        bool hot = (pressed || s_touch_down) && press_x >= key.x0 && press_x <= key.x1 &&
                    press_y >= key.y0 && press_y <= key.y1;
         ImU32 fill = hot ? key_active : key_bg;
         if ((key.action == KeyShift && s_shift) || (key.action == KeyLayout && s_symbols)) {
@@ -263,7 +293,34 @@ void virtualKeyboard() {
         for (const auto &key : s_keys) {
             if (press_x >= key.x0 && press_x <= key.x1 && press_y >= key.y0 && press_y <= key.y1) {
                 perform(key.action, key.label);
+                if (key.action == KeyBackspace) {
+                    s_backspace_holding = true;
+                    s_backspace_hold_started = std::chrono::steady_clock::now();
+                    s_backspace_repeat_last = s_backspace_hold_started;
+                }
                 break;
+            }
+        }
+    }
+
+    if (s_touch_down && s_backspace_holding) {
+        bool on_backspace = false;
+        for (const auto &key : s_keys) {
+            if (key.action == KeyBackspace && press_x >= key.x0 && press_x <= key.x1 &&
+                press_y >= key.y0 && press_y <= key.y1) {
+                on_backspace = true;
+                break;
+            }
+        }
+        if (!on_backspace) {
+            s_backspace_holding = false;
+        } else {
+            auto now = std::chrono::steady_clock::now();
+            auto held = std::chrono::duration_cast<std::chrono::milliseconds>(now - s_backspace_hold_started).count();
+            auto since_repeat = std::chrono::duration_cast<std::chrono::milliseconds>(now - s_backspace_repeat_last).count();
+            if (held >= 450 && since_repeat >= 35) {
+                queueKey(ImGuiKey_Backspace);
+                s_backspace_repeat_last = now;
             }
         }
     }

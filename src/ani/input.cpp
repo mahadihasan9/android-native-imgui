@@ -405,6 +405,7 @@ static void reportTouch(InputDevice &device) {
     device.batch.clear();
 
     if (device.gesture_active && !any_down) {
+        keyboardRelease();
         device.gesture_active = false;
         device.gesture_blocked = false;
         device.gesture_keyboard = false;
@@ -617,9 +618,13 @@ void drainInput(ImGuiIO &io) {
             case QueuedInput::MousePos:
                 io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
                 io.AddMousePosEvent(event.x, event.y);
+                keyboardMove(event.x, event.y);
                 break;
             case QueuedInput::MouseButton:
                 io.AddMouseButtonEvent(event.button, event.down);
+                if (!event.down) {
+                    keyboardRelease();
+                }
                 break;
             case QueuedInput::MouseWheel:
                 io.AddMouseWheelEvent(event.x, event.y);

@@ -28,9 +28,9 @@ libraries.
 
 Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 
-- `make` opens the interactive build menu; 0 builds everything, 1..18 builds one
+- `make` opens the interactive build menu; 0 builds everything, 1..19 builds one
   item
-- `make all` builds both workspaces and all 16 examples
+- `make all` builds both workspaces and all 17 examples
 - `make main` builds `android-native-imgui` and `android-native-imgui-tmp`
 - `make check` reports ready and prints the auto-detected NDK path
 - Keystone is linked from the archive bundled with KittyMemoryEx; the source
@@ -51,6 +51,8 @@ Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
 - `debug(true)` and `ANI_DEBUG=1` terminal logging on the device
 - `LOGI`/`LOGW`/`LOGE`/`LOGD` colored output and logcat mirroring
 - `readTerminal()`/`writeTerminal()` through an interactive shell
+- backspace hold-repeat and ASCII-only Android clipboard paste
+- terminal password example `17_password_terminal.cpp`
 - embedded PNG and JPG rendering from `showImage()`
 - HTTPS GET/POST/PUT/PATCH/DELETE to `https://httpbin.org/anything`
   (certificate verification, SNI, redirects)
@@ -219,7 +221,7 @@ folder receives `libs/` or `obj/` output.
 `Makefile` targets:
 
 - `make` -> interactive menu
-- `make all` -> both workspaces and all 16 examples
+- `make all` -> both workspaces and all 17 examples
 - `make main` -> both workspace binaries
 - `make allcpu` -> both workspace binaries for arm64-v8a, armeabi-v7a, x86,
   x86_64
