@@ -21,6 +21,8 @@ LOCAL_SRC_FILES := \
     $(ROOT)/src/ani/net.cpp \
     $(ROOT)/src/ani/memory.cpp \
     $(ROOT)/src/ani/fonts.cpp \
+    $(ROOT)/src/ani/terminal.cpp \
+    $(ROOT)/src/ani/images.cpp \
     $(ROOT)/third_party/imgui/imgui.cpp \
     $(ROOT)/third_party/imgui/imgui_draw.cpp \
     $(ROOT)/third_party/imgui/imgui_tables.cpp \

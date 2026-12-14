@@ -5,6 +5,7 @@
  */
 
 #include "ani/net.h"
+#include "ani/internal.h"
 
 #include <algorithm>
 #include <cctype>
@@ -175,12 +176,15 @@ Response request(const std::string &method, const std::string &url, const std::s
                  const Headers &headers, int timeout_ms) {
     Response response;
     Url parsed = parseUrl(url);
+    ani::logMessage("http %s %s", method.c_str(), url.c_str());
     if (!parsed.valid) {
         response.error = "invalid url";
+        ani::logMessage("http invalid url");
         return response;
     }
     if (parsed.tls) {
         response.error = "https is not supported by the built-in client";
+        ani::logMessage("http https unsupported");
         return response;
     }
 
@@ -311,6 +315,7 @@ Response request(const std::string &method, const std::string &url, const std::s
         response.body.resize(content_length);
     }
 
+    ani::logMessage("http %d, %zu bytes", response.status, response.body.size());
     return response;
 }
 

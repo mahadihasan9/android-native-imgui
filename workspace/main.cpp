@@ -11,6 +11,7 @@
 
 static bool s_touch_through = false;
 static bool s_block_ss = false;
+static bool s_debug = false;
 static bool s_use_encryption = false;
 static char s_name[96] = "player";
 static float s_speed = 1.0f;
@@ -39,6 +40,10 @@ void ui_main() {
     if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
         blockSS(s_block_ss);
         notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", 0);
+    }
+
+    if (ImGui::Toggle("Terminal log", &s_debug)) {
+        debug(s_debug);
     }
 
     ImGui::Separator();

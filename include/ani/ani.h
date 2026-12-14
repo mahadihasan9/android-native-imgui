@@ -41,7 +41,19 @@ bool patchWithAsm(uintptr_t address, const std::string &code);
 
 void blockSS(bool enable);
 void setTouchThrough(bool enable);
+void debug(bool enable);
 void saveConfig(const nlohmann::json &data, bool encrypted = false);
 nlohmann::json loadConfig();
 std::string configPath();
 void notify(const char *message, int type = 0, int duration_ms = 3000);
+
+std::string readTerminal();
+bool readTerminal(std::string &line);
+void writeTerminal(const std::string &text);
+void writeTerminal(const char *text);
+
+void showImage(const char *path, float height = 0.0f, float width = 0.0f);
+
+inline void showimage(const char *path, float height = 0.0f, float width = 0.0f) {
+    showImage(path, height, width);
+}

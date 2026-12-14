@@ -29,7 +29,7 @@
 
 #include <android/log.h>
 
-#define ANI_LOG(...) __android_log_print(ANDROID_LOG_INFO, "android-native-imgui", __VA_ARGS__)
+#define ANI_LOG(...) ::ani::logMessage(__VA_ARGS__)
 
 namespace ani {
 
@@ -244,6 +244,12 @@ static void openDevices() {
                 close(device.uinput_fd);
                 device.uinput_fd = -1;
             }
+            ANI_LOG("%s touch mt_b=%d range=%d..%d,%d..%d grab=%d uinput=%d",
+                    path.c_str(), device.mt_b, device.abs_min_x, device.abs_max_x,
+                    device.abs_min_y, device.abs_max_y, device.grabbed ? 1 : 0,
+                    device.uinput_fd);
+        } else {
+            ANI_LOG("%s keyboard", path.c_str());
         }
 
         s_devices.push_back(std::move(device));
@@ -353,6 +359,9 @@ static void reportTouch(InputDevice &device) {
             } else if (!g_touch_through.load() && isPointOnMenu(point.x, point.y)) {
                 device.gesture_blocked = true;
             }
+            ANI_LOG("gesture start %.0f,%.0f keyboard=%d blocked=%d touchThrough=%d",
+                    point.x, point.y, device.gesture_keyboard ? 1 : 0,
+                    device.gesture_blocked ? 1 : 0, g_touch_through.load() ? 1 : 0);
         }
     }
 
@@ -555,6 +564,7 @@ void initInput() {
     }
     ANI_LOG("input devices: %zu", s_devices.size());
     s_input_thread = std::thread(inputLoop);
+    ANI_LOG("input thread started");
 }
 
 void shutdownInput() {
@@ -575,6 +585,7 @@ void shutdownInput() {
         close(device.fd);
     }
     s_devices.clear();
+    ANI_LOG("input stopped");
 }
 
 void drainInput(ImGuiIO &io) {

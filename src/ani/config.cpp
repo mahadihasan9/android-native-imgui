@@ -98,6 +98,7 @@ void saveConfig(const nlohmann::json &data, bool encrypted) {
 
     std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
     if (!stream) {
+        ani::logMessage("config save failed: %s", file.string().c_str());
         return;
     }
     stream.write(payload.data(), static_cast<std::streamsize>(payload.size()));
@@ -106,26 +107,37 @@ void saveConfig(const nlohmann::json &data, bool encrypted) {
     std::filesystem::rename(temporary, file, error);
     if (error) {
         std::filesystem::remove(temporary, error);
+        ani::logMessage("config rename failed: %s", file.string().c_str());
+        return;
     }
+    ani::logMessage("config saved: %s (%zu bytes, encrypted=%d)", file.string().c_str(),
+                    payload.size(), encrypted ? 1 : 0);
 }
 
 nlohmann::json loadConfig() {
     std::ifstream stream(ani::configFilePath(), std::ios::binary);
     if (!stream) {
+        ani::logMessage("config not found: %s", ani::configFilePath().c_str());
         return nlohmann::json::object();
     }
 
     std::string payload((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-    if (payload.rfind("ANI1", 0) == 0) {
+    bool encrypted = payload.rfind("ANI1", 0) == 0;
+    if (encrypted) {
         payload = ani::decryptConfig(payload);
     }
     if (payload.empty()) {
+        ani::logMessage("config load failed: %s", ani::configFilePath().c_str());
         return nlohmann::json::object();
     }
 
     try {
-        return nlohmann::json::parse(payload);
+        nlohmann::json data = nlohmann::json::parse(payload);
+        ani::logMessage("config loaded: %s (encrypted=%d)", ani::configFilePath().c_str(),
+                        encrypted ? 1 : 0);
+        return data;
     } catch (...) {
+        ani::logMessage("config parse failed: %s", ani::configFilePath().c_str());
         return nlohmann::json::object();
     }
 }

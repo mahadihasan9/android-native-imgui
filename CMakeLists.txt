@@ -162,7 +162,32 @@ set(ANI_SOURCES
     src/ani/net.cpp
     src/ani/memory.cpp
     src/ani/fonts.cpp
+    src/ani/terminal.cpp
+    src/ani/images.cpp
 )
+
+set(ANI_IMAGE_DIR "${ANI_ROOT}/assets/images")
+file(GLOB ANI_IMAGE_FILES CONFIGURE_DEPENDS
+    "${ANI_IMAGE_DIR}/*.png"
+    "${ANI_IMAGE_DIR}/*.PNG"
+    "${ANI_IMAGE_DIR}/*.jpg"
+    "${ANI_IMAGE_DIR}/*.JPG"
+    "${ANI_IMAGE_DIR}/*.jpeg"
+    "${ANI_IMAGE_DIR}/*.JPEG"
+)
+set(ANI_EMBED_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_images.cpp")
+add_custom_command(
+    OUTPUT "${ANI_EMBED_OUTPUT}"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DANI_IMAGE_DIR=${ANI_IMAGE_DIR}"
+        "-DANI_OUTPUT=${ANI_EMBED_OUTPUT}"
+        -P "${ANI_ROOT}/cmake/embed_images.cmake"
+    DEPENDS ${ANI_IMAGE_FILES} "${ANI_ROOT}/cmake/embed_images.cmake"
+    COMMENT "Embedding PNG/JPG images into the executable"
+    VERBATIM
+)
+set_source_files_properties("${ANI_EMBED_OUTPUT}" PROPERTIES GENERATED TRUE)
+list(APPEND ANI_SOURCES "${ANI_EMBED_OUTPUT}")
 
 set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/imgui.cpp"
@@ -209,6 +234,7 @@ target_compile_definitions(ani_core PUBLIC
     IMGUI_IMPL_OPENGL_ES3
     IMGUI_DEFINE_MATH_OPERATORS
     GLM_FORCE_CTOR_INIT
+    ANI_HAS_EMBEDDED_IMAGES
 )
 
 target_compile_options(ani_core PRIVATE
@@ -238,16 +264,33 @@ set(ANI_LINK_OPTIONS
     -s
 )
 
-add_executable(android-native-imgui workspace/main.cpp src/entry.cpp)
-if(TARGET keystone_project)
-    add_dependencies(android-native-imgui keystone_project)
-endif()
-target_link_libraries(android-native-imgui PRIVATE ani_core)
-target_link_options(android-native-imgui PRIVATE ${ANI_LINK_OPTIONS})
-set_target_properties(android-native-imgui PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    OUTPUT_NAME "android-native-imgui"
-)
+file(GLOB ANI_WORKSPACE_SOURCES CONFIGURE_DEPENDS "${ANI_ROOT}/workspace/*.cpp")
+list(SORT ANI_WORKSPACE_SOURCES)
+set(ANI_WORKSPACE_TARGETS "")
+
+foreach(workspace IN LISTS ANI_WORKSPACE_SOURCES)
+    get_filename_component(workspace_name "${workspace}" NAME_WE)
+    if(workspace_name STREQUAL "main")
+        set(workspace_target "android-native-imgui")
+    else()
+        set(workspace_target "android-native-imgui-${workspace_name}")
+    endif()
+
+    add_executable("${workspace_target}" "${workspace}" src/entry.cpp)
+    if(TARGET keystone_project)
+        add_dependencies("${workspace_target}" keystone_project)
+    endif()
+
+    target_link_libraries("${workspace_target}" PRIVATE ani_core)
+    target_link_options("${workspace_target}" PRIVATE ${ANI_LINK_OPTIONS})
+    set_target_properties("${workspace_target}" PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        OUTPUT_NAME "${workspace_target}"
+    )
+    list(APPEND ANI_WORKSPACE_TARGETS "${workspace_target}")
+endforeach()
+
+add_custom_target(ani_workspaces DEPENDS ${ANI_WORKSPACE_TARGETS})
 
 option(ANI_BUILD_EXAMPLES "Build every file in examples/" OFF)
 if(ANI_BUILD_EXAMPLES)

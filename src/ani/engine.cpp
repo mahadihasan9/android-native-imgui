@@ -9,9 +9,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
+
+#include <unistd.h>
 
 #include <android/log.h>
 #include <android/native_window.h>
@@ -23,13 +27,44 @@
 #include "ani/ani.h"
 #include "imgui_impl_opengl3.h"
 
-#define ANI_LOG(...) __android_log_print(ANDROID_LOG_INFO, "android-native-imgui", __VA_ARGS__)
+#define ANI_LOG(...) ::ani::logMessage(__VA_ARGS__)
 
 #ifndef EGL_OPENGL_ES3_BIT
 #define EGL_OPENGL_ES3_BIT 0x00000040
 #endif
 
 namespace ani {
+
+static std::atomic<bool> s_debug_log{false};
+
+void logMessage(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    __android_log_vprint(ANDROID_LOG_INFO, "android-native-imgui", format, args);
+    va_end(args);
+
+    if (!s_debug_log.load()) {
+        return;
+    }
+
+    va_start(args, format);
+    std::fprintf(stderr, "[android-native-imgui] ");
+    std::vfprintf(stderr, format, args);
+    std::fputc('\n', stderr);
+    std::fflush(stderr);
+    va_end(args);
+}
+
+void setDebugLogging(bool enable) {
+    bool previous = s_debug_log.exchange(enable);
+    if (enable && !previous) {
+        logMessage("terminal debug logging enabled");
+    }
+}
+
+bool debugLogging() {
+    return s_debug_log.load();
+}
 
 DisplayInfo g_display{};
 ANativeWindow *g_window = nullptr;
@@ -90,6 +125,9 @@ static bool createEglContext() {
     eglSwapInterval(s_egl_display, 0);
     glViewport(0, 0, g_display.width, g_display.height);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    ANI_LOG("GL %s / %s",
+            reinterpret_cast<const char *>(glGetString(GL_VERSION)),
+            reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
     return true;
 }
 
@@ -134,7 +172,6 @@ bool initRenderer(ANativeWindow *window, int width, int height) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
     applyTheme();
-    initFonts();
 
     if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
         ANI_LOG("ImGui_ImplOpenGL3_Init failed");
@@ -145,7 +182,11 @@ bool initRenderer(ANativeWindow *window, int width, int height) {
         return false;
     }
 
+    initFonts();
+
     s_imgui_ready = true;
+    ANI_LOG("ImGui backend ready, fonts %d, display %dx%d",
+            io.Fonts->Fonts.Size, width, height);
     return true;
 }
 
@@ -155,6 +196,7 @@ void shutdownRenderer() {
     }
     s_imgui_ready = false;
     ImGui_ImplOpenGL3_Shutdown();
+    resetImages();
     ImGui::DestroyContext();
     destroyEglContext();
     if (g_window) {
@@ -178,6 +220,8 @@ static bool openSurface() {
         ANI_LOG("surface creation failed");
         return false;
     }
+    ANI_LOG("surface created %dx%d blockSS=%d", g_display.width, g_display.height,
+            g_block_ss.load() ? 1 : 0);
     return true;
 }
 
@@ -208,6 +252,13 @@ void requestSurfaceRecreate() {
 }
 
 void run() {
+    if (const char *flag = std::getenv("ANI_DEBUG")) {
+        setDebugLogging(std::strcmp(flag, "1") == 0 || std::strcmp(flag, "true") == 0 ||
+                        std::strcmp(flag, "on") == 0);
+    }
+    ANI_LOG("android-native-imgui starting, pid %d, debug %s", getpid(),
+            debugLogging() ? "on" : "off");
+
     android::ANativeWindowCreator::DisplayInfo info = android::ANativeWindowCreator::GetDisplayInfo();
     if (info.width <= 0 || info.height <= 0) {
         ANI_LOG("invalid display info, using fallback");
@@ -294,6 +345,10 @@ void blockSS(bool enable) {
 
 void setTouchThrough(bool enable) {
     ani::g_touch_through = enable;
+}
+
+void debug(bool enable) {
+    ani::setDebugLogging(enable);
 }
 
 void notify(const char *message, int type, int duration_ms) {

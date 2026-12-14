@@ -7,6 +7,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -67,6 +68,22 @@ void drainInput(ImGuiIO &io);
 void updateHitRects();
 bool isPointOnMenu(float x, float y);
 bool isPointOnKeyboard(float x, float y);
+
+void logMessage(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void setDebugLogging(bool enable);
+bool debugLogging();
+
+namespace embedded {
+struct Image {
+    const char *path;
+    const unsigned char *data;
+    size_t size;
+};
+const Image *findImage(const char *path);
+const Image *imageList(size_t &count);
+}
+
+void resetImages();
 
 std::string executableDir();
 std::string configFilePath();

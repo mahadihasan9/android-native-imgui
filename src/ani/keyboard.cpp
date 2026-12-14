@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "font_awesome_5.h"
+
 namespace ani {
 
 namespace {
@@ -164,16 +166,21 @@ void buildLayout(float width, float height) {
     float y = top + pad + 3.0f * (row_height + gap);
     float wide = unit * 1.5f + gap * 0.5f;
     addKey(s_keys, pad, y, wide, row_height, "?123", KeyLayout);
-    float x = width - pad - wide;
-    addKey(s_keys, x, y, wide, row_height, "Enter", KeyEnter);
+
+    float enter_x = width - pad - wide;
+    addKey(s_keys, enter_x, y, wide, row_height, "Enter", KeyEnter);
+
+    float back_x = enter_x - gap - wide;
+    addKey(s_keys, back_x, y, wide, row_height, ICON_FA_BACKSPACE, KeyBackspace);
 
     float arrow = std::max(unit * 0.8f, wide * 0.62f);
     float left_x = pad + wide + gap;
     addKey(s_keys, left_x, y, arrow, row_height, "<", KeyLeft);
-    addKey(s_keys, x - gap - arrow, y, arrow, row_height, ">", KeyRight);
+    float right_x = left_x + arrow + gap;
+    addKey(s_keys, right_x, y, arrow, row_height, ">", KeyRight);
 
-    float space_x = left_x + arrow + gap;
-    float space_w = (x - gap - arrow) - gap - space_x;
+    float space_x = right_x + arrow + gap;
+    float space_w = back_x - gap - space_x;
     if (space_w > unit) {
         addKey(s_keys, space_x, y, space_w, row_height, "space", KeySpace);
     }

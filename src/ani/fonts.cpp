@@ -37,7 +37,7 @@ void applyTheme() {
     style.FrameBorderSize = 1.0f;
     style.WindowTitleAlign = ImVec2(0.02f, 0.5f);
     style.ScaleAllSizes(scale);
-    style.TouchExtraPadding = ImVec2(8.0f * scale, 8.0f * scale);
+    style.TouchExtraPadding = ImVec2(0.0f, 0.0f);
 
     ImVec4 *colors = style.Colors;
     colors[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.07f, 0.10f, 0.94f);
@@ -99,11 +99,13 @@ void initFonts() {
     }
     if (!font) {
         font = io.Fonts->AddFontDefault();
+        ani::logMessage("font: default @ %.1f", font_size);
+    } else {
+        ani::logMessage("font: %s @ %.1f", font_path, font_size);
     }
     io.FontDefault = font;
 
     ImGui::MergeIconsWithLatestFont(font_size, false);
-    io.Fonts->Build();
 }
 
 }

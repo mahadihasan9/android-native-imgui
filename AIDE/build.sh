@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Copyright (c) 2026 Mahadi Bin Iqbal
 # islammdmahadi943@gmail.com
 # MIT License
@@ -7,39 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ABI="${1:-arm64-v8a}"
 
-find_ndk() {
-    local candidate
-    for candidate in \
-        "${ANDROID_NDK_HOME:-}" \
-        "${ANDROID_NDK_ROOT:-}" \
-        "${NDK_ROOT:-}" \
-        "${NDK_HOME:-}" \
-        "${ANDROID_NDK:-}"; do
-        if [ -n "$candidate" ] && [ -x "$candidate/ndk-build" ]; then
-            printf '%s' "$candidate"
-            return 0
-        fi
-    done
-
-    for candidate in \
-        "$HOME"/android-ndk* \
-        "$HOME"/Android/Sdk/ndk/* \
-        "$HOME"/android-sdk/ndk/* \
-        "$HOME"/Library/Android/sdk/ndk/* \
-        /opt/android-ndk* \
-        /usr/local/android-ndk* \
-        /opt/android-sdk/ndk/* \
-        "${PREFIX:-/nonexistent}"/opt/android-ndk*; do
-        if [ -x "$candidate/ndk-build" ]; then
-            printf '%s' "$candidate"
-            return 0
-        fi
-    done
-
-    return 1
-}
-
-NDK="$(find_ndk || true)"
+NDK="$(bash "$ROOT/scripts/find_ndk.sh" || true)"
 if [ -z "$NDK" ]; then
     printf 'Android NDK not found. Set ANDROID_NDK_HOME.\n' >&2
     exit 1

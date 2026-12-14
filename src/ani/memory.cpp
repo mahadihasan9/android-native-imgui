@@ -5,6 +5,7 @@
  */
 
 #include "ani/ani.h"
+#include "ani/internal.h"
 
 #include <mutex>
 
@@ -27,6 +28,7 @@ KittyMemoryMgr &mem() {
     static std::once_flag once;
     std::call_once(once, [] {
         manager.initialize(getpid(), EK_MEM_OP_SYSCALL, true);
+        ani::logMessage("KittyMemoryEx initialized for pid %d", getpid());
     });
     return manager;
 }
@@ -48,7 +50,10 @@ MemoryPatch bytesPatch(uintptr_t address, const void *data, size_t size) {
 #if !defined(kNO_KEYSTONE)
 bool patchWithAsm(uintptr_t address, const std::string &code) {
     MemoryPatch patch = asmPatch(address, code);
-    return patch.isValid() && patch.Modify();
+    bool ok = patch.isValid() && patch.Modify();
+    ani::logMessage("patchWithAsm 0x%lx %s (%zu bytes)", static_cast<unsigned long>(address),
+                    ok ? "applied" : "failed", patch.get_PatchSize());
+    return ok;
 }
 #else
 bool patchWithAsm(uintptr_t, const std::string &) {

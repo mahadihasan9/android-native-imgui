@@ -28,9 +28,11 @@ libraries.
 
 Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 
-- `make` builds `build/arm64-v8a/android-native-imgui` (exit 0)
-- `make examples` builds all 12 examples in `build/arm64-v8a/examples/`
-- `make check` reports ready
+- `make` opens the interactive build menu; 0 builds everything, 1..18 builds one
+  item
+- `make all` builds both workspaces and all 16 examples
+- `make main` builds `android-native-imgui` and `android-native-imgui-tmp`
+- `make check` reports ready and prints the auto-detected NDK path
 - Keystone is linked from the archive bundled with KittyMemoryEx; the source
   build path (`KEYSTONE_FROM_SOURCE=1`) also works
 - all four ABIs build: arm64-v8a, armeabi-v7a, x86, x86_64
@@ -38,19 +40,28 @@ Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 - `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts
 - `readelf -d` shows only Android system libraries as runtime dependencies
 
+Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
+
+- surface creation and the OpenGL ES 3 loop
+- touch input through evdev and the uinput passthrough
+- the on-screen keyboard, including the new backspace key
+- both workspace designs render and accept input
+- `blockSS()` surface recreation
+- `debug(true)` and `ANI_DEBUG=1` terminal logging on the device
+- font loading with the dynamic ImGui texture API; no `ImFontAtlas::Build()`
+  errors
+
 Not verified:
 
-- Nothing has been run on a real Android device. There was no adb device during
-  development. The full touch/uinput/surface/keyboard path is compile-checked
-  only.
-- Orientation behaviour on portrait/landscape devices is unverified (see 10.6).
+- Orientation behaviour on landscape-first devices is still unverified (see
+  10.6).
 
 ## 3. Repository layout
 
 ```
 android-native-imgui/
   CMakeLists.txt              root build, NDK detection, keystone, targets
-  Makefile                    make / allcpu / examples / update / check / clean
+  Makefile                    menu / all / main / allcpu / update / check / clean
   README.md                   user-facing documentation
   note.md                     this file
   LICENSE                     MIT
@@ -74,9 +85,12 @@ android-native-imgui/
       crypto.h                crypto declarations
       net.cpp                 HTTP/1.1 client
       memory.cpp              KittyMemoryEx init and patch helpers
+      terminal.cpp            non-blocking stdin and stdout helpers
+      images.cpp              embedded PNG/JPG decoding and GL textures
 
   workspace/
-    main.cpp                  the file users edit; defines ui_main()
+    main.cpp                  toggle + notify design; defines ui_main()
+    tmp.cpp                   scratch pure ImGui design; defines ui_main()
     jni/Android.mk            wrapper that includes AIDE/jni/Android.mk
     jni/Application.mk        wrapper that includes AIDE/jni/Application.mk
 
@@ -87,7 +101,7 @@ android-native-imgui/
     jni/Application.mk        ABI, platform, STL, flags
 
   examples/
-    01_hello_menu.cpp ... 12_multi_window.cpp
+    01_hello_menu.cpp ... 16_image_terminal.cpp
     CMakeLists.txt            one executable per examples/*.cpp
 
   third_party/
@@ -105,6 +119,8 @@ android-native-imgui/
     http/                     metadata pointing at src/ani/net.cpp
 
   scripts/
+    find_ndk.sh               prints the auto-detected NDK path
+    menu.sh                   interactive 0..N build menu
     update.sh                 per-library git update honoring update=true/false
     check.sh                  environment, NDK, metadata, compile-rule report
 
@@ -118,31 +134,51 @@ android-native-imgui/
 
 ### 4.1 NDK detection
 
-`CMakeLists.txt` searches, in this order:
+`scripts/find_ndk.sh` is the single source of truth used by the `Makefile`,
+`scripts/check.sh` and `AIDE/build.sh`. It checks, in this order:
 
-1. `-DANI_NDK=...`
-2. `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `NDK_ROOT`, `NDK_HOME`, `ANDROID_NDK`
+1. `ANI_NDK`, `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `NDK_ROOT`, `NDK_HOME`,
+   `ANDROID_NDK`
+2. `$ANDROID_HOME/ndk/*` and `$ANDROID_SDK_ROOT/ndk/*`
 3. Termux: `$PREFIX/opt/android-ndk*`
 4. `$HOME/android-ndk*`, `$HOME/Android/Sdk/ndk/*`,
    `$HOME/android-sdk/ndk/*`
 5. `/opt/android-ndk*`, `/usr/local/android-ndk*`, `/opt/android-sdk/ndk/*`
 6. macOS: `$HOME/Library/Android/sdk/ndk/*`
-7. Windows: `%LOCALAPPDATA%/Android/Sdk/ndk/*`
+7. Windows: `$LOCALAPPDATA/Android/Sdk/ndk/*`
 
-The first directory containing `source.properties` and
-`build/cmake/android.toolchain.cmake` wins. It is assigned to
-`CMAKE_TOOLCHAIN_FILE` before `project()`, which is the portable way to start an
-Android cross build without a wrapper toolchain file.
+The first directory containing `build/cmake/android.toolchain.cmake` wins. The
+`Makefile` stores it in `NDK`, exports `ANDROID_NDK_HOME` and
+`ANDROID_NDK_ROOT`, and prints it from `make ndk`, `make check` and the menu.
+Override with `make NDK=/path/to/ndk`. `CMakeLists.txt` has the same fallback
+list plus `-DANI_NDK=...`, and assigns `CMAKE_TOOLCHAIN_FILE` before `project()`,
+which is the portable way to start an Android cross build without a wrapper
+toolchain file.
 
 `ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`.
 
-### 4.2 Output layout
+### 4.2 Interactive menu
 
-Every ABI has its own build directory. The executable is written directly into
-that directory:
+`make` with no target runs `scripts/menu.sh`, which globs `workspace/*.cpp` and
+`examples/*.cpp`, prints a numbered list, and reads 0..N:
+
+- 0 builds every workspace and every example through `make all`
+- 1 builds only `workspace/main.cpp`
+- 2 builds only `workspace/tmp.cpp`
+- 3..N build one example each through `make build TARGET=...`
+
+`make ITEM=n` does the same without prompting. When stdin is not a terminal,
+the menu selects 0. Adding a workspace or example file automatically adds a menu
+entry and a CMake target; no list needs editing.
+
+### 4.3 Output layout
+
+Every ABI has its own build directory. The executables are written directly
+into that directory:
 
 ```
 build/<abi>/android-native-imgui
+build/<abi>/android-native-imgui-<workspace>
 build/<abi>/examples/example_<name>
 build/<abi>/examples-build/          CMake files for the examples subproject
 build/<abi>/keystone-build/llvm/lib/libkeystone.a
@@ -150,25 +186,36 @@ build/aide/<abi>/libs/<abi>/android-native-imgui
 build/aide/<abi>/obj/
 ```
 
+`CMakeLists.txt` globs `workspace/*.cpp` and creates one executable per file.
+`workspace/main.cpp` maps to `android-native-imgui`; every other workspace maps
+to `android-native-imgui-<name>`. All workspace targets belong to the
+`ani_workspaces` custom target.
+
 `examples/CMakeLists.txt` globs `examples/*.cpp` and creates one executable per
-file, so `make examples` lands the binaries in `build/<abi>/examples/`. The
+file, so `make all` lands the binaries in `build/<abi>/examples/`. The
 `examples-build/` directory only holds CMake internals; it is a separate
-sub-build so example targets never overwrite the main binary.
+sub-build so example targets never overwrite the workspace binaries.
 
 `make aide` puts every ndk-build artifact under `build/aide/<abi>/`; no source
 folder receives `libs/` or `obj/` output.
 
 `Makefile` targets:
 
-- `make` -> `ABI=arm64-v8a`
-- `make allcpu` -> arm64-v8a, armeabi-v7a, x86, x86_64
+- `make` -> interactive menu
+- `make all` -> both workspaces and all 16 examples
+- `make main` -> both workspace binaries
+- `make allcpu` -> both workspace binaries for arm64-v8a, armeabi-v7a, x86,
+  x86_64
+- `make build TARGET=...` -> one CMake target
+- `make ITEM=n` -> menu selection without prompting
 - `make ABI=x86_64`
-- `make examples` -> adds `-DANI_BUILD_EXAMPLES=ON`
+- `make examples` -> alias for `make all`
 - `make aide` -> ndk-build executable under `build/aide/<abi>`
+- `make ndk` -> detected NDK path
 - `make update`, `make check`, `make clean`, `make help`
 - `CMAKE_FLAGS=...` is forwarded; `JOBS=n` overrides parallelism
 
-### 4.3 Keystone: bundled archive by default, source optional
+### 4.4 Keystone: bundled archive by default, source optional
 
 By default the build links
 `libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`.
@@ -183,7 +230,7 @@ by default; use `JOBS=1` or `JOBS=2` for a source build.
 The source path is implemented as an ExternalProject for a reason, described
 next. It remains available and tested.
 
-### 4.3.1 Why the source build uses an ExternalProject
+### 4.4.1 Why the source build uses an ExternalProject
 
 Keystone's LLVM build calls
 `llvm_create_cross_target_internal(NATIVE ...)`, which runs an `execute_process`
@@ -212,14 +259,14 @@ root project sets C++20 and includes the compat shim
 `libs/keystone-compat/Deps/Keystone/includes/keystone.h` that forwards to
 `<keystone/keystone.h>`.
 
-### 4.4 NDK defaults that need overriding
+### 4.5 NDK defaults that need overriding
 
 The NDK toolchain adds `-Wformat -Werror=format-security`. `imgui_notify.h`
 passes runtime format strings to `vsnprintf`, so the build would fail. The root
 CMakeLists adds `-Wno-error=format-security -Wno-format-security`; the AIDE
 `Android.mk` does the same.
 
-### 4.5 GitHub Actions
+### 4.6 GitHub Actions
 
 `.github/workflows/build.yaml` runs on pushes to `master`/`main`, on pull
 requests, on `v*` tags and on manual dispatch. It:
@@ -245,7 +292,12 @@ finishes quickly. To use a different NDK, edit `ndk-version` in the workflow
 2. `ANativeWindowCreator::Create("android-native-imgui", w, h, blockSS)`.
 3. EGL display/config/context (OpenGL ES 3), `eglSwapInterval(0)`, viewport.
 4. `ImGui::CreateContext()`, no ini/log files, display size, keyboard nav on.
-5. `applyTheme()` then `initFonts()` then `ImGui_ImplOpenGL3_Init("#version 300 es")`.
+5. `ImGui_ImplOpenGL3_Init("#version 300 es")` first, then `applyTheme()` and
+   `initFonts()`. ImGui 1.93 uses the dynamic texture API: the backend sets
+   `ImGuiBackendFlags_RendererHasTextures`, and the atlas is built on demand.
+   Do not call `ImFontAtlas::Build()` yourself; calling it before the backend
+   flag is set logs `[imgui-error] Called ImFontAtlas::Build() before
+   ImGuiBackendFlags_RendererHasTextures got set!`.
 6. `initInput()` starts the evdev thread.
 7. Loop until `g_running` is false:
    - recreate surface if `g_force_recreate`
@@ -317,7 +369,9 @@ international layouts are not mapped.
 `src/ani/keyboard.cpp`:
 
 - Visible while `io.WantTextInput`.
-- Four rows: letters or symbols, shift/layout, arrows, space, enter.
+- Four rows: letters or symbols, shift/layout, arrows, space, backspace, enter.
+- The backspace key is labelled with `ICON_FA_BACKSPACE` and queues
+  `ImGuiKey_Backspace`.
 - Layout is rebuilt every frame from a 3x10 table, scaled from
   `min(display width, height) / 1080`.
 - Drawn into the foreground draw list, so it covers menus.
@@ -339,9 +393,16 @@ Everything is available from `#include "ani/ani.h"`.
 void ui_main();                       // implemented by the user
 void blockSS(bool enable);
 void setTouchThrough(bool enable);
+void debug(bool enable);
 void saveConfig(const nlohmann::json &data, bool encrypted = false);
 nlohmann::json loadConfig();
 std::string configPath();
+
+std::string readTerminal();
+bool readTerminal(std::string &line);
+void writeTerminal(const std::string &text);
+void writeTerminal(const char *text);
+void showImage(const char *path, float height = 0.0f, float width = 0.0f);
 
 namespace ani {
   void run();
@@ -368,6 +429,26 @@ namespace KittyMemoryEx {
 ```
 
 `MemoryPatch` itself is a global class from KittyMemoryEx, not namespaced.
+
+Terminal: `readTerminal()` uses `poll()` on stdin and only returns a complete
+line, so the render loop never blocks. `writeTerminal()` writes to stdout and
+flushes. Neither function changes terminal modes. `16_image_terminal.cpp`
+demonstrates both.
+
+Images: `assets/images/*.png|jpg|jpeg` are converted by
+`cmake/embed_images.cmake` into `generated/embedded_images.cpp`, which is linked
+into `ani_core`. `showImage()` looks up the generated registry by full path,
+suffix or file name, decodes the bytes with stb_image, uploads one GL texture per
+image and caches it. No file is opened after the build. `resetImages()` releases
+the textures when the surface is re-created. AIDE builds do not run the embed
+step and therefore show the fallback "not embedded" message.
+
+Logging: `debug(true)` mirrors `logMessage()` output to stderr, so a binary
+launched from a terminal shows engine logs live. `debug(false)` stops the
+terminal mirror; logcat always receives everything under the
+`android-native-imgui` tag. `ANI_DEBUG=1` enables it before `run()` so startup
+logs (display, EGL, fonts) are included. `src/ani/engine.cpp` implements
+`logMessage()`; other modules call it instead of `__android_log_print`.
 
 HTTP:
 
@@ -518,13 +599,52 @@ falling back to `libs/prebuilt/<abi>/libkeystone.a`, then to
 `-DkNO_KEYSTONE`. AIDE's support for executables differs by version; Termux +
 the normal CMake build is the reference path.
 
+### 10.11 ImGui 1.93 dynamic fonts
+
+This tree uses Dear ImGui 1.93, which builds font textures on demand. The
+OpenGL3 backend sets `ImGuiBackendFlags_RendererHasTextures` during
+`ImGui_ImplOpenGL3_Init()`. `initFonts()` must run after that call, and it must
+not call `ImFontAtlas::Build()`. Calling `Build()` early logs:
+
+```
+[imgui-error] In window 'NULL': Called ImFontAtlas::Build() before
+ImGuiBackendFlags_RendererHasTextures got set!
+```
+
+`MergeIconsWithLatestFont(font_size, false)` stays after the main font is added.
+Keep `FontDataOwnedByAtlas = false` because the icon data is static.
+
+### 10.12 Title bar button size and touch padding
+
+The title bar collapse/close buttons are drawn larger than the title text so
+they are easy to tap. The vendored ImGui code is patched in two places:
+
+- `CloseButton()` and `CollapseButton()` take an optional `size` argument
+  (default `g.FontSize`).
+- `RenderWindowTitleBarContents()` uses `TITLE_BAR_BUTTON_SCALE` (1.35) for the
+  button size and arrow scale, while the title text keeps the normal font size.
+  `TitleBarHeight` uses the same constant.
+
+`TITLE_BAR_BUTTON_SCALE` is defined once in `third_party/imgui/imgui.cpp` and is
+used by both the title bar layout and `Begin()`. If the value changes, both
+places stay in sync automatically.
+
+`style.TouchExtraPadding` is `(0, 0)`. The previous `8 * scale` value expanded
+the invisible window-resize borders inward. On a phone the top resize border
+then covered the collapse button, so taps on the arrow started a resize instead
+of collapsing the window. Keep this at zero unless the resize border is reduced
+at the same time.
+
 ## 11. How to continue
 
 ### Add a menu
 
 Edit `workspace/main.cpp`, keep the single `ui_main()`. Use any symbol from
-`ani/ani.h`. Add new modules under `src/ani/` and list them in `ANI_SOURCES` and
-`AIDE/jni/Android.mk`.
+`ani/ani.h`. To start an experiment without touching `main.cpp`, copy it to
+`workspace/tmp.cpp` or add any new `workspace/<name>.cpp`; CMake and the menu
+glob the folder, create `android-native-imgui-<name>`, and add a menu entry. No
+Makefile or CMakeLists edit is needed. Add shared modules under `src/ani/` and
+list them in `ANI_SOURCES` and `AIDE/jni/Android.mk`.
 
 ### Add a library
 
@@ -533,7 +653,7 @@ Edit `workspace/main.cpp`, keep the single `ui_main()`. Use any symbol from
 3. Add include paths and sources to `CMakeLists.txt` (`ANI_SOURCES` or a new
    target), and to `AIDE/jni/Android.mk`.
 4. If it is header-only, only the include path is needed.
-5. Verify `make` and `make examples`.
+5. Verify `make all` and `make check`.
 
 ### Add a built-in
 
@@ -582,13 +702,20 @@ up with a glob. Do not add a `main()`; `src/entry.cpp` provides it.
 ```sh
 make check
 make
+make ITEM=0
+make ITEM=2
+make ITEM=17
 make ABI=x86_64
 make JOBS=2
 make KEYSTONE_FROM_SOURCE=1 JOBS=2
 make allcpu
-make examples
+make all
+make main
+make build TARGET=example_13_http_rest
 make update
 make clean
+
+ANI_DEBUG=1 adb shell su -c /data/local/tmp/ani-debug/android-native-imgui
 
 cmake -S . -B build/arm64-v8a -DANDROID_ABI=arm64-v8a -G Ninja
 cmake --build build/arm64-v8a -j"$(nproc)"

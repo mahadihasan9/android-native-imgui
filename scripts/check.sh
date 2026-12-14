@@ -39,36 +39,13 @@ for tool in cmake ninja make git; do
 done
 
 section "Android NDK"
-NDK=""
-candidates=()
-for var in ANDROID_NDK_HOME ANDROID_NDK_ROOT NDK_ROOT NDK_HOME ANDROID_NDK; do
-    value="${!var:-}"
-    [ -n "$value" ] && candidates+=("$value")
-done
-if [ -n "${PREFIX:-}" ] && [[ "${PREFIX}" == *com.termux* ]]; then
-    for dir in "$PREFIX"/opt/android-ndk*; do
-        [ -d "$dir" ] && candidates+=("$dir")
-    done
-fi
-for dir in "$HOME"/android-ndk* "$HOME"/Android/Sdk/ndk/* "$HOME"/android-sdk/ndk/* \
-           "$HOME"/Library/Android/sdk/ndk/* /opt/android-ndk* /usr/local/android-ndk* \
-           /opt/android-sdk/ndk/* "${LOCALAPPDATA:-}"'/Android/Sdk/ndk/'*; do
-    [ -d "$dir" ] && candidates+=("$dir")
-done
-
-for candidate in "${candidates[@]}"; do
-    if [ -f "$candidate/build/cmake/android.toolchain.cmake" ]; then
-        NDK="$candidate"
-        break
-    fi
-done
-
+NDK="$(bash "$ROOT/scripts/find_ndk.sh" 2>/dev/null || true)"
 if [ -n "$NDK" ]; then
     printf 'ndk: %s\n' "$NDK"
     [ -f "$NDK/source.properties" ] && grep -E 'Pkg.Revision' "$NDK/source.properties" | sed 's/^/     /'
 else
     printf 'ndk: not found\n'
-    printf '     set ANDROID_NDK_HOME or run make with -DANI_NDK=/path/to/ndk\n'
+    printf '     set ANDROID_NDK_HOME or run make NDK=/path/to/ndk\n'
     FAIL=1
 fi
 
@@ -116,7 +93,15 @@ check_file "imgui notify" "libs/imgui-notify/imgui_notify.h"
 check_file "imgui toggle" "libs/imgui-toggle/imgui_toggle.cpp"
 check_file "nlohmann json" "libs/nlohmann/nlohmann/json.hpp"
 check_file "engine" "src/ani/engine.cpp"
-check_file "workspace" "workspace/main.cpp"
+check_file "workspace main" "workspace/main.cpp"
+check_file "workspace tmp" "workspace/tmp.cpp"
+check_file "example 15" "examples/15_display_control.cpp"
+check_file "example 16" "examples/16_image_terminal.cpp"
+check_file "terminal" "src/ani/terminal.cpp"
+check_file "images" "src/ani/images.cpp"
+check_file "embed script" "cmake/embed_images.cmake"
+check_file "sample png" "assets/images/sample.png"
+check_file "sample jpg" "assets/images/sample.jpg"
 
 section "Readiness"
 if [ "$FAIL" -eq 0 ]; then
