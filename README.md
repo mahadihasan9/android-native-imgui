@@ -117,7 +117,7 @@ make ndk     # print the detected path
 ## Quick start
 
 ```sh
-git clone <your-fork-url> android-native-imgui
+git clone https://github.com/mahadihasan9/android-native-imgui.git
 cd android-native-imgui
 make            # interactive menu; 0 builds everything
 make all        # or build every workspace and example directly
