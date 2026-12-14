@@ -34,6 +34,8 @@ Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 - Keystone is linked from the archive bundled with KittyMemoryEx; the source
   build path (`KEYSTONE_FROM_SOURCE=1`) also works
 - all four ABIs build: arm64-v8a, armeabi-v7a, x86, x86_64
+- `make aide` builds the ndk-build executable under `build/aide/<abi>/`
+- `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts
 - `readelf -d` shows only Android system libraries as runtime dependencies
 
 Not verified:
@@ -105,6 +107,9 @@ android-native-imgui/
   scripts/
     update.sh                 per-library git update honoring update=true/false
     check.sh                  environment, NDK, metadata, compile-rule report
+
+  .github/workflows/
+    build.yaml                CI: all four ABIs, artifacts, tag releases
 ```
 
 `cmake/` is currently empty and may be removed or filled with helper modules.
@@ -213,6 +218,23 @@ The NDK toolchain adds `-Wformat -Werror=format-security`. `imgui_notify.h`
 passes runtime format strings to `vsnprintf`, so the build would fail. The root
 CMakeLists adds `-Wno-error=format-security -Wno-format-security`; the AIDE
 `Android.mk` does the same.
+
+### 4.5 GitHub Actions
+
+`.github/workflows/build.yaml` runs on pushes to `master`/`main`, on pull
+requests, on `v*` tags and on manual dispatch. It:
+
+1. checks out the repository,
+2. installs NDK r28c with `nttld/setup-ndk@v1` and exports
+   `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` from the action's `ndk-path` output,
+3. runs `make check` and `make allcpu JOBS=4`,
+4. copies the four binaries to `dist/android-native-imgui-<abi>` and uploads
+   them as the `android-native-imgui-all-abis` artifact,
+5. on a tag, attaches the same files to the GitHub release.
+
+The workflow uses the bundled Keystone archive, so it does not compile LLVM and
+finishes quickly. To use a different NDK, edit `ndk-version` in the workflow
+(`r27d`, `r28c`, ...). Keep the local `note.md`/README version in sync.
 
 ## 5. Runtime flow
 

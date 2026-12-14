@@ -59,6 +59,28 @@ system libraries (`libandroid`, `liblog`, `libEGL`, `libGLESv3`, `libgui`) are
 loaded at runtime by the platform and cannot be statically linked into a normal
 app process.
 
+## GitHub Actions
+
+`.github/workflows/build.yaml` builds all four ABIs on every push, pull request
+and manual run. The workflow downloads NDK r28c, runs `make allcpu JOBS=4`, and
+uploads one artifact:
+
+```
+android-native-imgui-all-abis
+  android-native-imgui-arm64-v8a
+  android-native-imgui-armeabi-v7a
+  android-native-imgui-x86
+  android-native-imgui-x86_64
+```
+
+Download it from the workflow run's **Artifacts** section. Pushing a tag such as
+`v1.0.0` also attaches the same four binaries to the GitHub release:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
 ## Run
 
 ```sh
