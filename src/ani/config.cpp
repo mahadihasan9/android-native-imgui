@@ -9,51 +9,57 @@
 #include "ani/crypto.h"
 
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
 #include <string>
 
 #if defined(_WIN32)
+#include <direct.h>
 #include <windows.h>
+#include <cstdio>
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 namespace ani {
 
 std::string executableDir() {
-    std::filesystem::path path;
 #if defined(_WIN32)
     char buffer[MAX_PATH] = {0};
     DWORD length = GetModuleFileNameA(nullptr, buffer, MAX_PATH);
     if (length > 0 && length < MAX_PATH) {
-        path = std::string(buffer, length);
+        std::string path(buffer, length);
+        size_t slash = path.find_last_of("\\/");
+        return slash == std::string::npos ? "." : path.substr(0, slash);
     }
+    return ".";
 #elif defined(__APPLE__)
     char buffer[4096] = {0};
     uint32_t size = sizeof(buffer);
     if (_NSGetExecutablePath(buffer, &size) == 0) {
-        path = buffer;
+        std::string path(buffer);
+        size_t slash = path.find_last_of('/');
+        return slash == std::string::npos ? "." : path.substr(0, slash);
     }
+    return ".";
 #else
     char buffer[4096] = {0};
     ssize_t length = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
     if (length > 0) {
         buffer[length] = '\0';
-        path = buffer;
+        std::string path(buffer);
+        size_t slash = path.find_last_of('/');
+        return slash == std::string::npos ? "." : path.substr(0, slash);
     }
+    return "/data/local/tmp";
 #endif
-    if (path.empty()) {
-        path = std::filesystem::current_path();
-    }
-    return path.parent_path().string();
 }
 
 std::string configFilePath() {
-    std::filesystem::path dir = std::filesystem::path(executableDir()) / "config";
-    return (dir / "config.json").string();
+    std::string dir = executableDir() + "/config";
+    return dir + "/config.json";
 }
 
 static const std::string &configKey() {
@@ -86,31 +92,42 @@ static std::string decryptConfig(const std::string &encoded) {
 }
 
 void saveConfig(const nlohmann::json &data, bool encrypted) {
-    std::filesystem::path file = ani::configFilePath();
-    std::error_code error;
-    std::filesystem::create_directories(file.parent_path(), error);
+    std::string file = ani::configFilePath();
+    size_t slash = file.find_last_of('/');
+    if (slash != std::string::npos) {
+        std::string dir = file.substr(0, slash);
+#if defined(_WIN32)
+        _mkdir(dir.c_str());
+#elif defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__) || defined(__unix__)
+        mkdir(dir.c_str(), 0755);
+#endif
+    }
 
     std::string plain = data.dump(2);
     std::string payload = encrypted ? ani::encryptConfig(plain) : plain;
-
-    std::filesystem::path temporary = file;
-    temporary += ".tmp";
+    std::string temporary = file + ".tmp";
 
     std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
     if (!stream) {
-        ani::logMessage("config save failed: %s", file.string().c_str());
+        ani::logMessage("config save failed: %s", file.c_str());
         return;
     }
     stream.write(payload.data(), static_cast<std::streamsize>(payload.size()));
     stream.close();
 
-    std::filesystem::rename(temporary, file, error);
-    if (error) {
-        std::filesystem::remove(temporary, error);
-        ani::logMessage("config rename failed: %s", file.string().c_str());
+#if defined(_WIN32)
+    bool renamed = std::rename(temporary.c_str(), file.c_str()) == 0;
+    if (!renamed) {
+        ::remove(temporary.c_str());
+#else
+    bool renamed = ::rename(temporary.c_str(), file.c_str()) == 0;
+    if (!renamed) {
+        ::unlink(temporary.c_str());
+#endif
+        ani::logMessage("config rename failed: %s", file.c_str());
         return;
     }
-    ani::logMessage("config saved: %s (%zu bytes, encrypted=%d)", file.string().c_str(),
+    ani::logMessage("config saved: %s (%zu bytes, encrypted=%d)", file.c_str(),
                     payload.size(), encrypted ? 1 : 0);
 }
 
