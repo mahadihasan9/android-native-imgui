@@ -638,17 +638,20 @@ not for pinch gestures.
 
 ### 10.10 AIDE
 
-`AIDE/jni/Android.mk` is the canonical `BUILD_EXECUTABLE` project;
+`AIDE/jni/Android.mk` is the canonical `BUILD_EXECUTABLE` module;
 `AIDE/jni/Application.mk` sets the ABI, platform, STL and flags.
-`AIDE/jni/main.cpp` is the default source AIDE users edit directly.
-`workspace/jni/Android.mk` and `workspace/jni/Application.mk` are one-line
-wrappers that include those files, so `workspace` can also be opened directly
-in AIDE without duplicating the module definition.
+`AIDE/jni/main.cpp` is the default source AIDE users edit directly. The AIDE
+project root for it is `AIDE/`, because AIDE expects `jni/` inside the opened
+folder. `workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ..` and includes
+the module, so opening `workspace` builds `workspace/main.cpp`.
+
+The canonical module and every example keep `main.cpp` relative
+(`ANI_PROJECT_DIR := .` inside `jni/`). An absolute source path made AIDE create
+nested `obj/.../storage/...` folders and fail, while the relative path is what
+the working example projects use.
 
 Each example has its own AIDE project under `AIDE/jni/example/<name>/jni/`.
-The generated `Android.mk` keeps `ANI_PROJECT_DIR := .` for `main.cpp`; an absolute source path
-made AIDE create nested `obj/.../storage/...` folders and fail. Open the folder
-that contains `jni/` in AIDE, build, then run
+Open the folder that contains `jni/` in AIDE, build, then run
 `libs/arm64-v8a/android-native-imgui` as root. `scripts/sync_aide_examples.sh`
 regenerates all projects after the canonical module, an example or a library
 changes. See `AIDE/README.md` for in-app steps, Git pull/auto-update and

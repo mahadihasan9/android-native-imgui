@@ -631,6 +631,9 @@ binary as root:
 AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
 ```
 
+For the default UI, open the project root `AIDE/` (it contains `jni/`); its
+output is `AIDE/libs/arm64-v8a/android-native-imgui`.
+
 `scripts/sync_aide_examples.sh` regenerates every example project after the
 canonical module or an example changes. The command-line path still builds the
 plain `AIDE/jni` project:

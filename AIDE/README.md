@@ -21,13 +21,23 @@ Every folder under `AIDE/jni/example/` is a standalone AIDE project. The folder
 itself is the project root because it contains `jni/`, exactly like AIDE's
 `CppHelloWorld` native template.
 
+The canonical project root is `AIDE/` itself (it contains `jni/`). Open `AIDE/`
+for the default UI; open `AIDE/jni/example/<name>` for an example. Opening
+`AIDE/jni` directly is wrong: AIDE looks for a `jni/` folder inside the project.
+
 `AIDE/jni/example/<name>/jni/Android.mk` is a generated copy of the canonical
-module with the two path variables adjusted:
+module with only `PROJECT_ROOT` adjusted:
 
 ```make
+ifndef LOCAL_PATH
 LOCAL_PATH := $(call my-dir)
+endif
+
 PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)
+
+ifndef ANI_PROJECT_DIR
 ANI_PROJECT_DIR := .
+endif
 
 include $(CLEAR_VARS)
 LOCAL_MODULE := android-native-imgui
@@ -38,10 +48,14 @@ LOCAL_SRC_FILES := \
 ```
 
 `PROJECT_ROOT` walks back to the repository root for the engine sources.
-`ANI_PROJECT_DIR := .` keeps the example's `main.cpp` relative to `jni/`.
-AIDE's ndk-build handles that relative path reliably; an absolute
-`$(abspath $(LOCAL_PATH))` path made AIDE create deeply nested object folders and
-fail in testing.
+`ANI_PROJECT_DIR := .` keeps `main.cpp` relative to `jni/`. That relative path
+is what makes the project build in AIDE; an absolute `$(LOCAL_PATH)` source path
+made AIDE create deeply nested `obj/.../storage/...` folders and fail. The
+canonical `AIDE/jni` project now uses the same relative `main.cpp`, so it builds
+like the example projects.
+
+`workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ..`, so opening the
+`workspace` folder builds `workspace/main.cpp` through the same module.
 
 `scripts/sync_aide_examples.sh` regenerates every example project from
 `examples/*.cpp` and the canonical `AIDE/jni/Android.mk`. Run it after changing
@@ -55,7 +69,7 @@ the canonical module, adding an example or adding a library:
 
 1. Copy the repository to the device. Use AIDE's Git clone, or Termux:
    `git clone <url> android-native-imgui`.
-2. In AIDE, open the project browser and select
+2. For the default UI, open the project folder `.../AIDE`. For example 01, open
    `.../AIDE/jni/example/01_hello_menu`. Select the folder that contains `jni/`,
    not the `jni/` folder itself.
 3. AIDE lists `jni/main.cpp`, `jni/Android.mk` and `jni/Application.mk`.
@@ -64,6 +78,7 @@ the canonical module, adding an example or adding a library:
 
    ```text
    AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
+   AIDE/libs/arm64-v8a/android-native-imgui            # default AIDE/ project
    ```
 
 5. Copy or run that binary as root. AIDE itself may not provide a root shell, so
@@ -253,6 +268,7 @@ If neither archive exists, the build still succeeds with `-DkNO_KEYSTONE`, and
 | Symptom | Fix |
 | --- | --- |
 | AIDE shows no build action | Open the folder that contains `jni/`, not `jni/` itself |
+| Plain `AIDE/` project fails while examples build | Open project root `AIDE/`, and keep `ANI_PROJECT_DIR := .`; the old absolute `main.cpp` path breaks AIDE |
 | `main.cpp` not found | Keep `ANI_PROJECT_DIR := .` in the example `Android.mk` |
 | New engine source is missing | Add it to `AIDE/jni/Android.mk`, then rerun the sync script |
 | Object folders contain the whole sdcard path | Use `ANI_PROJECT_DIR := .` instead of an absolute path |

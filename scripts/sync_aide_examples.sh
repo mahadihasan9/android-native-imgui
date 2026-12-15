@@ -13,14 +13,36 @@ OUTPUT="$ROOT/AIDE/jni/example"
 rm -rf "$OUTPUT"
 mkdir -p "$OUTPUT"
 
-for example in "$ROOT"/examples/*.cpp; do
-    name=$(basename "$example" .cpp)
-    project="$OUTPUT/$name/jni"
-    mkdir -p "$project"
-    cp "$example" "$project/main.cpp"
-    cp "$APPLICATION" "$project/Application.mk"
-    sed \
-        -e '/^ifndef ANI_PROJECT_DIR$/,/^endif$/d' \
-        -e 's|PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)|PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)\nANI_PROJECT_DIR := .|' \
-        "$SOURCE" > "$project/Android.mk"
-done
+python3 - "$ROOT" "$SOURCE" "$APPLICATION" "$OUTPUT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+source = Path(sys.argv[2]).read_text()
+application = Path(sys.argv[3]).read_text()
+output = Path(sys.argv[4])
+
+source = source.replace(
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)',
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)',
+)
+source = source.replace(
+    'ifndef LOCAL_PATH\nLOCAL_PATH := $(call my-dir)\nendif\n\n',
+    'LOCAL_PATH := $(call my-dir)\n\n',
+)
+source = source.replace(
+    'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n',
+    'ANI_PROJECT_DIR := .\n',
+)
+source = source.replace(
+    'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := $(LOCAL_PATH)\nendif\n',
+    'ANI_PROJECT_DIR := .\n',
+)
+
+for main in sorted((root / 'examples').glob('*.cpp')):
+    project = output / main.stem / 'jni'
+    project.mkdir(parents=True)
+    (project / 'main.cpp').write_text(main.read_text())
+    (project / 'Application.mk').write_text(application)
+    (project / 'Android.mk').write_text(source)
+PY

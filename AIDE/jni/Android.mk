@@ -2,10 +2,14 @@
 # islammdmahadi943@gmail.com
 # MIT License
 
+ifndef LOCAL_PATH
 LOCAL_PATH := $(call my-dir)
+endif
+
 PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)
+
 ifndef ANI_PROJECT_DIR
-ANI_PROJECT_DIR := $(LOCAL_PATH)
+ANI_PROJECT_DIR := .
 endif
 
 include $(CLEAR_VARS)

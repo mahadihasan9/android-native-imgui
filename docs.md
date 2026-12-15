@@ -781,13 +781,14 @@ Sizing rules:
 | `> 0` | `> 0` | exact size |
 
 AIDE uses C++17 and `AIDE/jni/main.cpp` as the default executable UI source.
-Config code uses portable POSIX/Windows APIs and no `<filesystem>`, so AIDE, Termux,
-Linux and desktop builds share the same source compatibility. Add a new
-native source to `AIDE/jni/Android.mk` only when needed. AIDE builds do not run
-the embed step, so `showImage()` shows a
-"not embedded" message there. Use the CMake build for embedded images. Ready-made
-AIDE projects for all examples live in `AIDE/jni/example/`; see
-[AIDE/README.md](AIDE/README.md).
+The canonical AIDE project root is `AIDE/` (it contains `jni/`); opening
+`AIDE/jni` directly gives AIDE no project to build. Config code uses portable
+POSIX/Windows APIs and no `<filesystem>`, so AIDE, Termux, Linux and desktop
+builds share the same source compatibility. Add a new native source to
+`AIDE/jni/Android.mk` only when needed. AIDE builds do not run the embed step,
+so `showImage()` shows a "not embedded" message there. Use the CMake build for
+embedded images. Ready-made AIDE projects for all examples live in
+`AIDE/jni/example/`; see [AIDE/README.md](AIDE/README.md).
 
 ![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)
 

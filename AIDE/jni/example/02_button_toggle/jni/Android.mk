@@ -3,7 +3,9 @@
 # MIT License
 
 LOCAL_PATH := $(call my-dir)
+
 PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)
+
 ANI_PROJECT_DIR := .
 
 include $(CLEAR_VARS)
