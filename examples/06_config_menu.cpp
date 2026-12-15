@@ -14,6 +14,7 @@ static bool s_encrypted = true;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(420, 300), ImGuiCond_FirstUseEver);
     ImGui::Begin("Config");
 
     ImGui::InputText("Name", s_name, sizeof(s_name));

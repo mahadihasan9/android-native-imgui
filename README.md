@@ -29,6 +29,7 @@ No Android Studio project, no Gradle, no app package.
 - [Output layout](#output-layout)
 - [Run on the device](#run-on-the-device)
 - [Workspaces and examples](#workspaces-and-examples)
+- [Screenshots](#screenshots)
 - [Built-in functions](#built-in-functions)
 - [HTTP and HTTPS](#http-and-https)
 - [Embedded images](#embedded-images)
@@ -156,6 +157,7 @@ Termux and MT Manager work the same way with `su -c ./android-native-imgui`.
   ...
  18) Example 16 image terminal
  19) Example 17 password terminal
+ 20) Example 18 simple library
 ```
 
 The same selection works non-interactively:
@@ -239,7 +241,7 @@ rendering and surface recreation run without ImGui errors.
 | `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, config, notifications, helpers |
 | `workspace/tmp.cpp` | `android-native-imgui-tmp` | clean scratch file with standard ImGui widgets |
 
-`examples/` holds 17 small standalone menus, one per feature:
+`examples/` holds 18 small standalone menus, one per feature:
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -260,6 +262,7 @@ rendering and surface recreation run without ImGui errors.
 | 15 | `15_display_control.cpp` | screen size, touch-through, blockSS |
 | 16 | `16_image_terminal.cpp` | embedded PNG/JPG, terminal I/O, colored logs |
 | 17 | `17_password_terminal.cpp` | terminal password gate, `readTerminal`, `writeTerminal`, success window |
+| 18 | `18_simple_library.cpp` | link and call a local library (`libs/simplemath`) |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -283,6 +286,47 @@ bool ok = KittyMemoryEx::patchWithAsm(address, "ret");
 LOGI("started, value=%d", value);
 showImage("sample.png", 160.0f, 0.0f);
 ```
+
+---
+
+## Screenshots
+
+Taken on a rooted Android 12 device (720x1612, arm64-v8a) from the CMake
+binaries. Every example is also available as a separate AIDE project under
+`AIDE/jni/example/`.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01_hello_menu.png" width="280" alt="01 - hello menu"><br><sub>01 - hello menu</sub></td>
+    <td align="center"><img src="docs/screenshots/02_button_toggle.png" width="280" alt="02 - buttons and toggles"><br><sub>02 - buttons and toggles</sub></td>
+    <td align="center"><img src="docs/screenshots/03_slider_color.png" width="280" alt="03 - sliders and color"><br><sub>03 - sliders and color</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/04_tabs_menu.png" width="280" alt="04 - tabs"><br><sub>04 - tabs</sub></td>
+    <td align="center"><img src="docs/screenshots/05_notify_menu.png" width="280" alt="05 - notifications"><br><sub>05 - notifications</sub></td>
+    <td align="center"><img src="docs/screenshots/06_config_menu.png" width="280" alt="06 - config"><br><sub>06 - config</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/07_http_get.png" width="280" alt="07 - HTTP GET"><br><sub>07 - HTTP GET</sub></td>
+    <td align="center"><img src="docs/screenshots/08_memory_patch.png" width="280" alt="08 - memory patch"><br><sub>08 - memory patch</sub></td>
+    <td align="center"><img src="docs/screenshots/09_keyboard_input.png" width="280" alt="09 - keyboard input"><br><sub>09 - keyboard input</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/10_touch_through.png" width="280" alt="10 - touch through"><br><sub>10 - touch through</sub></td>
+    <td align="center"><img src="docs/screenshots/11_custom_theme.png" width="280" alt="11 - custom theme"><br><sub>11 - custom theme</sub></td>
+    <td align="center"><img src="docs/screenshots/12_multi_window.png" width="280" alt="12 - multi window"><br><sub>12 - multi window</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/13_http_rest.png" width="280" alt="13 - HTTP REST"><br><sub>13 - HTTP REST</sub></td>
+    <td align="center"><img src="docs/screenshots/14_memory_hex_bytes.png" width="280" alt="14 - memory hex bytes"><br><sub>14 - memory hex bytes</sub></td>
+    <td align="center"><img src="docs/screenshots/15_display_control.png" width="280" alt="15 - display control"><br><sub>15 - display control</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/16_image_terminal.png" width="280" alt="16 - image and terminal"><br><sub>16 - image and terminal</sub></td>
+    <td align="center"><img src="docs/screenshots/17_password_terminal.png" width="280" alt="17 - password terminal"><br><sub>17 - password terminal</sub></td>
+    <td align="center"><img src="docs/screenshots/18_simple_library.png" width="280" alt="18 - simple library"><br><sub>18 - simple library</sub></td>
+  </tr>
+</table>
 
 ---
 
@@ -427,26 +471,7 @@ through ImGui key events. A physical keyboard is mapped from evdev as well.
 `?123` switches to symbols, `Shift` toggles case, backspace deletes and `Enter`
 confirms.
 
-Holding the backspace key repeats deletion after a short delay. The **Paste** key
-opens a Clipboard window containing the printable ASCII text. A line or the full
-text can be selected, then **Paste** inserts it into the active ImGui field.
-A success toast confirms the action. The text is inserted at the field cursor,
-not appended elsewhere. Android exposes the current system primary clipboard only;
-Gboard and other keyboard apps' private clipboard-history lists are not accessible. Bengali, Unicode symbols and non-ASCII bytes are filtered
-out, so a mixed clipboard becomes English/ASCII text only.
-
-```cpp
-std::string text;
-if (pasteClipboard(text)) {
-    LOGI("ASCII clipboard: %s", text.c_str());
-}
-if (pasteClipboard()) {
-    LOGI("clipboard pasted into the active field");
-}
-
-writeClipboard("Hello 123");
-std::string copied = readClipboard();
-```
+Holding the backspace key repeats deletion after a short delay.
 
 ---
 
@@ -578,6 +603,7 @@ status.
 | ImGui Toggle | `libs/imgui-toggle` | source glob |
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine |
+| simplemath | `libs/simplemath` | source + public header, demo for example 18 |
 
 The step-by-step library workflow (metadata, CMake, AIDE, update and verify) is
 in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
@@ -586,19 +612,28 @@ in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
 ## AIDE
 
-`AIDE/` contains the canonical native executable ndk-build project.
-`AIDE/jni/main.cpp` is the directly editable default UI source.
-`workspace/jni/` holds thin wrappers that include the same files, so opening
-`workspace` as an AIDE native project works too.
+`AIDE/` is a native ndk-build project that builds the same executable without
+CMake. `AIDE/jni/{Android.mk,Application.mk,main.cpp}` is the canonical module.
+Every example also has a ready-to-open AIDE project:
 
 ```text
-AIDE/jni/main.cpp
-AIDE/jni/Android.mk
-AIDE/jni/Application.mk
-AIDE/build.sh
+AIDE/jni/example/01_hello_menu/jni/{Android.mk,Application.mk,main.cpp}
+AIDE/jni/example/02_button_toggle/jni/
+...
+AIDE/jni/example/18_simple_library/jni/
 ```
 
-Output stays under `build/`:
+In AIDE, open the folder that contains `jni/` (for example
+`AIDE/jni/example/01_hello_menu`), press the native build action, then run the
+binary as root:
+
+```text
+AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
+```
+
+`scripts/sync_aide_examples.sh` regenerates every example project after the
+canonical module or an example changes. The command-line path still builds the
+plain `AIDE/jni` project:
 
 ```sh
 make aide
@@ -608,8 +643,10 @@ AIDE/build.sh armeabi-v7a
 
 The AIDE build links the Keystone archive bundled with KittyMemoryEx, so
 `patchWithAsm()` works there as well. It does not run the CMake embed steps, so
-embedded images and the CA bundle fall back to their non-embedded paths. See
-`AIDE/README.md`.
+embedded images and the CA bundle fall back to their non-embedded paths.
+
+Adding a library to AIDE, Git pull/auto-update, per-example build steps and
+troubleshooting are covered in **[AIDE/README.md](AIDE/README.md)**.
 
 ---
 
@@ -617,7 +654,7 @@ embedded images and the CA bundle fall back to their non-embedded paths. See
 
 `.github/workflows/build.yaml` runs on every push, pull request and manual
 dispatch. It downloads NDK r28c, builds all four ABIs with `make allcpu JOBS=4`,
-validates both workspaces and all 17 examples for arm64, and uploads one
+validates both workspaces and all 18 examples for arm64, and uploads one
 artifact:
 
 ```text

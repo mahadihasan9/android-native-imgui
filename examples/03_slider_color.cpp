@@ -11,6 +11,7 @@ static float s_value = 0.5f;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(440, 300), ImGuiCond_FirstUseEver);
     ImGui::Begin("Sliders and color");
 
     ImGui::SliderFloat("Value", &s_value, 0.0f, 1.0f, "%.3f");

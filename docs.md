@@ -506,45 +506,7 @@ while (readTerminal(line)) {
 
 See [Terminal input, output and logs](#6-terminal-input-output-and-logs).
 
-### 5.8 Clipboard helpers
-
-```cpp
-std::string readClipboard();
-void writeClipboard(const std::string &text);
-bool pasteClipboard(std::string &text);
-bool pasteClipboard();
-```
-
-These functions access Android's system primary text clipboard through the
-`ClipboardManager`/IClipboard service. Android exposes the current copied item,
-not Gboard or another keyboard app's private clipboard-history database. `readClipboard()`
-returns only printable ASCII (`0x20` through `0x7e`) and discards Bengali,
-emoji, control bytes and all other Unicode. `writeClipboard()` writes the ASCII
-subset of the supplied string. `pasteClipboard(text)` performs a read and returns
-`true` when at least one printable character was available.
-
-```cpp
-std::string text;
-if (pasteClipboard(text)) {
-    ImGui::Text("Clipboard: %s", text.c_str());
-}
-if (pasteClipboard()) {
-    LOGI("clipboard pasted into the active text field");
-}
-writeClipboard("Hello 123");
-```
-
-The no-argument overload reads the clipboard and adds its ASCII text directly to
-the active ImGui text field. It returns `true` only when printable text was
-available. The keyboard's **Paste** key opens a Clipboard window before it
-pastes. The window shows the complete copied text, lets the user select a line
-or the full text, and has a **Paste** button. Reading is asynchronous, so tapping
-**Paste** does not freeze the application while the Android clipboard helper
-starts. A successful paste inserts text at the active cursor and shows a success
-toast. Holding backspace uses repeated `ImGuiKey_Backspace` events, deleting one
-character at a time until release.
-
-### 5.9 Embedded images
+### 5.8 Embedded images
 
 ```cpp
 void showImage(const char *path, float height = 0.0f, float width = 0.0f);
@@ -648,25 +610,7 @@ when tapped. A physical keyboard is also mapped from evdev.
 
 Holding the backspace key performs the first deletion immediately, waits for a
 short delay, and then deletes repeatedly every few frames until the finger is
-released or moved away. The keyboard also has a **Paste** key. It reads Android's
-primary clipboard through the embedded helper DEX, filters it to printable ASCII
-(ASCII 32-126), then opens a Clipboard window. The window shows the full text,
-allows a line or the full clipboard to be selected, and pastes only after the
-**Paste** button is pressed. A success toast confirms the paste. Text is inserted
-at the active text field cursor and does not replace an unrelated field. Bengali and
-other Unicode text are not inserted; they are ignored safely.
-
-```cpp
-std::string text;
-if (pasteClipboard(text)) {
-    LOGI("pasted %zu ASCII characters", text.size());
-}
-if (pasteClipboard()) {
-    LOGI("pasted directly into the active field");
-}
-writeClipboard("Hello 123");
-std::string copied = readClipboard();
-```
+released or moved away.
 
 ---
 
@@ -841,7 +785,9 @@ Config code uses portable POSIX/Windows APIs and no `<filesystem>`, so AIDE, Ter
 Linux and desktop builds share the same source compatibility. Add a new
 native source to `AIDE/jni/Android.mk` only when needed. AIDE builds do not run
 the embed step, so `showImage()` shows a
-"not embedded" message there. Use the CMake build for embedded images.
+"not embedded" message there. Use the CMake build for embedded images. Ready-made
+AIDE projects for all examples live in `AIDE/jni/example/`; see
+[AIDE/README.md](AIDE/README.md).
 
 ![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)
 
@@ -871,6 +817,11 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 15 | `15_display_control.cpp` | screen info and display controls | `screenWidth`, `screenHeight`, `blockSS` |
 | 16 | `16_image_terminal.cpp` | embedded images, terminal I/O, colors | `showImage`, `readTerminal`, `writeTerminal`, `LOGI` |
 | 17 | `17_password_terminal.cpp` | terminal password gate | `readTerminal`, `writeTerminal`, `ImGui::Begin` |
+| 18 | `18_simple_library.cpp` | local library linked into the executable | `simplemath::sum`, `InputInt`, `TextWrapped` |
+
+Screenshots of all 18 examples are in the main
+[README](README.md#screenshots); each example also has an AIDE project under
+`AIDE/jni/example/`.
 
 ### 1–5: basic widgets
 
@@ -941,6 +892,13 @@ the real terminal back to that terminal, and has buttons for `LOGI`, `LOGW`,
 `admin`. Wrong input prints an error and asks again. A successful line prints
 `Congratulations!` in the terminal and opens the success window. It demonstrates
 how to mix terminal input/output with an ImGui UI.
+
+### 18: local library
+
+`18_simple_library.cpp` includes `simplemath/simplemath.h`, calls
+`simplemath::sum(a, b)` and prints the result. The library lives in
+`libs/simplemath`, is linked into every executable and is the reference for the
+library recipe in [section 12](#12-add-a-new-library).
 
 ---
 
@@ -1129,14 +1087,24 @@ Edit `AIDE/jni/Android.mk`:
 
 ```make
 LOCAL_SRC_FILES += \
-    $(wildcard $(ROOT)/libs/example/src/*.c)
+    $(PROJECT_ROOT)/libs/example/example.cpp
 
 LOCAL_C_INCLUDES += \
-    $(ROOT)/libs/example/include
+    $(PROJECT_ROOT)/libs/example/include
 ```
 
 If the library is prebuilt, add it to `LOCAL_LDLIBS` or link it as a prebuilt
 static library module. Keep the CMake build and the AIDE build in sync.
+
+Then regenerate the per-example AIDE projects so every project gets the new
+source and include path:
+
+```sh
+./scripts/sync_aide_examples.sh
+```
+
+`libs/simplemath` is the complete working example: one `.cpp`, one public header
+and `examples/18_simple_library.cpp` calling it.
 
 ### 12.5 Update and verify
 
@@ -1158,6 +1126,8 @@ make aide      # optional ndk-build check
   optional `ExternalProject` source build.
 - `libs/mbedtls` — source-glob TLS library compiled through CMake and ndk-build.
 - `libs/http` — built-in engine code with metadata that points at `src/ani`.
+- `libs/simplemath` — the small demo library used by example 18: one header under
+  `include/simplemath/` and one `.cpp`, wired into both CMake and AIDE.
 
 ---
 
@@ -1428,16 +1398,19 @@ android-native-imgui/
     imgui-toggle/             animated toggles
     nlohmann/                 JSON
     http/                     metadata for the built-in HTTP layer
+    simplemath/               demo library used by example 18
   workspace/
     main.cpp                  toggle + notify workspace
     tmp.cpp                   pure ImGui scratch workspace
-  examples/                   17 standalone examples
+  examples/                   18 standalone examples
+  docs/screenshots/           one screenshot per example for the README
   scripts/
     find_ndk.sh               NDK detection
     menu.sh                   interactive menu
     update.sh                 vendored library updater
     check.sh                  environment and readiness report
   AIDE/                       ndk-build project
+    jni/example/<name>/       one AIDE project per example
 ```
 
 ### Runtime flow

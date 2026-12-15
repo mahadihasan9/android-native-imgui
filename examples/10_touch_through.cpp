@@ -11,6 +11,7 @@ static bool s_block = false;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(460, 360), ImGuiCond_FirstUseEver);
     ImGui::Begin("Touch and screenshot");
 
     ImGui::TextWrapped("Touch through off: touches on this window never reach the app. "

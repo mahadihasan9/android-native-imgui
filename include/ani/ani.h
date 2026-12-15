@@ -57,9 +57,4 @@ bool readTerminal(std::string &line);
 void writeTerminal(const std::string &text);
 void writeTerminal(const char *text);
 
-std::string readClipboard();
-void writeClipboard(const std::string &text);
-bool pasteClipboard(std::string &text);
-bool pasteClipboard();
-
 void showImage(const char *path, float height = 0.0f, float width = 0.0f);

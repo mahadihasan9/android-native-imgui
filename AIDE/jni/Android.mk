@@ -4,6 +4,9 @@
 
 LOCAL_PATH := $(call my-dir)
 PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)
+ifndef ANI_PROJECT_DIR
+ANI_PROJECT_DIR := $(LOCAL_PATH)
+endif
 
 include $(CLEAR_VARS)
 
@@ -12,7 +15,7 @@ LOCAL_MODULE_TAGS := optional
 
 LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/entry.cpp \
-    main.cpp \
+    $(ANI_PROJECT_DIR)/main.cpp \
     $(PROJECT_ROOT)/src/ani/engine.cpp \
     $(PROJECT_ROOT)/src/ani/input.cpp \
     $(PROJECT_ROOT)/src/ani/keyboard.cpp \
@@ -22,9 +25,9 @@ LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/ani/memory.cpp \
     $(PROJECT_ROOT)/src/ani/fonts.cpp \
     $(PROJECT_ROOT)/src/ani/log.cpp \
-    $(PROJECT_ROOT)/src/ani/clipboard.cpp \
     $(PROJECT_ROOT)/src/ani/terminal.cpp \
     $(PROJECT_ROOT)/src/ani/images.cpp \
+    $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp \
     $(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c) \
     $(PROJECT_ROOT)/third_party/imgui/imgui.cpp \
     $(PROJECT_ROOT)/third_party/imgui/imgui_draw.cpp \
@@ -62,7 +65,8 @@ LOCAL_C_INCLUDES := \
     $(PROJECT_ROOT)/libs/imgui-notify \
     $(PROJECT_ROOT)/libs/imgui-toggle \
     $(PROJECT_ROOT)/libs/mbedtls/include \
-    $(PROJECT_ROOT)/libs/nlohmann
+    $(PROJECT_ROOT)/libs/nlohmann \
+    $(PROJECT_ROOT)/libs/simplemath/include
 
 LOCAL_CPPFLAGS := \
     -O2 \

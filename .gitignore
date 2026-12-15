@@ -14,6 +14,8 @@ workspace/obj/
 workspace/build/
 AIDE/libs/
 AIDE/obj/
+AIDE/jni/example/*/libs/
+AIDE/jni/example/*/obj/
 .idea/
 .vscode/
 *.ini

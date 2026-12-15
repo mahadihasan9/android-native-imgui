@@ -28,9 +28,9 @@ libraries.
 
 Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 
-- `make` opens the interactive build menu; 0 builds everything, 1..19 builds one
+- `make` opens the interactive build menu; 0 builds everything, 1..20 builds one
   item
-- `make all` builds both workspaces and all 17 examples
+- `make all` builds both workspaces and all 18 examples
 - `make main` builds `android-native-imgui` and `android-native-imgui-tmp`
 - `make check` reports ready and prints the auto-detected NDK path
 - Keystone is linked from the archive bundled with KittyMemoryEx; the source
@@ -51,7 +51,7 @@ Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
 - `debug(true)` and `ANI_DEBUG=1` terminal logging on the device
 - `LOGI`/`LOGW`/`LOGE`/`LOGD` colored output and logcat mirroring
 - `readTerminal()`/`writeTerminal()` through an interactive shell
-- backspace hold-repeat and ASCII-only Android clipboard paste
+- backspace hold-repeat
 - terminal password example `17_password_terminal.cpp`
 - embedded PNG and JPG rendering from `showImage()`
 - HTTPS GET/POST/PUT/PATCH/DELETE to `https://httpbin.org/anything`
@@ -117,10 +117,16 @@ android-native-imgui/
     build.sh                  command-line ndk-build wrapper
     jni/Android.mk            canonical BUILD_EXECUTABLE definition
     jni/Application.mk        ABI, platform, STL, flags
+    jni/main.cpp              default AIDE executable UI
+    jni/example/<name>/jni/   one standalone AIDE project per example
 
   examples/
-    01_hello_menu.cpp ... 16_image_terminal.cpp
+    01_hello_menu.cpp ... 18_simple_library.cpp
     CMakeLists.txt            one executable per examples/*.cpp
+
+  docs/
+    preview-main.png          README screenshots
+    screenshots/              one screenshot per example
 
   third_party/
     imgui/                    Dear ImGui + imgui.txt metadata
@@ -136,6 +142,7 @@ android-native-imgui/
     keystone-compat/          include shim for "Deps/Keystone/includes/keystone.h"
     mbedtls/                  mbedTLS 2.28.10 source used for HTTPS
     http/                     metadata pointing at src/ani/net.cpp
+    simplemath/               demo library for example 18
 
   scripts/
     find_ndk.sh               prints the auto-detected NDK path
@@ -221,7 +228,7 @@ folder receives `libs/` or `obj/` output.
 `Makefile` targets:
 
 - `make` -> interactive menu
-- `make all` -> both workspaces and all 17 examples
+- `make all` -> both workspaces and all 18 examples
 - `make main` -> both workspace binaries
 - `make allcpu` -> both workspace binaries for arm64-v8a, armeabi-v7a, x86,
   x86_64
@@ -638,6 +645,15 @@ not for pinch gestures.
 wrappers that include those files, so `workspace` can also be opened directly
 in AIDE without duplicating the module definition.
 
+Each example has its own AIDE project under `AIDE/jni/example/<name>/jni/`.
+The generated `Android.mk` keeps `ANI_PROJECT_DIR := .` for `main.cpp`; an absolute source path
+made AIDE create nested `obj/.../storage/...` folders and fail. Open the folder
+that contains `jni/` in AIDE, build, then run
+`libs/arm64-v8a/android-native-imgui` as root. `scripts/sync_aide_examples.sh`
+regenerates all projects after the canonical module, an example or a library
+changes. See `AIDE/README.md` for in-app steps, Git pull/auto-update and
+troubleshooting.
+
 `make aide` (or `AIDE/build.sh <abi>`) runs ndk-build with all output under
 `build/aide/<abi>/`. The build links the Keystone archive bundled with
 KittyMemoryEx at
@@ -695,12 +711,17 @@ list them in `ANI_SOURCES` and `AIDE/jni/Android.mk`.
 
 ### Add a library
 
-1. Put sources under `libs/<name>/`.
+1. Put sources under `libs/<name>/`, with public headers in
+   `libs/<name>/include/<name>/`.
 2. Add `<name>.txt` with the metadata keys above.
 3. Add include paths and sources to `CMakeLists.txt` (`ANI_SOURCES` or a new
    target), and to `AIDE/jni/Android.mk`.
-4. If it is header-only, only the include path is needed.
-5. Verify `make all` and `make check`.
+4. Regenerate the AIDE example projects with
+   `./scripts/sync_aide_examples.sh`, so every project gets the new source and
+   include path.
+5. If it is header-only, only the include path is needed.
+6. Verify `make all`, `make aide` and `make check`. `libs/simplemath` and
+   `examples/18_simple_library.cpp` are the working reference.
 
 ### Add a built-in
 

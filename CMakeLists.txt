@@ -173,8 +173,8 @@ set(ANI_SOURCES
     src/ani/fonts.cpp
     src/ani/log.cpp
     src/ani/terminal.cpp
-    src/ani/clipboard.cpp
     src/ani/images.cpp
+    libs/simplemath/simplemath.cpp
 )
 
 set(ANI_IMAGE_DIR "${ANI_ROOT}/assets/images")
@@ -215,21 +215,6 @@ add_custom_command(
 set_source_files_properties("${ANI_CERT_OUTPUT}" PROPERTIES GENERATED TRUE)
 list(APPEND ANI_SOURCES "${ANI_CERT_OUTPUT}")
 
-set(ANI_CLIPBOARD_INPUT "${ANI_ROOT}/assets/clipboard/ani_clipboard.dex")
-set(ANI_CLIPBOARD_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_clipboard.cpp")
-add_custom_command(
-    OUTPUT "${ANI_CLIPBOARD_OUTPUT}"
-    COMMAND "${CMAKE_COMMAND}"
-        "-DANI_CLIPBOARD_INPUT=${ANI_CLIPBOARD_INPUT}"
-        "-DANI_OUTPUT=${ANI_CLIPBOARD_OUTPUT}"
-        -P "${ANI_ROOT}/cmake/embed_clipboard.cmake"
-    DEPENDS "${ANI_CLIPBOARD_INPUT}" "${ANI_ROOT}/cmake/embed_clipboard.cmake"
-    COMMENT "Embedding the clipboard helper DEX"
-    VERBATIM
-)
-set_source_files_properties("${ANI_CLIPBOARD_OUTPUT}" PROPERTIES GENERATED TRUE)
-list(APPEND ANI_SOURCES "${ANI_CLIPBOARD_OUTPUT}")
-
 set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/imgui.cpp"
     "${ANI_IMGUI}/imgui_draw.cpp"
@@ -269,6 +254,7 @@ target_include_directories(ani_core PUBLIC
     "${ANI_NOTIFY}"
     "${ANI_TOGGLE}"
     "${ANI_NLOHMANN}"
+    "${ANI_ROOT}/libs/simplemath/include"
 )
 
 target_compile_definitions(ani_core PUBLIC

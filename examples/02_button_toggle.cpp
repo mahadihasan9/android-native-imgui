@@ -11,6 +11,7 @@ static int s_count = 0;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(420, 240), ImGuiCond_FirstUseEver);
     ImGui::Begin("Buttons and toggles");
 
     if (ImGui::Button("Tap me")) {
