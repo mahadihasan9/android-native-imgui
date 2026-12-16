@@ -8,6 +8,7 @@
 #include <string>
 
 #include "ani/ani.h"
+#include "simplemath/simplemath.h"
 
 static bool s_touch_through = false;
 static bool s_block_ss = false;
@@ -97,6 +98,9 @@ void ui_main() {
     ImGui::Toggle("Encrypt", &s_use_encryption);
 
     ImGui::TextDisabled("%s", configPath().c_str());
+
+    ImGui::Separator();
+    ImGui::Text("Simple Math: simplemath::sum(12, 30) = %d", simplemath::sum(12, 30));
 
     ImGui::Separator();
     ImGui::Text("Memory");

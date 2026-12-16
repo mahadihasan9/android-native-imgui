@@ -15,8 +15,9 @@ void ui_main() {
     ImGui::SetNextWindowSize(ImVec2(520, 300), ImGuiCond_FirstUseEver);
     ImGui::Begin("Simple library");
 
-    ImGui::TextWrapped("simplemath::sum() lives in libs/simplemath and is linked into "
-                       "every executable. Add your own library the same way.");
+    ImGui::TextWrapped("simplemath::sum() lives in libs/simplemath and is described by "
+                       "simplemath.txt. It is linked into every CMake and AIDE executable. "
+                       "Add your own library the same way.");
 
     ImGui::InputInt("A", &s_a);
     ImGui::InputInt("B", &s_b);

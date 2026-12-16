@@ -83,9 +83,12 @@ make check        # prints the detected NDK and library status
 ```
 
 CMake configures C++20; the AIDE/ndk-build module intentionally uses C++17
-(`-std=c++17`) for AIDE compatibility. No prebuilt Keystone archive is
-committed, so CMake builds Keystone from `libs/keystone` on the first build
-(this is the heaviest step).
+(`-std=c++17`) for AIDE Plus compatibility. AIDE here means
+[AIDE Plus](https://t.me/aideplus), the on-device Android app for building
+Android apps, Kotlin apps, Xposed modules and native mod menus; this repository
+uses only its native C++/ndk-build executable template. No prebuilt Keystone
+archive is committed, so CMake builds Keystone from `libs/keystone` on the
+first build (this is the heaviest step).
 
 Output goes to `build/<abi>/` and `build/<abi>/examples/`.
 
@@ -824,12 +827,18 @@ Add a new native source to `AIDE/jni/Android.mk` only when needed, then
 regenerate the example projects with `./scripts/sync_aide_examples.sh`.
 
 The canonical AIDE project root is `AIDE/` (it contains `jni/`); opening
-`AIDE/jni` directly gives AIDE no project to build. AIDE builds do not run the
-CMake embed steps, so `ANI_HAS_EMBEDDED_IMAGES` and `ANI_HAS_EMBEDDED_CERTS`
+`AIDE/jni` directly gives AIDE Plus no project to build. AIDE builds do not run
+the CMake embed steps, so `ANI_HAS_EMBEDDED_IMAGES` and `ANI_HAS_EMBEDDED_CERTS`
 stay undefined: `showImage()` shows a "not embedded" message and HTTPS uses only
 the Android system CA store. Use the CMake build for embedded images and the
 portable CA bundle. Ready-made AIDE projects for all examples live in
 `AIDE/jni/example/`; see [AIDE/README.md](AIDE/README.md).
+
+Both CMake and AIDE Plus builds compile the same `third_party/native_surface`
+sources, so runtime `libgui` probing for Android 5–17 (including Android 16 QPR
+and Android 17 `mirrorSurface` 3-arg and `createSurface` const-ref symbols) is
+available in AIDE builds too. The AIDE module binary was verified on rooted
+Android 17 (API 37).
 
 ![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)
 
@@ -1061,10 +1070,11 @@ menu script globs the same directories.
 
 ## 12. Add a new library
 
-A "library" here is any third-party source tree placed under `libs/` or
-`third_party/`, plus a `.txt` metadata file when that library should participate
-in `make check` and `make update`. Small in-tree helpers such as `simplemath`,
-`stb` and `native_surface` omit the metadata file and are wired directly.
+A "library" here is any third-party or in-tree source tree placed under `libs/`
+or `third_party/`, plus a `.txt` metadata file when that library should
+participate in `make check` and `make update`. `libs/simplemath/simplemath.txt`
+is the complete in-tree example; only `stb` and `native_surface` are wired
+directly without metadata.
 
 ### 12.1 Choose a build rule
 
@@ -1077,7 +1087,25 @@ in `make check` and `make update`. Small in-tree helpers such as `simplemath`,
 
 ### 12.2 Metadata format
 
-Create `libs/<name>/<name>.txt`:
+Create `libs/<name>/<name>.txt`. The actual demo metadata file is
+`libs/simplemath/simplemath.txt`:
+
+```ini
+name=Simple Math
+repo=
+branch=
+commit=
+update=false
+compile=source-glob
+kind=library
+path=libs/simplemath
+sources=simplemath.cpp
+includes=libs/simplemath/include
+header=libs/simplemath/include/simplemath/simplemath.h
+notes=Minimal in-tree example library used by example 18. Declares simplemath::sum(int, int) and shows the metadata, CMake and AIDE wiring for a new library.
+```
+
+A generic third-party template looks like this:
 
 ```ini
 name=Example Library
@@ -1152,8 +1180,11 @@ source and include path:
 ./scripts/sync_aide_examples.sh
 ```
 
-`libs/simplemath` is the complete working example: one `.cpp`, one public header
-and `examples/18_simple_library.cpp` calling it.
+`libs/simplemath` is the complete working example: one `.cpp`, one public
+header, `simplemath.txt` metadata and `examples/18_simple_library.cpp` calling
+it. The same example is ready to open in AIDE Plus at
+`AIDE/jni/example/18_simple_library`, and the default `AIDE/jni/main.cpp` also
+shows a `simplemath::sum()` line.
 
 ### 12.5 Update and verify
 
@@ -1182,8 +1213,8 @@ make aide      # optional ndk-build check
   `Deps/Keystone/includes/keystone.h` to the real Keystone header for both
   CMake and AIDE builds.
 - `libs/simplemath` — the small demo library used by example 18: one header under
-  `include/simplemath/` and one `.cpp`, wired into both CMake and AIDE (no
-  metadata file).
+  `include/simplemath/`, one `.cpp` and `simplemath.txt` metadata, wired into
+  both CMake and AIDE Plus.
 
 ---
 

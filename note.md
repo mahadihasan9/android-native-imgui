@@ -643,7 +643,9 @@ not for pinch gestures.
 
 `AIDE/jni/Android.mk` is the canonical `BUILD_EXECUTABLE` module;
 `AIDE/jni/Application.mk` sets the ABI, platform, STL and flags.
-`AIDE/jni/main.cpp` is the default source AIDE users edit directly. The AIDE
+`AIDE/jni/main.cpp` is the default source AIDE Plus users edit directly. AIDE
+here means AIDE Plus (https://t.me/aideplus), the on-device Android app for
+building Android apps, Kotlin apps, Xposed modules and mod menus. The AIDE
 project root for it is `AIDE/`, because AIDE expects `jni/` inside the opened
 folder. `workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ../../workspace` and
 includes the module, so opening `workspace` builds `workspace/main.cpp`.
@@ -666,7 +668,9 @@ Each example has its own AIDE project under `AIDE/jni/example/<name>/jni/`.
 Open the folder that contains `jni/` in AIDE, build, then run
 `libs/arm64-v8a/android-native-imgui` as root. `scripts/sync_aide_examples.sh`
 regenerates all projects after the canonical module, an example or a library
-changes. See `AIDE/README.md` for in-app steps, Git pull/auto-update and
+changes. The AIDE module compiles the same `native_surface` sources, so
+Android 16 QPR/17 runtime `libgui` probing works there too. See
+`AIDE/README.md` for in-app steps, Git pull/auto-update and
 troubleshooting.
 
 `make aide` (or `AIDE/build.sh <abi>`) runs ndk-build with all output under

@@ -160,6 +160,8 @@ builds. See `note.md` section 10.13 for the AOSP details.
 - Tested on rooted Android 12 (API 31) and Android 17 (API 37) devices with
   `arm64-v8a`: surface creation, OpenGL ES rendering, ImGui, touch input and
   the input thread start correctly on both.
+- CMake and AIDE Plus (ndk-build) builds compile the same `native_surface`
+  sources, so Android 17 support applies to both build paths.
 
 ### Update an existing checkout
 
@@ -671,11 +673,12 @@ the embedded samples. Run it from an interactive shell to see the terminal side.
 
 ## Libraries
 
-Vendored sources live in `libs/` and `third_party/`. Upstream libraries have a
-`.txt` metadata file with their repository, pinned commit, build rule and
-whether `make update` may move it; small in-tree helpers such as `simplemath`,
-`stb` and `native_surface` are wired directly. `make check` prints every
-metadata-tracked library's compile rule and status.
+Vendored sources live in `libs/` and `third_party/`. Libraries have a `.txt`
+metadata file with their repository, pinned commit, build rule and whether
+`make update` may move it. `libs/simplemath/simplemath.txt` is the complete
+in-tree example; only `stb` and `native_surface` are wired directly without
+metadata. `make check` prints every metadata-tracked library's compile rule and
+status.
 
 | Library | Location | Build rule |
 | --- | --- | --- |
@@ -690,7 +693,7 @@ metadata-tracked library's compile rule and status.
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | Keystone compat shim | `libs/keystone-compat` | header-only include shim for KittyMemoryEx's Keystone include path |
-| simplemath | `libs/simplemath` | source + public header, demo for example 18 |
+| Simple Math (`simplemath`) | `libs/simplemath` | source + public header, metadata in `simplemath.txt`, demo for example 18 |
 
 The step-by-step library workflow (metadata, CMake, AIDE, update and verify) is
 in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
@@ -698,6 +701,13 @@ in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 ---
 
 ## AIDE
+
+**AIDE here means [AIDE Plus](https://t.me/aideplus)** — the on-device Android
+app used to build Android apps, Kotlin apps, Xposed modules and native mod
+menus directly on a phone. This repository only uses AIDE Plus as an
+on-device C++/NDK build front-end: the AIDE projects are plain `BUILD_EXECUTABLE`
+modules that produce the same standalone rooted binary as CMake, not an APK,
+Java or Kotlin app. AIDE is optional; CMake builds do not need it.
 
 `AIDE/` is a native ndk-build project that builds the same executable without
 CMake. `AIDE/jni/{Android.mk,Application.mk,main.cpp}` is the canonical module.
@@ -734,6 +744,16 @@ AIDE/build.sh armeabi-v7a
 The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
 CMake uses C++20. Shared sources are kept compatible with both standards.
 
+Android 17 support is included in the AIDE build because it compiles the same
+`third_party/native_surface/ANativeWindowCreator.h` and
+`AndroidVersionSupport.h` as CMake. Runtime `libgui` probing handles Android 16
+QPR and Android 17 (`mirrorSurface` 3-arg and `createSurface` const-ref
+`LayerMetadata`) with no AIDE-specific source changes. The AIDE module binary
+was verified on rooted Android 17 (API 37): logcat reported
+`Android version: 17` and `mirrorSurface API arity: 3`, and the menu rendered.
+The default AIDE `main.cpp` and `AIDE/jni/example/18_simple_library` both show
+`simplemath` linked through the shared module.
+
 Keystone is needed for assembly patches. Both CMake and ndk-build look for a
 prebuilt archive at
 `libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`.
@@ -748,8 +768,8 @@ AIDE also does not run the CMake embed steps. `showImage()` shows a
 "not embedded" window instead of the bundled samples, and HTTPS uses only the
 Android system CA store instead of the embedded Mozilla bundle.
 
-Adding a library to AIDE, Git pull/auto-update, per-example build steps and
-troubleshooting are covered in **[AIDE/README.md](AIDE/README.md)**.
+Adding a library (metadata, CMake and AIDE), Git pull/auto-update, per-example
+build steps and troubleshooting are covered in **[AIDE/README.md](AIDE/README.md)**.
 
 ---
 

@@ -1,7 +1,11 @@
-# AIDE / ndk-build
+# AIDE Plus / ndk-build
 
-AIDE builds the same native executable as the CMake build, using ndk-build only.
-There is no APK, no Java layer and no Gradle project.
+**AIDE here means [AIDE Plus](https://t.me/aideplus)**, the on-device Android
+app used to build Android apps, Kotlin apps, Xposed modules and native mod menus
+on a phone. AIDE Plus is used here only as the native C++/ndk-build front-end:
+the projects under this folder build the same standalone rooted executable as
+the CMake build, using `BUILD_EXECUTABLE`. There is no APK, no Java layer, no
+Kotlin project and no Gradle project. AIDE is optional; CMake works without it.
 
 ## Layout
 
@@ -109,8 +113,8 @@ Use AIDE's native C++/NDK project type. The project matches AIDE's built-in
 an app/APK project, that version cannot build this layout; use `make aide` or
 `AIDE/build.sh` instead. The produced binary is identical.
 
-AIDE builds the module as `android-native-imgui`; the AIDE project name shown in
-the UI is just the folder name.
+AIDE Plus builds the module as `android-native-imgui`; the AIDE project name
+shown in the UI is just the folder name.
 
 ### AIDE output versus the CMake build
 
@@ -127,6 +131,19 @@ interactive shell, or feed the password:
 printf 'admin\n' | su -c ./android-native-imgui
 ```
 
+## Android 17 support
+
+The AIDE module compiles the same shared `third_party/native_surface` sources
+as CMake, including `ANativeWindowCreator.h` and `AndroidVersionSupport.h`.
+Runtime Android version detection and `libgui` symbol probing for Android 16
+QPR and Android 17 (`mirrorSurface` 3-arg, `createSurface` const-ref
+`LayerMetadata`) therefore work in AIDE Plus builds with no extra flags or
+source files. Keep `$(PROJECT_ROOT)/third_party/native_surface` in
+`LOCAL_C_INCLUDES` and rerun `./scripts/sync_aide_examples.sh` after pulling
+updates. The AIDE module binary was verified on rooted Android 17 (API 37):
+logcat showed `Android version: 17` and `mirrorSurface API arity: 3`, and the
+menu rendered correctly.
+
 ## Add a library
 
 `libs/simplemath` is the working example. It contains:
@@ -135,15 +152,21 @@ printf 'admin\n' | su -c ./android-native-imgui
 libs/simplemath/
   include/simplemath/simplemath.h
   simplemath.cpp
+  simplemath.txt
 ```
 
-The header declares `simplemath::sum(int, int)` and the source implements it.
-Example 18 (`examples/18_simple_library.cpp`) includes the header and links the
-library into every executable.
+`simplemath.txt` is the metadata file (`name=Simple Math`, `compile=source-glob`,
+`path=libs/simplemath`, `includes=libs/simplemath/include`). `make check` lists
+it and `make update` skips it because `update=false`. The header declares
+`simplemath::sum(int, int)` and the source implements it. Example 18
+(`examples/18_simple_library.cpp`) and the default `AIDE/jni/main.cpp` include
+the header and link the library into every executable. The ready-to-open AIDE
+project for the example is `AIDE/jni/example/18_simple_library`.
 
 To add a library the same way:
 
-1. Create `libs/<name>/<name>.cpp` and `libs/<name>/include/<name>/<name>.h`.
+1. Create `libs/<name>/<name>.cpp`, `libs/<name>/include/<name>/<name>.h` and
+   `libs/<name>/<name>.txt` metadata (copy `libs/simplemath/simplemath.txt`).
 2. Add the source and include directory to the CMake build (`CMakeLists.txt`):
 
    ```cmake
@@ -175,8 +198,9 @@ To add a library the same way:
    int result = simplemath::sum(12, 30);
    ```
 
-6. Build once with `make all` (desktop/CMake) and once in AIDE by opening the
-   example project. Both builds must see the same source list.
+6. Build once with `make all` (CMake) and once in AIDE Plus by opening the
+   example project (or with `make aide`). Both builds must see the same source
+   list.
 
 Rules that keep AIDE happy:
 
