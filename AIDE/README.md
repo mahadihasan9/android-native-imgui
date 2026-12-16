@@ -29,9 +29,7 @@ for the default UI; open `AIDE/jni/example/<name>` for an example. Opening
 module with only `PROJECT_ROOT` adjusted:
 
 ```make
-ifndef LOCAL_PATH
 LOCAL_PATH := $(call my-dir)
-endif
 
 PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)
 
@@ -51,11 +49,26 @@ LOCAL_SRC_FILES := \
 `ANI_PROJECT_DIR := .` keeps `main.cpp` relative to `jni/`. That relative path
 is what makes the project build in AIDE; an absolute `$(LOCAL_PATH)` source path
 made AIDE create deeply nested `obj/.../storage/...` folders and fail. The
-canonical `AIDE/jni` project now uses the same relative `main.cpp`, so it builds
+canonical `AIDE/jni` project uses the same relative `main.cpp`, so it builds
 like the example projects.
 
-`workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ..`, so opening the
-`workspace` folder builds `workspace/main.cpp` through the same module.
+Never guard `LOCAL_PATH` with `ifndef`. AIDE's ndk-build already defines
+`LOCAL_PATH` (into its own `android-ndk-aide/sources` tree) before it reads the
+project module, so a guard keeps that value and every `$(PROJECT_ROOT)/...`
+source resolves inside the AIDE NDK folder:
+
+```text
+NDK: make: *** No rule to make target
+'/data/user/0/com.aide.plus/no_backup/ndksupport-*/android-ndk-aide/sources/src/entry.cpp'
+```
+
+`LOCAL_PATH := $(call my-dir)` as the first line is correct and required. To
+share one module between projects, guard a project variable such as
+`ANI_PROJECT_DIR` instead; `LOCAL_PATH` is never a safe guard.
+
+`workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ../../workspace` and then
+includes the canonical module, so opening the `workspace` folder builds
+`workspace/main.cpp` through the same definition.
 
 `scripts/sync_aide_examples.sh` regenerates every example project from
 `examples/*.cpp` and the canonical `AIDE/jni/Android.mk`. Run it after changing
@@ -268,10 +281,11 @@ If neither archive exists, the build still succeeds with `-DkNO_KEYSTONE`, and
 | Symptom | Fix |
 | --- | --- |
 | AIDE shows no build action | Open the folder that contains `jni/`, not `jni/` itself |
-| Plain `AIDE/` project fails while examples build | Open project root `AIDE/`, and keep `ANI_PROJECT_DIR := .`; the old absolute `main.cpp` path breaks AIDE |
-| `main.cpp` not found | Keep `ANI_PROJECT_DIR := .` in the example `Android.mk` |
+| `No rule to make target '.../android-ndk-aide/sources/src/entry.cpp'` | Remove any `ifndef LOCAL_PATH` guard so the module starts with `LOCAL_PATH := $(call my-dir)`; AIDE defines `LOCAL_PATH` itself |
+| Same error after fixing the module | Delete the project's `obj/` and `libs/` folders, then rebuild |
+| `main.cpp` not found | Keep `ANI_PROJECT_DIR` relative to `jni/` (`.` for AIDE projects, `../../workspace` in `workspace/jni/Android.mk`) |
 | New engine source is missing | Add it to `AIDE/jni/Android.mk`, then rerun the sync script |
-| Object folders contain the whole sdcard path | Use `ANI_PROJECT_DIR := .` instead of an absolute path |
+| Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
 | Images do not appear in example 16 | AIDE builds have no embedded assets; use the CMake build |
 | Example 17 shows nothing | It needs stdin; run it from a terminal or pipe `admin` |
 | AIDE only offers APK projects | Use `make aide` or `AIDE/build.sh` on that AIDE version |

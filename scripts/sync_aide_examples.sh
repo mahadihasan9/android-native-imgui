@@ -27,10 +27,6 @@ source = source.replace(
     'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)',
 )
 source = source.replace(
-    'ifndef LOCAL_PATH\nLOCAL_PATH := $(call my-dir)\nendif\n\n',
-    'LOCAL_PATH := $(call my-dir)\n\n',
-)
-source = source.replace(
     'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n',
     'ANI_PROJECT_DIR := .\n',
 )

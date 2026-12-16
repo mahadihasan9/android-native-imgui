@@ -642,8 +642,17 @@ not for pinch gestures.
 `AIDE/jni/Application.mk` sets the ABI, platform, STL and flags.
 `AIDE/jni/main.cpp` is the default source AIDE users edit directly. The AIDE
 project root for it is `AIDE/`, because AIDE expects `jni/` inside the opened
-folder. `workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ..` and includes
-the module, so opening `workspace` builds `workspace/main.cpp`.
+folder. `workspace/jni/Android.mk` sets `ANI_PROJECT_DIR := ../../workspace` and
+includes the module, so opening `workspace` builds `workspace/main.cpp`.
+
+Never wrap `LOCAL_PATH := $(call my-dir)` in `ifndef LOCAL_PATH`. AIDE's
+ndk-build sets `LOCAL_PATH` to a path inside its own `android-ndk-aide/sources`
+tree before the project module is read, so the guard kept that value and
+`$(PROJECT_ROOT)/src/entry.cpp` resolved to
+`.../android-ndk-aide/sources/src/entry.cpp` with
+`No rule to make target`. Use `ANI_PROJECT_DIR` when a module must be shared; the
+canonical project therefore always starts with an unconditional
+`LOCAL_PATH := $(call my-dir)`.
 
 The canonical module and every example keep `main.cpp` relative
 (`ANI_PROJECT_DIR := .` inside `jni/`). An absolute source path made AIDE create

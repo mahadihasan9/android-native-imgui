@@ -78,7 +78,7 @@ check_file() {
     local label="$1"
     local file="$2"
     if [ -f "$ROOT/$file" ]; then
-        printf '%-28s ok\n' "$label"
+        printf '%-32s ok\n' "$label"
     else
         printf '%-28s missing (%s)\n' "$label" "$file"
         FAIL=1
@@ -116,6 +116,54 @@ check_file "sample jpg" "assets/images/sample.jpg"
 check_file "docs" "docs.md"
 check_file "readme" "README.md"
 check_file "note" "note.md"
+
+section "AIDE modules"
+aide_root_probe() {
+    make -s -f - PROBE_MK="$1" PROBE_LOCAL_PATH="$2" <<'MK' 2>/dev/null
+my-dir = $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+ifdef PROBE_LOCAL_PATH
+LOCAL_PATH := $(PROBE_LOCAL_PATH)
+endif
+include $(PROBE_MK)
+$(info $(PROJECT_ROOT))
+all: ;
+MK
+}
+
+check_aide_module() {
+    local label="$1"
+    local file="$2"
+    if [ ! -f "$file" ]; then
+        printf '%-32s missing\n' "$label"
+        FAIL=1
+        return
+    fi
+    if grep -q '^ifndef LOCAL_PATH$' "$file"; then
+        printf '%-32s guards LOCAL_PATH\n' "$label"
+        FAIL=1
+        return
+    fi
+    local root
+    root="$(aide_root_probe "$file" "/fake/ndk/sources/android/cpufeatures")"
+    if [ "$root" != "$ROOT" ]; then
+        printf '%-32s resolves %s\n' "$label" "${root:-nothing}"
+        FAIL=1
+    else
+        printf '%-32s ok\n' "$label"
+    fi
+}
+
+if command -v make >/dev/null 2>&1; then
+    check_aide_module "AIDE canonical" "$ROOT/AIDE/jni/Android.mk"
+    check_aide_module "AIDE workspace" "$ROOT/workspace/jni/Android.mk"
+    for file in "$ROOT"/AIDE/jni/example/*/jni/Android.mk; do
+        [ -f "$file" ] || continue
+        name="$(basename "$(dirname "$(dirname "$file")")")"
+        check_aide_module "AIDE example $name" "$file"
+    done
+else
+    printf 'make missing, skipped\n'
+fi
 
 section "Readiness"
 if [ "$FAIL" -eq 0 ]; then
