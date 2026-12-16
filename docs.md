@@ -82,6 +82,11 @@ make NDK=/path/to/android-ndk
 make check        # prints the detected NDK and library status
 ```
 
+CMake configures C++20; the AIDE/ndk-build module intentionally uses C++17
+(`-std=c++17`) for AIDE compatibility. No prebuilt Keystone archive is
+committed, so CMake builds Keystone from `libs/keystone` on the first build
+(this is the heaviest step).
+
 Output goes to `build/<abi>/` and `build/<abi>/examples/`.
 
 ### Run on the device
@@ -347,7 +352,11 @@ The project theme is applied in `src/ani/fonts.cpp` with `applyTheme()`.
 
 ## 5. Built-in functions
 
-Everything below is declared in `include/ani/ani.h`.
+Everything below is available after `#include "ani/ani.h"`. The public
+declarations live in `include/ani/ani.h`, with the HTTP and keyboard APIs in
+`include/ani/net.h` and `include/ani/keyboard.h` (both included by `ani.h`).
+Functions in `namespace ani` must be written as `ani::...`; the remaining
+helpers are at global scope.
 
 ### 5.1 Lifecycle and display
 
@@ -379,11 +388,11 @@ void blockSS(bool enable);
 `setTouchThrough(false)` (default) keeps a gesture that starts on a menu window
 inside the menu. A gesture that starts outside every window passes through to the
 app underneath. `setTouchThrough(true)` forwards every touch to the app while the
-menu still receives it.
+menu still receives it. The current value is returned by `ani::touchThrough()`.
 
 `blockSS(true)` recreates the surface with `FLAG_SECURE`, which blocks
 screenshots and screen recording. `blockSS(false)` removes it. Surface recreation
-resets ImGui state (window positions, active inputs), so expect one flicker.
+recreates ImGui state (window positions, active inputs), so expect one flicker.
 
 ### 5.3 Automatic logs: `debug(bool)`
 
@@ -400,7 +409,8 @@ adb logcat -s android-native-imgui:V
 
 `debug(true)` mirrors the **same automatic messages** to stderr. `debug(false)`
 stops the mirror. A normal launch leaves the terminal clean. `ANI_DEBUG=1`
-enables the mirror from startup.
+(also `true` or `on`) enables the mirror from startup; any other value keeps it
+disabled.
 
 ```cpp
 debug(true);
@@ -441,13 +451,17 @@ nlohmann::json loadConfig();
 std::string configPath();
 ```
 
-`saveConfig()` writes `<directory of the executable>/config/config.json`.
-`encrypted = false` writes readable JSON. `encrypted = true` writes the `ANI1`
-format: ChaCha20 with a project key, a random nonce and a truncated SHA-256 tag.
+`saveConfig()` writes `<directory of the executable>/config/config.json` and
+creates the `config` directory when needed. `encrypted = false` writes readable
+JSON. `encrypted = true` writes the `ANI1` format: ChaCha20 with a project key, a
+random 96-bit nonce and a truncated 16-byte SHA-256 tag. The key is compiled into
+the binary, so encryption protects against casual editing rather than determined
+reverse engineering.
 
-`loadConfig()` detects `ANI1` and decrypts automatically. It returns an empty
-JSON object when the file is missing or invalid. `configPath()` returns the
-absolute path, useful for display and debugging.
+`loadConfig()` detects `ANI1`, verifies the tag and decrypts automatically. It
+returns an empty JSON object when the file is missing or invalid. `configPath()`
+returns the full path, useful for display and debugging. Writes use a temporary
+file and rename; failures are logged rather than thrown.
 
 ```cpp
 nlohmann::json data;
@@ -517,15 +531,17 @@ void showImage(const char *path, float height = 0.0f, float width = 0.0f);
 - `height` and `width` are in pixels.
 - Both zero: native image size.
 - One zero: preserve aspect ratio from the other dimension.
-- The path can be the full build path, a suffix, or just the file name.
+- The path can be the full build path, a path suffix at a directory boundary, or
+  just the file name.
 
 ```cpp
 showImage("sample.png", 160.0f, 0.0f);
 showImage("assets/images/sample.jpg", 200.0f, 0.0f);
 ```
 
-Images are compiled into the executable. No file is opened at runtime. See
-[Images embedded at build time](#8-images-embedded-at-build-time).
+Images are compiled into the executable by the CMake build. No file is opened at
+runtime. AIDE builds have no embedded image data and show a "not embedded"
+message. See [Images embedded at build time](#8-images-embedded-at-build-time).
 
 ### 5.9 HTTP and HTTPS
 
@@ -548,7 +564,7 @@ lower-case header keys.
 | `status` | `int` | HTTP status, `0` if the request failed |
 | `headers` | `Headers` | lower-case response headers |
 | `body` | `std::string` | raw response body |
-| `error` | `std::string` | empty on success, reason on failure |
+| `error` | `std::string` | connection/TLS/parse error text, empty when none was recorded |
 | `ok()` | `bool` | `status >= 200 && status < 300` |
 | `json()` | `nlohmann::json` | parsed body, or `{}` if parsing fails |
 
@@ -562,6 +578,11 @@ if (!r.error.empty()) {
     nlohmann::json data = r.json();
 }
 ```
+
+`r.json()` does not throw when the body is not valid JSON; it returns an empty
+object, so use `r.body` if you need the raw response. Check both `r.error` and
+`r.ok()` (or `r.status`) for success. Requests are synchronous and can block
+`ui_main()`; see [HTTPS and certificates](#7-https-and-certificates).
 
 HTTPS is real TLS, not a placeholder. See [HTTPS and certificates](#7-https-and-certificates).
 
@@ -587,10 +608,16 @@ if (patch.isValid() && patch.Modify()) {
 ```
 
 `patchWithAsm()` assembles with Keystone and applies the patch in one call.
-`MemoryPatch` is the KittyMemoryEx class, not namespaced. `get_PatchSize()`,
-`Restore()`, `get_OriginalBytes()` and the other KittyMemoryEx methods are
-available. `14_memory_hex_bytes.cpp` patches a live variable in the process so you
-can experiment safely.
+`MemoryPatch` is the KittyMemoryEx class, not namespaced. `isValid()`,
+`get_PatchSize()`, `get_TargetAddress()`, `Modify()`, `Restore()`,
+`get_CurrBytes()`, `get_OrigBytes()` and `get_PatchBytes()` are available.
+
+Assembly helpers require Keystone. CMake uses a prebuilt archive if present, and
+otherwise builds Keystone from `libs/keystone` automatically. With
+`kNO_KEYSTONE` defined (the AIDE fallback when no archive exists), `patchWithAsm()`
+returns `false` and `asmPatch()` is not defined. `14_memory_hex_bytes.cpp`
+patches a live variable in the process so you can experiment safely without
+Keystone.
 
 ### 5.11 Keyboard helpers
 
@@ -606,11 +633,14 @@ void keyboardRelease();
 `virtualKeyboard()` is called by the engine after `ui_main()`; you do not need to
 call it. `keyboardTap()` forwards the first touch, `keyboardMove()` tracks it and
 `keyboardRelease()` ends the hold. Text fields open the keyboard automatically
-when tapped. A physical keyboard is also mapped from evdev.
+when tapped. A physical keyboard is also mapped from evdev; Shift on a physical
+keyboard produces uppercase letters and shifted symbols.
 
-Holding the backspace key performs the first deletion immediately, waits for a
-short delay, and then deletes repeatedly every few frames until the finger is
-released or moved away.
+The on-screen layout provides letters, a `?123` symbol page, space, `<`/`>`
+cursor arrows, backspace and Enter. Holding the on-screen backspace key performs
+the first deletion immediately, waits 450 ms, and then deletes repeatedly every
+35 ms until the finger is released or moved away (moving off the key stops the
+repeat).
 
 ---
 
@@ -680,9 +710,10 @@ app exits.
 
 ## 7. HTTPS and certificates
 
-HTTPS is implemented with **mbedTLS 2.28**, which provides TLS 1.2, X.509 chain
-verification and SNI. The same `ani::http` functions work for `http://` and
-`https://` URLs.
+HTTPS is implemented with **mbedTLS 2.28.10**, which provides TLS 1.2 as the
+maximum protocol version, X.509 chain verification and SNI. TLS 1.3 is not
+supported. The same `ani::http` functions work for `http://` and `https://`
+URLs.
 
 ### What is verified
 
@@ -700,28 +731,31 @@ Two sources are combined:
 2. A Mozilla CA bundle embedded into the executable from
    `assets/certs/ca-bundle.pem`.
 
-The embedded bundle makes HTTPS work even if the system store is unreadable or
-missing on a modified ROM. To update it, replace `assets/certs/ca-bundle.pem`
-with a fresh `ca-certificates.crt` and rebuild.
+The embedded bundle is compiled in by the CMake build, so HTTPS works even if
+the system store is unreadable or missing on a modified ROM. AIDE/ndk-build
+builds do not run the embed step and use only the system store. To update the
+bundle, replace `assets/certs/ca-bundle.pem` with a fresh
+`ca-certificates.crt` and rebuild with CMake.
 
 ### Supported behaviour
 
 | Feature | Supported |
 | --- | --- |
 | GET, POST, PUT, PATCH, DELETE, HEAD | yes |
-| HTTPS with TLS 1.2 | yes |
+| HTTPS with TLS 1.2 (maximum) | yes |
 | SNI and host verification | yes |
 | Redirect following (up to 5 hops) | yes |
 | Chunked responses | yes |
 | Content-Length | yes |
-| HTTP/2 | no |
+| HTTP/2, TLS 1.3 | no |
 | Cookies and cookie jar | no |
 | Proxy | no |
 | Asynchronous/streaming requests | no |
 
-Requests are synchronous. A slow server blocks `ui_main()` for up to the timeout
-(10 seconds by default). For long requests, run them on a worker thread and pick
-up the result in `ui_main()`.
+Requests are synchronous and run on the calling thread. Each attempt or redirect
+can block `ui_main()` for up to the timeout (10 seconds by default). For long
+requests, run them on a worker thread and transfer the result to `ui_main()` with
+a mutex or atomic.
 
 ### Test endpoints
 
@@ -780,14 +814,21 @@ Sizing rules:
 | `0` | `> 0` | width fixed, height keeps aspect ratio |
 | `> 0` | `> 0` | exact size |
 
-AIDE uses C++17 and `AIDE/jni/main.cpp` as the default executable UI source.
+### Build integration
+
+CMake configures C++20; AIDE/ndk-build intentionally sets `-std=c++17` so the
+same sources compile cleanly in AIDE. Keep shared source compatible with both
+standards. Config code uses portable POSIX/Windows APIs and no `<filesystem>`,
+so AIDE, Termux, Linux and desktop builds share the same source compatibility.
+Add a new native source to `AIDE/jni/Android.mk` only when needed, then
+regenerate the example projects with `./scripts/sync_aide_examples.sh`.
+
 The canonical AIDE project root is `AIDE/` (it contains `jni/`); opening
-`AIDE/jni` directly gives AIDE no project to build. Config code uses portable
-POSIX/Windows APIs and no `<filesystem>`, so AIDE, Termux, Linux and desktop
-builds share the same source compatibility. Add a new native source to
-`AIDE/jni/Android.mk` only when needed. AIDE builds do not run the embed step,
-so `showImage()` shows a "not embedded" message there. Use the CMake build for
-embedded images. Ready-made AIDE projects for all examples live in
+`AIDE/jni` directly gives AIDE no project to build. AIDE builds do not run the
+CMake embed steps, so `ANI_HAS_EMBEDDED_IMAGES` and `ANI_HAS_EMBEDDED_CERTS`
+stay undefined: `showImage()` shows a "not embedded" message and HTTPS uses only
+the Android system CA store. Use the CMake build for embedded images and the
+portable CA bundle. Ready-made AIDE projects for all examples live in
 `AIDE/jni/example/`; see [AIDE/README.md](AIDE/README.md).
 
 ![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)
@@ -853,14 +894,17 @@ Android path.
 `07_http_get.cpp` focuses on GET and JSON parsing. `13_http_rest.cpp` sends GET,
 POST, PUT, PATCH and DELETE to `https://httpbin.org/anything` and prints the
 returned JSON. Both go through the same `ani::http` layer and verify TLS
-certificates.
+certificates. Remember that `Response::json()` returns `{}` for a non-JSON body
+instead of throwing; inspect `response.body` when you need the raw text.
 
 ### 8 and 14: memory
 
 `08_memory_patch.cpp` takes a hex address and ARM64 assembly, then assembles and
-patches. `14_memory_hex_bytes.cpp` patches a live `unsigned int` in the process
-using `hexPatch()` and `bytesPatch()`, so you can watch the value change without
-touching another app.
+patches using Keystone; it needs a Keystone-enabled build (the CMake build, or
+AIDE with a `libkeystone.a` archive present). `14_memory_hex_bytes.cpp` patches
+a live `unsigned int` in the process using `hexPatch()` and `bytesPatch()`, so
+you can watch the value change without touching another app and without
+Keystone.
 
 ### 9: keyboard
 
@@ -885,9 +929,12 @@ flags. It is the template for building a multi-panel overlay.
 
 ### 16: images and terminal
 
-`16_image_terminal.cpp` shows the embedded PNG/JPG samples, echoes lines typed in
-the real terminal back to that terminal, and has buttons for `LOGI`, `LOGW`,
-`LOGE` and `LOGD`. Run it from an interactive shell to see the terminal side.
+`16_image_terminal.cpp` shows the embedded PNG/JPG samples (CMake builds only),
+echoes lines typed in the real terminal back to that terminal, and has buttons
+for `LOGI`, `LOGW`, `LOGE` and `LOGD`. Run it from an interactive shell to see
+the terminal side.
+
+### 17: password terminal
 
 `17_password_terminal.cpp` does not open an ImGui window until stdin provides
 `admin`. Wrong input prints an error and asks again. A successful line prints
@@ -1015,8 +1062,9 @@ menu script globs the same directories.
 ## 12. Add a new library
 
 A "library" here is any third-party source tree placed under `libs/` or
-`third_party/`, plus a `.txt` metadata file describing how to build and update
-it.
+`third_party/`, plus a `.txt` metadata file when that library should participate
+in `make check` and `make update`. Small in-tree helpers such as `simplemath`,
+`stb` and `native_surface` omit the metadata file and are wired directly.
 
 ### 12.1 Choose a build rule
 
@@ -1123,12 +1171,19 @@ make aide      # optional ndk-build check
 - `libs/nlohmann` — header-only, single `json.hpp`.
 - `libs/kittymemoryex` — source library with a relocatable `KittyMemoryEx/`
   subdirectory.
-- `libs/keystone` — prebuilt archive bundled inside KittyMemoryEx, with an
-  optional `ExternalProject` source build.
-- `libs/mbedtls` — source-glob TLS library compiled through CMake and ndk-build.
+- `libs/keystone` — assembler source tree. CMake uses a prebuilt archive from
+  KittyMemoryEx when present and otherwise builds this tree with
+  `ExternalProject`; ndk-build uses the archive if present, otherwise
+  `kNO_KEYSTONE`.
+- `libs/mbedtls` — source-glob TLS library (2.28.10) compiled through CMake and
+  ndk-build.
 - `libs/http` — built-in engine code with metadata that points at `src/ani`.
+- `libs/keystone-compat` — header-only include shim that maps
+  `Deps/Keystone/includes/keystone.h` to the real Keystone header for both
+  CMake and AIDE builds.
 - `libs/simplemath` — the small demo library used by example 18: one header under
-  `include/simplemath/` and one `.cpp`, wired into both CMake and AIDE.
+  `include/simplemath/` and one `.cpp`, wired into both CMake and AIDE (no
+  metadata file).
 
 ---
 
@@ -1169,20 +1224,26 @@ set(ANI_SOURCES
 ```make
 LOCAL_SRC_FILES := \
     ...
-    $(ROOT)/src/ani/myhelper.cpp \
+    $(PROJECT_ROOT)/src/ani/myhelper.cpp \
 ```
 
-5. Add a check to `scripts/check.sh` if the file is required.
-6. Build both paths:
+5. Regenerate the AIDE example projects:
+
+```sh
+./scripts/sync_aide_examples.sh
+```
+
+6. Add a check to `scripts/check.sh` if the file is required.
+7. Build both paths:
 
 ```sh
 make main
 make aide
 ```
 
-7. Document the signature, arguments and return value in this file and in
+8. Document the signature, arguments and return value in this file and in
    `README.md` if it is user-facing.
-8. Add an example if the feature is not obvious.
+9. Add an example if the feature is not obvious.
 
 ### Rules used by this project
 
@@ -1216,6 +1277,7 @@ make aide
 | `make ndk` | print the detected NDK path |
 | `make update` | update libraries whose metadata says `update=true` |
 | `make clean` | remove build output |
+| `make help` | print the target summary |
 
 ### Output layout
 
@@ -1228,25 +1290,32 @@ build/<abi>/generated/embedded_certs.cpp         generated CA bundle
 build/aide/<abi>/libs/<abi>/                     make aide output
 ```
 
-### NDK detecton
+### NDK detection
 
 `scripts/find_ndk.sh` and `CMakeLists.txt` search environment variables,
 Android Studio's SDK directory, Termux's `$PREFIX`, common `/opt` paths and
-Windows/macOS defaults. `make NDK=/path` overrides everything. The Makefile
-exports the result as both `ANDROID_NDK_HOME` and `ANDROID_NDK_ROOT`.
+Windows/macOS defaults. `make NDK=/path` overrides the Makefile, the environment
+variable `ANI_NDK` overrides detection, and CMake accepts `-DANI_NDK=/path`.
+The Makefile exports the result as both `ANDROID_NDK_HOME` and
+`ANDROID_NDK_ROOT`.
 
 Defaults: `ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`, release build,
-position-independent code.
+position-independent code. CMake configures C++20; AIDE/ndk-build intentionally
+sets `-std=c++17`.
 
 ### Options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `ABI` | `arm64-v8a` | target ABI |
-| `JOBS` | `4` | parallel build jobs |
-| `KEYSTONE_FROM_SOURCE=1` | off | build Keystone from source instead of the bundled archive |
-| `ANI_ABI` / `ANDROID_ABI` | — | CMake ABI cache variable |
-| `ANI_NDK` | auto | CMake NDK override |
+| `ABI` | `arm64-v8a` | target ABI for Make and CMake invocations |
+| `JOBS` | `min(nproc, 4)` | parallel build jobs; passed as `ANI_JOBS` |
+| `NDK` | auto | NDK path override for Make |
+| `KEYSTONE_FROM_SOURCE=1` | off | build Keystone from source even if a prebuilt archive exists |
+| `CMAKE_FLAGS` | empty | extra flags passed to CMake configure |
+| `ANDROID_ABI` | `arm64-v8a` | CMake ABI cache variable (set from `ABI` by Make) |
+| `ANI_NDK` | auto | NDK path override for CMake |
+| `ANI_KEYSTONE_FROM_SOURCE` | off | direct CMake equivalent of `KEYSTONE_FROM_SOURCE` |
+| `ANI_JOBS` | `4` | CMake Keystone source build parallelism |
 | `ANI_BUILD_EXAMPLES` | off | include the examples subdirectory in CMake |
 
 ### GitHub Actions
@@ -1340,9 +1409,13 @@ Add the new `.cpp` to `AIDE/jni/Android.mk`. AIDE/ndk-build does not glob
 
 ### The first Keystone build is slow
 
-The default uses the Keystone archive bundled with KittyMemoryEx. Only
-`KEYSTONE_FROM_SOURCE=1` builds LLVM from source, which needs 2–4 GB of RAM.
-Use `JOBS=1` or `JOBS=2` on small machines.
+No prebuilt Keystone archive is committed to this repository, so the default
+CMake build compiles Keystone from `libs/keystone` on the first build. This needs
+2–4 GB of free RAM; use `JOBS=1` or `JOBS=2` on small machines. If you place a
+prebuilt archive at
+`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
+CMake links it instead. `KEYSTONE_FROM_SOURCE=1` forces the source build even
+when an archive is present.
 
 ### CI artifacts
 

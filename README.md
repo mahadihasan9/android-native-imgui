@@ -7,7 +7,7 @@ No Android Studio project, no Gradle, no app package.
 [![License: MIT](https://img.shields.io/badge/license-MIT-3da639.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20arm64--v8a-3ddc84.svg)](#requirements)
 [![NDK](https://img.shields.io/badge/NDK-r25%2B-3ddc84.svg)](#requirements)
-[![C++](https://img.shields.io/badge/C%2B%2B-17-00599c.svg)](#requirements)
+[![C++](https://img.shields.io/badge/C%2B%2B-17%2F20-00599c.svg)](#requirements)
 [![ImGui](https://img.shields.io/badge/Dear%20ImGui-1.93-f7a41d.svg)](https://github.com/ocornut/imgui)
 [![HTTPS](https://img.shields.io/badge/HTTPS-TLS%201.2-2ea44f.svg)](#http-and-https)
 
@@ -81,7 +81,7 @@ frame.
 | Media | PNG/JPEG embedded at build time and decoded from memory |
 | Terminal | non-blocking stdin/stdout helpers and colored logs |
 | Memory | KittyMemoryEx and Keystone assembler |
-| TLS | mbedTLS 2.28 with a bundled Mozilla CA store |
+| TLS | mbedTLS 2.28.10 with a Mozilla CA store embedded in CMake builds |
 
 The executable is PIE with a static C++ runtime and static third-party code.
 Android platform graphics and `libgui` are still reached through the system at
@@ -93,11 +93,12 @@ runtime, which is unavoidable for a normal app process.
 
 | Requirement | Notes |
 | --- | --- |
-| Rooted Android device | arm64-v8a by default |
+| Rooted Android device | arm64-v8a by default; armeabi-v7a, x86 and x86_64 are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
-| Ninja or Make | Ninja is faster |
-| Linux, Termux, macOS or Windows | bash and GNU make are used |
+| CMake generator | Ninja or Unix Makefiles |
+| Linux, Termux, macOS or Windows | bash and GNU make are used; `git` is needed for `make update` |
+| C++ standard | C++20 for CMake; C++17 is intentionally used by AIDE/ndk-build |
 
 The NDK is detected automatically. `scripts/find_ndk.sh` checks `ANI_NDK`,
 `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `NDK_ROOT`, `NDK_HOME`, `ANDROID_NDK`,
@@ -180,9 +181,14 @@ The same selection works non-interactively:
 | `make update` | refresh libraries with `update=true` |
 | `make clean` | remove build output |
 
-The first build is fast because Keystone comes as the archive bundled with
-KittyMemoryEx. `make KEYSTONE_FROM_SOURCE=1` builds LLVM from source instead and
-needs 2-4 GB of free RAM; use `JOBS=1` or `JOBS=2` on small machines.
+If a prebuilt Keystone archive is present at
+`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
+CMake links it for a fast build. Otherwise CMake automatically builds Keystone
+from `libs/keystone`. No prebuilt archive is committed to this repository, so
+the default CMake build compiles Keystone from source; that needs 2-4 GB of free
+RAM, so use `JOBS=1` or `JOBS=2` on small machines.
+`make KEYSTONE_FROM_SOURCE=1` forces the source build even when an archive is
+present.
 
 ---
 
@@ -226,7 +232,7 @@ engine's automatic logs. Logcat always receives them:
 adb logcat -s android-native-imgui:V
 ```
 
-Tested on Android 11 (API 31), arm64-v8a, 720x1612: surface creation, touch
+Tested on Android 12 (API 31), arm64-v8a, 720x1612: surface creation, touch
 input, the on-screen keyboard including backspace, both workspaces, font
 rendering and surface recreation run without ImGui errors.
 
@@ -334,7 +340,9 @@ binaries. Every example is also available as a separate AIDE project under
 
 Full signatures, argument tables and return values are in
 **[docs.md, section 5](docs.md#5-built-in-functions)**. This is the quick
-reference.
+reference. Everything is reachable through `#include "ani/ani.h"`; the public
+declarations live in `include/ani/ani.h`, `include/ani/net.h` and
+`include/ani/keyboard.h`.
 
 ### Display and lifecycle
 
@@ -403,11 +411,14 @@ nlohmann::json loadConfig();
 std::string configPath();
 ```
 
-The path is always `<directory of the executable>/config/config.json`, derived
-at runtime from `/proc/self/exe` - never hard-coded. `encrypted = true` writes
-`ANI1` + base64: ChaCha20 with a project key, a random 96-bit nonce and a
-truncated SHA-256 tag. `loadConfig()` detects `ANI1` and decrypts automatically;
-it returns an empty object when the file is missing or invalid.
+The path is always `<directory of the executable>/config/config.json`, resolved
+at runtime from `/proc/self/exe` on Android/Linux (with native fallbacks for
+Windows and macOS) - never hard-coded. `encrypted = true` writes `ANI1` +
+base64: ChaCha20 with a project key, a random 96-bit nonce and a truncated
+SHA-256 tag. `loadConfig()` detects `ANI1` and decrypts automatically; it
+returns an empty object when the file is missing or invalid. The encryption key
+is compiled into the binary, so it protects against casual config editing, not
+determined reverse engineering.
 
 ### Notifications
 
@@ -446,7 +457,8 @@ void showImage(const char *path, float height = 0.0f, float width = 0.0f);
 
 Draws an embedded PNG or JPEG in its own auto-sized window. Both dimensions zero
 uses the native size; one zero dimension preserves the aspect ratio. Lookup
-accepts a full path, a suffix, or just the file name. See
+accepts a full path, a path suffix aligned to a directory boundary, or just the
+file name. Embedded bytes exist only in CMake builds. See
 [Embedded images](#embedded-images).
 
 ### Memory
@@ -461,17 +473,24 @@ KittyMemoryEx::patchWithAsm(address, code);
 
 `patchWithAsm()` assembles with Keystone and applies the patch in one call.
 `MemoryPatch` is the KittyMemoryEx class, so `isValid()`, `Modify()`,
-`Restore()`, `get_PatchSize()` and the other methods are available.
+`Restore()`, `get_PatchSize()`, `get_TargetAddress()`, `get_CurrBytes()`,
+`get_OrigBytes()` and `get_PatchBytes()` are available.
+
+Assembly helpers require Keystone. CMake builds Keystone from source when the
+prebuilt archive is missing; the AIDE fallback with `kNO_KEYSTONE` disables
+assembly patches and `patchWithAsm()` returns `false`.
 
 ### Keyboard
 
 Tapping a text field opens the on-screen keyboard at the bottom of the screen.
 It sends characters through `ImGuiIO::AddInputCharactersUTF8` and special keys
-through ImGui key events. A physical keyboard is mapped from evdev as well.
-`?123` switches to symbols, `Shift` toggles case, backspace deletes and `Enter`
-confirms.
+through ImGui key events. A physical keyboard is mapped from evdev as well. On
+the on-screen keyboard `?123` switches to symbols, `space` inserts a space,
+`<`/`>` move the cursor, backspace deletes and `Enter` confirms (Shift on a
+physical keyboard produces uppercase letters and shifted symbols).
 
-Holding the backspace key repeats deletion after a short delay.
+Holding the on-screen backspace key repeats deletion after a 450 ms delay, then
+repeats every 35 ms until the finger is released or moved away.
 
 ---
 
@@ -492,20 +511,27 @@ ani::http::Response r = ani::http::request("GET", url, body, headers, 15000);
 r.status;        // HTTP status, 0 on connection or TLS failure
 r.headers;       // lower-case response header map
 r.body;          // raw response body
-r.error;         // empty on success
+r.error;         // connection/TLS/parse error text, empty when none was recorded
 r.ok();          // 2xx status
-nlohmann::json j = r.json();
+nlohmann::json j = r.json(); // parsed body, or {} if the body is not JSON
 ```
 
-**HTTPS is real TLS, not a placeholder.** It uses mbedTLS 2.28 (TLS 1.2) with
-X.509 chain verification, SNI and host-name matching. The client loads the
-Android system CA store and also a Mozilla CA bundle embedded into the binary at
-build time, so verification works even when the system store is unreadable. A
-failed certificate check fills `r.error` and returns no body.
+`r.json()` never throws on invalid JSON; it returns an empty object. Inspect
+`r.body` when you need the raw response. Check both `r.error` and `r.ok()` (or
+`r.status`) for request success.
+
+**HTTPS is real TLS, not a placeholder.** It uses mbedTLS 2.28.10 (TLS 1.2 is
+the maximum; TLS 1.3 is not supported) with X.509 chain verification, SNI and
+host-name matching. The client loads the Android system CA store and also a
+Mozilla CA bundle embedded into the binary at build time by CMake, so
+verification works even when the system store is unreadable. AIDE builds do not
+embed the bundle and use the system store only. A failed certificate check fills
+`r.error` and returns no body.
 
 The transport is synchronous and runs on the calling thread. It supports chunked
 responses, `Content-Length` and redirects, but not HTTP/2, cookies, proxies,
-streaming or async cancellation.
+streaming or async cancellation. Each attempt or redirect can block for up to
+`timeout_ms` (10 seconds by default).
 
 ```cpp
 ani::http::Response r =
@@ -587,22 +613,25 @@ the embedded samples. Run it from an interactive shell to see the terminal side.
 
 ## Libraries
 
-Vendored sources live in `libs/` and `third_party/`. Each entry has a `.txt`
-metadata file with its repository, pinned commit, build rule and whether
-`make update` may move it. `make check` prints every entry's compile rule and
-status.
+Vendored sources live in `libs/` and `third_party/`. Upstream libraries have a
+`.txt` metadata file with their repository, pinned commit, build rule and
+whether `make update` may move it; small in-tree helpers such as `simplemath`,
+`stb` and `native_surface` are wired directly. `make check` prints every
+metadata-tracked library's compile rule and status.
 
 | Library | Location | Build rule |
 | --- | --- | --- |
 | Dear ImGui | `third_party/imgui` | built into the engine |
 | stb_image | `third_party/stb` | header only |
+| native surface | `third_party/native_surface` | built into the engine |
 | KittyMemoryEx | `libs/kittymemoryex` | source glob |
-| Keystone | `libs/keystone` | bundled archive, source optional |
-| mbedTLS | `libs/mbedtls` | source glob |
+| Keystone | `libs/keystone` | prebuilt archive when present; otherwise CMake source build, or AIDE with `kNO_KEYSTONE` |
+| mbedTLS | `libs/mbedtls` | source glob (2.28.10) |
 | ImGui Notify | `libs/imgui-notify` | header only |
 | ImGui Toggle | `libs/imgui-toggle` | source glob |
 | nlohmann/json | `libs/nlohmann` | header only |
-| ani HTTP | `libs/http` | built into the engine |
+| ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
+| Keystone compat shim | `libs/keystone-compat` | header-only include shim for KittyMemoryEx's Keystone include path |
 | simplemath | `libs/simplemath` | source + public header, demo for example 18 |
 
 The step-by-step library workflow (metadata, CMake, AIDE, update and verify) is
@@ -644,9 +673,22 @@ make aide ABI=x86_64
 AIDE/build.sh armeabi-v7a
 ```
 
-The AIDE build links the Keystone archive bundled with KittyMemoryEx, so
-`patchWithAsm()` works there as well. It does not run the CMake embed steps, so
-embedded images and the CA bundle fall back to their non-embedded paths.
+The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
+CMake uses C++20. Shared sources are kept compatible with both standards.
+
+Keystone is needed for assembly patches. Both CMake and ndk-build look for a
+prebuilt archive at
+`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`.
+If it exists, AIDE links it and `asmPatch()`/`patchWithAsm()` work. If it is
+absent (as in the default repository checkout), `AIDE/jni/Android.mk` defines
+`kNO_KEYSTONE`: the module still builds, `patchWithAsm()` returns `false`, and
+`asmPatch()` is not available (so the assembly-patch example does not link in
+that fallback). Use the CMake build when you need assembly patches, or place a
+`libkeystone.a` for the target ABI at that path before building in AIDE.
+
+AIDE also does not run the CMake embed steps. `showImage()` shows a
+"not embedded" window instead of the bundled samples, and HTTPS uses only the
+Android system CA store instead of the embedded Mozilla bundle.
 
 Adding a library to AIDE, Git pull/auto-update, per-example build steps and
 troubleshooting are covered in **[AIDE/README.md](AIDE/README.md)**.
@@ -710,17 +752,27 @@ or logcat.
   not available to normal apps.
 - **Touch rotation.** If the device reports raw coordinates in a rotated frame,
   set `ANI_TOUCH_ROTATION` to `90`, `180` or `270` before launching.
-- **HTTPS** uses TLS 1.2 through mbedTLS. HTTP/2, cookies, proxies and streaming
-  are not implemented.
+- **HTTPS** uses mbedTLS 2.28.10 with TLS 1.2 as the maximum; TLS 1.3, HTTP/2,
+  cookies, proxies and streaming are not implemented.
+- **AIDE builds have no embedded assets.** They do not run the CMake embed steps,
+  so images show "not embedded" and HTTPS relies only on the Android system CA
+  store.
+- **Assembly patches need Keystone.** CMake builds Keystone from `libs/keystone`
+  when no prebuilt archive is present. The AIDE `kNO_KEYSTONE` fallback keeps
+  `patchWithAsm()` returning `false` and leaves `asmPatch()` unavailable.
 - **Screenshot blocking** replaces the surface, so ImGui state (positions,
   inputs) is re-created when it is toggled.
 - **Images** are compiled in; only PNG and JPEG are supported. There is no
   runtime image loader.
+- **Standard library / ABI.** CMake compiles with C++20, while AIDE/ndk-build
+  intentionally uses C++17 (`-std=c++17`); keep new code compatible with both.
 - **Static linking.** The binary is not fully static in the ELF sense:
   Android's `libgui` is reached through `dlopen` and the platform graphics
   libraries are dynamic.
-- **Long requests block the UI.** `ani::http` is synchronous. For slow endpoints,
-  run the request on a worker thread and pick up the result in `ui_main()`.
+- **Long requests block the UI.** `ani::http` is synchronous and each attempt or
+  redirect can block up to `timeout_ms` (10 seconds by default). For slow
+  endpoints, run the request on a worker thread and transfer the result back to
+  `ui_main()` with a mutex or atomic.
 
 ---
 
