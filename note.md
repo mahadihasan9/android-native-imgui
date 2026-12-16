@@ -297,9 +297,8 @@ CMakeLists adds `-Wno-error=format-security -Wno-format-security`; the AIDE
 
 ### 4.6 GitHub Actions
 
-`.github/workflows/build.yaml` runs on pushes to `main` and
-`feat/android-17-support`, on pull requests, on `v*` tags and on manual
-dispatch. It:
+`.github/workflows/build.yaml` runs on pushes to `main`, on pull requests,
+on `v*` tags and on manual dispatch. It:
 
 1. checks out the repository,
 2. installs NDK r28c with `nttld/setup-ndk@v1` and exports

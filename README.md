@@ -36,7 +36,7 @@ No Android Studio project. No Gradle. No app package.
 
 | Get started | Reference | Build & integrate |
 | --- | --- | --- |
-| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android 17 branch](#android-17-branch) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Embedded images](#embedded-images)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
+| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android version support](#android-version-support) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Embedded images](#embedded-images)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
 
 ---
 
@@ -83,7 +83,7 @@ runtime, which is unavoidable for a normal app process.
 
 | Requirement | Notes |
 | --- | --- |
-| Rooted Android device | Android 5–17 (`libgui` symbols are probed at runtime); `arm64-v8a` by default, `armeabi-v7a`, `x86` and `x86_64` are also supported |
+| Rooted Android device | Android 5.0–17 (API 21–37, tested on Android 12 and Android 17); `libgui` symbols are probed at runtime; `arm64-v8a` by default, `armeabi-v7a`, `x86` and `x86_64` are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
 | CMake generator | Ninja or Unix Makefiles |
@@ -143,21 +143,29 @@ Termux and MT Manager work the same way with `su -c ./android-native-imgui`.
 
 ---
 
-## Android 17 branch
+## Android version support
 
-This branch (`feat/android-17-support`) adds runtime `libgui` symbol handling for
-Android 16 QPR and Android 17. `SurfaceComposerClient::mirrorSurface` has one
-parameter on Android 11–15 and Android 16 initial, two parameters with `stopAt`
-on Android 16 QPR1/QPR2, and three parameters with `stopAt` and `cropBy` on
-Android 17+. The engine probes all three mangled symbols at startup and calls
-the one exported by the device's `libgui.so`, so one binary works across
-Android 5–17. See `note.md` section 10.13 for the AOSP details.
+One binary per ABI supports Android 5.0–17 (API 21–37). `libgui` symbols are
+probed at runtime, so Android 16 QPR and Android 17 work without per-version
+builds. See `note.md` section 10.13 for the AOSP details.
+
+- `SurfaceComposerClient::mirrorSurface` takes one parameter on Android 11–15
+  and Android 16 initial, two parameters with `stopAt` on Android 16 QPR1/QPR2,
+  and three parameters with `stopAt` and `cropBy` on Android 17+. The engine
+  probes all three mangled symbols at startup and calls the one exported by the
+  device's `libgui.so`.
+- `SurfaceComposerClient::createSurface` is probed with the Android 17
+  `const LayerMetadata&` symbol first, then falls back to the Android 14–16
+  by-value symbol.
+- Tested on rooted Android 12 (API 31) and Android 17 (API 37) devices with
+  `arm64-v8a`: surface creation, OpenGL ES rendering, ImGui, touch input and
+  the input thread start correctly on both.
 
 ### Update an existing checkout
 
 ```sh
 git fetch origin
-git switch feat/android-17-support
+git switch main
 git pull --ff-only
 make check
 ```
@@ -171,8 +179,9 @@ make ABI=x86_64 main
 ```
 
 `make update` only refreshes vendored libraries marked `update=true` in their
-`.txt` metadata; it is not required for this branch. AIDE projects do not need
-changes for this branch; build the CMake binary below for now.
+`.txt` metadata; it is not required for these changes. AIDE projects use the
+same `libgui` probing code, so build either the CMake binary or the AIDE
+executable.
 
 ### Get the binary
 
@@ -193,10 +202,10 @@ adb shell su -c /data/local/tmp/android-native-imgui
 ```
 
 To download a prebuilt binary, open the repository's **Actions** tab, select
-the latest **Build all ABIs** run for `feat/android-17-support` (pushing to this
-branch or using **Run workflow** starts one), download the
-`android-native-imgui-all-abis` artifact, and use
-`android-native-imgui-arm64-v8a` (or the zip for another ABI).
+the latest **Build all ABIs** run on `main` (pushing to `main` or using
+**Run workflow** starts one), download the `android-native-imgui-all-abis`
+artifact, and use `android-native-imgui-arm64-v8a` (or
+`android-native-imgui-<abi>` for another ABI).
 
 ---
 
@@ -288,9 +297,12 @@ adb logcat -s android-native-imgui:V
 ```
 
 > [!IMPORTANT]
-> Tested on Android 12 (API 31), arm64-v8a, 720x1612: surface creation, touch
-> input, the on-screen keyboard including backspace, both workspaces, font
-> rendering and surface recreation run without ImGui errors.
+> Tested on rooted Android 12 (API 31), arm64-v8a, 720x1612: surface creation,
+> touch input, the on-screen keyboard including backspace, both workspaces, font
+> rendering and surface recreation run without ImGui errors. Also tested on
+> rooted Android 17 (API 37), arm64-v8a, 720x1650: version detection,
+> `libgui` probing, surface creation, OpenGL ES rendering and input startup work
+> without errors.
 
 ---
 
