@@ -87,6 +87,7 @@ check_file() {
 check_file "imgui" "third_party/imgui/imgui.cpp"
 check_file "imgui opengl3 backend" "third_party/imgui/backends/imgui_impl_opengl3.cpp"
 check_file "native surface" "third_party/native_surface/ANativeWindowCreator.h"
+check_file "android version support" "third_party/native_surface/AndroidVersionSupport.h"
 check_file "kittymemoryex" "libs/kittymemoryex/KittyMemoryEx/KittyMemoryMgr.hpp"
 check_file "keystone" "libs/keystone/include/keystone/keystone.h"
 check_file "imgui notify" "libs/imgui-notify/imgui_notify.h"

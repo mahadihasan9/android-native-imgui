@@ -2,9 +2,6 @@
  * Copyright (c) 2026 Mahadi Bin Iqbal
  * islammdmahadi943@gmail.com
  * MIT License
- *
- * Android release-version helpers and libgui symbol selection.
- * Kept dependency-free so the same header can be tested on the host.
  */
 
 #ifndef ANI_ANDROID_VERSION_SUPPORT_H
@@ -25,8 +22,6 @@ inline constexpr int kAndroid16 = 16;
 inline constexpr int kAndroid17 = 17;
 inline constexpr int kLatestExplicitAndroid = kAndroid17;
 
-// Parses the leading integer from properties such as "17", "17.0" or "17 QPR1".
-// Returns 0 when the string does not start with a number (for example a codename).
 inline int parseLeadingInt(const char *value) {
     if (value == nullptr) {
         return 0;
@@ -47,8 +42,6 @@ inline int parseLeadingInt(const char *value) {
     return result;
 }
 
-// Maps ro.build.version.sdk to the user-visible Android major version.
-// API 32 is Android 12L/12 and intentionally maps to 12.
 inline int apiLevelToAndroidMajor(int sdk) {
     switch (sdk) {
         case 21:
@@ -82,7 +75,6 @@ inline int apiLevelToAndroidMajor(int sdk) {
         case 37:
             return 17;
         default:
-            // Future releases advance the API level by one (38 -> 18, ...).
             if (sdk > 37) {
                 return sdk - 20;
             }
@@ -90,8 +82,6 @@ inline int apiLevelToAndroidMajor(int sdk) {
     }
 }
 
-// Prefers ro.build.version.release and falls back to ro.build.version.sdk when
-// the release property is empty or is a codename.
 inline int detectAndroidMajor(const char *release, const char *sdk) {
     int major = parseLeadingInt(release);
     if (major > 0) {
@@ -108,34 +98,19 @@ inline bool isFutureVersion(int major) {
     return major > kLatestExplicitAndroid;
 }
 
-// Android 11-15: mirrorSurface(SurfaceControl*)
-// Android 16:    mirrorSurface(SurfaceControl*, SurfaceControl*)
-// Android 17+:   mirrorSurface(SurfaceControl*, SurfaceControl*, SurfaceControl*)
-inline const char *mirrorSurfaceSymbol(int major) {
-    if (major < kAndroid11) {
-        return nullptr;
-    }
-    if (major >= kAndroid17) {
-        return "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_S2_";
-    }
-    if (major == kAndroid16) {
-        return "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_";
-    }
-    return "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlE";
-}
+struct MirrorSurfaceApi {
+    const char *symbol;
+    int arity;
+};
 
-inline int mirrorSurfaceArity(int major) {
-    if (major < kAndroid11) {
-        return 0;
-    }
-    if (major >= kAndroid17) {
-        return 3;
-    }
-    if (major == kAndroid16) {
-        return 2;
-    }
-    return 1;
-}
+inline constexpr MirrorSurfaceApi kMirrorSurfaceApis[] = {
+    {"_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_S2_", 3},
+    {"_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_", 2},
+    {"_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlE", 1},
+};
+
+inline constexpr size_t kMirrorSurfaceApiCount =
+    sizeof(kMirrorSurfaceApis) / sizeof(kMirrorSurfaceApis[0]);
 
 } // namespace android_compat
 } // namespace ani

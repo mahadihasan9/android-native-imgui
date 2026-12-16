@@ -233,8 +233,8 @@ namespace android {
             StrongPointer<void> (*SurfaceComposerClient__CreateSurface_and8)(void *thiz, void *name, uint32_t w, uint32_t h, int32_t format, uint32_t flags, void *parentHandle, uint32_t windowType, uint32_t ownerUid) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__CreateSurface_and9)(void *thiz, void *name, uint32_t w, uint32_t h, int32_t format, uint32_t flags, void *parentHandle, int32_t windowType, int32_t ownerUid) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__MirrorSurface)(void *thiz, void *mirrorFromSurface) = nullptr;
-            StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithParent)(
-                void *thiz, void *mirrorFromSurface, void *parentSurface) = nullptr;
+            StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithStopAt)(
+                void *thiz, void *mirrorFromSurface, void *stopAtSurface) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop)(
                 void *thiz, void *mirrorFromSurface, void *stopAtSurface, void *cropBySurface) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__GetInternalDisplayToken)() = nullptr;
@@ -265,6 +265,12 @@ namespace android {
             
             // Surface related methods
             void (*Surface__DisConnect)(void *thiz, int32_t api) = nullptr;
+
+            bool HasMirrorSurface() const {
+                return SurfaceComposerClient__MirrorSurface != nullptr ||
+                       SurfaceComposerClient__MirrorSurfaceWithStopAt != nullptr ||
+                       SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop != nullptr;
+            }
 
             Functionals(const SymbolMethod &symbolMethod)
             {
@@ -344,23 +350,31 @@ namespace android {
                 
                 // MirrorSurface method - Android 11+
                 if (11 <= systemVersion) {
-                    SurfaceComposerClient__MirrorSurface =
-                        reinterpret_cast<decltype(SurfaceComposerClient__MirrorSurface)>(
-                            symbolMethod.Find(
-                                libgui,
-                                "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlE"));
-                    if (SurfaceComposerClient__MirrorSurface == nullptr) {
-                        SurfaceComposerClient__MirrorSurfaceWithParent =
-                            reinterpret_cast<decltype(
-                                SurfaceComposerClient__MirrorSurfaceWithParent)>(
-                                symbolMethod.Find(
-                                    libgui,
-                                    "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_"));
+                    int mirrorSurfaceArity = 0;
+                    for (size_t index = 0; index < ani::android_compat::kMirrorSurfaceApiCount; ++index) {
+                        const auto &api = ani::android_compat::kMirrorSurfaceApis[index];
+                        void *symbol = symbolMethod.Find(libgui, api.symbol);
+                        if (symbol == nullptr) {
+                            continue;
+                        }
+                        if (api.arity == 3) {
+                            SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop =
+                                reinterpret_cast<decltype(SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop)>(symbol);
+                        } else if (api.arity == 2) {
+                            SurfaceComposerClient__MirrorSurfaceWithStopAt =
+                                reinterpret_cast<decltype(SurfaceComposerClient__MirrorSurfaceWithStopAt)>(symbol);
+                        } else {
+                            SurfaceComposerClient__MirrorSurface =
+                                reinterpret_cast<decltype(SurfaceComposerClient__MirrorSurface)>(symbol);
+                        }
+                        mirrorSurfaceArity = api.arity;
+                        break;
                     }
-                    if (SurfaceComposerClient__MirrorSurface == nullptr &&
-                        SurfaceComposerClient__MirrorSurfaceWithParent == nullptr) {
+                    if (mirrorSurfaceArity == 0) {
                         SURFACE_LOG_ERROR(
-                            "Method not found: SurfaceComposerClient::MirrorSurface");
+                            "Method not found: SurfaceComposerClient::mirrorSurface");
+                    } else {
+                        SURFACE_LOG_INFO("mirrorSurface API arity: %d", mirrorSurfaceArity);
                     }
                 }
                 
@@ -817,8 +831,7 @@ namespace android {
             SurfaceControl MirrorSurface(SurfaceControl &surface, uint32_t layerStack) {
                 const auto &functionals = Functionals::GetInstance();
                 if (13 > functionals.systemVersion || surface.data == nullptr ||
-                    (functionals.SurfaceComposerClient__MirrorSurface == nullptr &&
-                     functionals.SurfaceComposerClient__MirrorSurfaceWithParent == nullptr) ||
+                    !functionals.HasMirrorSurface() ||
                     functionals.SurfaceComposerClient__CreateSurface == nullptr ||
                     functionals.SurfaceComposerClient__Transaction__Constructor == nullptr ||
                     functionals.SurfaceComposerClient__Transaction__SetLayer == nullptr ||
@@ -830,13 +843,17 @@ namespace android {
                 }
 
                 StrongPointer<void> mirrorSurface{};
-                if (functionals.SurfaceComposerClient__MirrorSurface != nullptr) {
+                if (functionals.SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop != nullptr) {
                     mirrorSurface =
-                        functionals.SurfaceComposerClient__MirrorSurface(data, surface.data);
+                        functionals.SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop(
+                            data, surface.data, nullptr, nullptr);
+                } else if (functionals.SurfaceComposerClient__MirrorSurfaceWithStopAt != nullptr) {
+                    mirrorSurface =
+                        functionals.SurfaceComposerClient__MirrorSurfaceWithStopAt(
+                            data, surface.data, nullptr);
                 } else {
                     mirrorSurface =
-                        functionals.SurfaceComposerClient__MirrorSurfaceWithParent(
-                            data, surface.data, nullptr);
+                        functionals.SurfaceComposerClient__MirrorSurface(data, surface.data);
                 }
                 if (nullptr == mirrorSurface.get()) {
                     return {};
@@ -1146,8 +1163,7 @@ namespace android {
 
             const auto &functionals = detail::Functionals::GetInstance();
             if (13 > functionals.systemVersion ||
-                (functionals.SurfaceComposerClient__MirrorSurface == nullptr &&
-                 functionals.SurfaceComposerClient__MirrorSurfaceWithParent == nullptr) ||
+                !functionals.HasMirrorSurface() ||
                 functionals.SurfaceComposerClient__Transaction__Constructor == nullptr ||
                 functionals.SurfaceComposerClient__Transaction__SetLayerStack == nullptr ||
                 functionals.SurfaceComposerClient__Transaction__SetLayer == nullptr ||
