@@ -728,11 +728,17 @@ Android 16 QPR has the same major version (`16`) as the initial Android 16
 release, so selecting the symbol by version number alone is wrong. The
 `Functionals` constructor probes the three mangled symbols newest-first and
 calls the exported one with null `stopAt`/`cropBy` (see
-`third_party/native_surface/AndroidVersionSupport.h`). Other libgui symbols used
-by the project (`createSurface`, `LayerMetadata`, `Transaction`, `SurfaceControl`,
-display tokens) kept their Android 14+ signatures in Android 17. Android 17 also
-moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but `libutils.so` still
-exports the same symbols via its whole-static-lib link.
+`third_party/native_surface/AndroidVersionSupport.h`).
+
+Android 17 also changed
+`SurfaceComposerClient::createSurface(..., const LayerMetadata&, ...)` from the
+Android 14–16 by-value `LayerMetadata` parameter, which changes the mangled
+symbol (`RKNS_3gui13LayerMetadataE` vs `NS_3gui13LayerMetadataE`). The loader
+probes the Android 17 symbol first and falls back to the Android 14–16 one.
+Other libgui symbols used by the project (`LayerMetadata`, `Transaction`,
+`SurfaceControl`, display tokens) kept their Android 14+ signatures. Android 17
+also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
+`libutils.so` still exports the same symbols via its whole-static-lib link.
 
 ## 11. How to continue
 

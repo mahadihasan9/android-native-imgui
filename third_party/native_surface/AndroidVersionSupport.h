@@ -112,6 +112,14 @@ inline constexpr MirrorSurfaceApi kMirrorSurfaceApis[] = {
 inline constexpr size_t kMirrorSurfaceApiCount =
     sizeof(kMirrorSurfaceApis) / sizeof(kMirrorSurfaceApis[0]);
 
+inline constexpr const char *kCreateSurfaceApis[] = {
+    "_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjiiRKNS_2spINS_7IBinderEEERKNS_3gui13LayerMetadataEPj",
+    "_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjiiRKNS_2spINS_7IBinderEEENS_3gui13LayerMetadataEPj",
+};
+
+inline constexpr size_t kCreateSurfaceApiCount =
+    sizeof(kCreateSurfaceApis) / sizeof(kCreateSurfaceApis[0]);
+
 } // namespace android_compat
 } // namespace ani
 

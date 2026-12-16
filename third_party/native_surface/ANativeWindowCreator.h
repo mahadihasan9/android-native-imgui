@@ -345,7 +345,20 @@ namespace android {
                     ResolveMethod(SurfaceComposerClient, CreateSurface, libgui, "_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjijRKNS_2spINS_7IBinderEEENS_13LayerMetadataEPj");
                 } else if (14 <= systemVersion) {
                     // Android 14+
-                    ResolveMethod(SurfaceComposerClient, CreateSurface, libgui, "_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjiiRKNS_2spINS_7IBinderEEENS_3gui13LayerMetadataEPj");
+                    for (size_t index = 0; index < ani::android_compat::kCreateSurfaceApiCount; ++index) {
+                        void *symbol = symbolMethod.Find(
+                            libgui, ani::android_compat::kCreateSurfaceApis[index]);
+                        if (symbol == nullptr) {
+                            continue;
+                        }
+                        SurfaceComposerClient__CreateSurface =
+                            reinterpret_cast<decltype(SurfaceComposerClient__CreateSurface)>(symbol);
+                        break;
+                    }
+                    if (SurfaceComposerClient__CreateSurface == nullptr) {
+                        SURFACE_LOG_ERROR(
+                            "Method not found: SurfaceComposerClient::createSurface");
+                    }
                 }
                 
                 // MirrorSurface method - Android 11+
