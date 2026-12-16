@@ -44,6 +44,8 @@
 #include <climits>
 #include <mutex>
 
+#include "AndroidVersionSupport.h"
+
 // Log system configuration
 #ifndef SURFACE_LOG_TAG
 #define SURFACE_LOG_TAG "AImGui"
@@ -233,6 +235,8 @@ namespace android {
             StrongPointer<void> (*SurfaceComposerClient__MirrorSurface)(void *thiz, void *mirrorFromSurface) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithParent)(
                 void *thiz, void *mirrorFromSurface, void *parentSurface) = nullptr;
+            StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithStopAtAndCrop)(
+                void *thiz, void *mirrorFromSurface, void *stopAtSurface, void *cropBySurface) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__GetInternalDisplayToken)() = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__GetBuiltInDisplay)(ui::DisplayType type) = nullptr;
             int32_t (*SurfaceComposerClient__GetDisplayState)(StrongPointer<void> &display, ui::DisplayState *displayState) = nullptr;
@@ -264,11 +268,25 @@ namespace android {
 
             Functionals(const SymbolMethod &symbolMethod)
             {
-                std::string systemVersionString(128, 0);
+                char releaseBuffer[128] = {};
+                char sdkBuffer[32] = {};
+                __system_property_get("ro.build.version.release", releaseBuffer);
+                __system_property_get("ro.build.version.sdk", sdkBuffer);
 
-                systemVersionString.resize(__system_property_get("ro.build.version.release", systemVersionString.data()));
-                if (!systemVersionString.empty())
-                    systemVersion = std::stoi(systemVersionString);
+                const int detectedVersion =
+                    ani::android_compat::detectAndroidMajor(releaseBuffer, sdkBuffer);
+                if (detectedVersion > 0) {
+                    systemVersion = static_cast<size_t>(detectedVersion);
+                }
+
+                SURFACE_LOG_INFO("Android version: %zu (release=%s sdk=%s)",
+                                 systemVersion, releaseBuffer, sdkBuffer);
+                if (ani::android_compat::isFutureVersion(detectedVersion)) {
+                    SURFACE_LOG_WARN(
+                        "Android %zu is newer than explicitly supported Android %d; "
+                        "using Android 17+ compatibility path",
+                        systemVersion, ani::android_compat::kLatestExplicitAndroid);
+                }
 
                 if (5 > systemVersion)
                 {
