@@ -36,7 +36,7 @@ No Android Studio project. No Gradle. No app package.
 
 | Get started | Reference | Build & integrate |
 | --- | --- | --- |
-| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Embedded images](#embedded-images)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
+| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android 17 branch](#android-17-branch) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Embedded images](#embedded-images)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
 
 ---
 
@@ -83,7 +83,7 @@ runtime, which is unavoidable for a normal app process.
 
 | Requirement | Notes |
 | --- | --- |
-| Rooted Android device | `arm64-v8a` by default; `armeabi-v7a`, `x86` and `x86_64` are also supported |
+| Rooted Android device | Android 5–17 (`libgui` symbols are probed at runtime); `arm64-v8a` by default, `armeabi-v7a`, `x86` and `x86_64` are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
 | CMake generator | Ninja or Unix Makefiles |
@@ -140,6 +140,63 @@ cd /data/local/tmp
 ```
 
 Termux and MT Manager work the same way with `su -c ./android-native-imgui`.
+
+---
+
+## Android 17 branch
+
+This branch (`feat/android-17-support`) adds runtime `libgui` symbol handling for
+Android 16 QPR and Android 17. `SurfaceComposerClient::mirrorSurface` has one
+parameter on Android 11–15 and Android 16 initial, two parameters with `stopAt`
+on Android 16 QPR1/QPR2, and three parameters with `stopAt` and `cropBy` on
+Android 17+. The engine probes all three mangled symbols at startup and calls
+the one exported by the device's `libgui.so`, so one binary works across
+Android 5–17. See `note.md` section 10.13 for the AOSP details.
+
+### Update an existing checkout
+
+```sh
+git fetch origin
+git switch feat/android-17-support
+git pull --ff-only
+make check
+```
+
+Rebuild the binary or examples after pulling:
+
+```sh
+make main        # workspace/main.cpp and workspace/tmp.cpp, arm64-v8a
+make all         # both workspaces + all 18 examples, arm64-v8a
+make ABI=x86_64 main
+```
+
+`make update` only refreshes vendored libraries marked `update=true` in their
+`.txt` metadata; it is not required for this branch. AIDE projects do not need
+changes for this branch; build the CMake binary below for now.
+
+### Get the binary
+
+Build locally:
+
+```text
+build/arm64-v8a/android-native-imgui
+build/arm64-v8a/android-native-imgui-tmp
+build/arm64-v8a/examples/example_01_hello_menu
+```
+
+Push and run the main binary:
+
+```sh
+adb push build/arm64-v8a/android-native-imgui /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/android-native-imgui
+adb shell su -c /data/local/tmp/android-native-imgui
+```
+
+To download a prebuilt binary, open the repository's **Actions** tab, select
+the latest **Build all ABIs** run for `feat/android-17-support` (pushing to this
+branch or using **Run workflow** starts one), download the
+`android-native-imgui-all-abis` artifact, and use
+`android-native-imgui-arm64-v8a` (or the zip for another ABI).
 
 ---
 

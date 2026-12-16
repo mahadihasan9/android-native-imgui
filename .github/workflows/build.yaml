@@ -7,8 +7,8 @@ name: Build all ABIs
 on:
   push:
     branches:
-      - master
       - main
+      - feat/android-17-support
     tags:
       - "v*"
   pull_request:

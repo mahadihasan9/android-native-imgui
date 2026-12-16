@@ -63,6 +63,9 @@ Not verified:
 
 - Orientation behaviour on landscape-first devices is still unverified (see
   10.6).
+- Android 17 hardware is not available here; the Android 16 QPR and Android 17
+  `libgui` symbol paths are implemented against AOSP `android16-qpr*` and
+  `android17-release` and covered by host tests for the version helpers.
 - AIDE builds do not run the CMake embed steps, so embedded images and the
   bundled CA fall back at runtime there.
 
@@ -294,8 +297,9 @@ CMakeLists adds `-Wno-error=format-security -Wno-format-security`; the AIDE
 
 ### 4.6 GitHub Actions
 
-`.github/workflows/build.yaml` runs on pushes to `master`/`main`, on pull
-requests, on `v*` tags and on manual dispatch. It:
+`.github/workflows/build.yaml` runs on pushes to `main` and
+`feat/android-17-support`, on pull requests, on `v*` tags and on manual
+dispatch. It:
 
 1. checks out the repository,
 2. installs NDK r28c with `nttld/setup-ndk@v1` and exports
@@ -709,6 +713,26 @@ the invisible window-resize borders inward. On a phone the top resize border
 then covered the collapse button, so taps on the arrow started a resize instead
 of collapsing the window. Keep this at zero unless the resize border is reduced
 at the same time.
+
+### 10.13 Android 16 QPR and Android 17 libgui symbols
+
+`SurfaceComposerClient::mirrorSurface` changed signature across releases:
+
+| Release | AOSP signature |
+| --- | --- |
+| Android 11–15, Android 16 initial | `mirrorSurface(SurfaceControl*)` |
+| Android 16 QPR1/QPR2 | `mirrorSurface(SurfaceControl*, SurfaceControl* stopAt)` |
+| Android 17+ | `mirrorSurface(SurfaceControl*, SurfaceControl* stopAt, SurfaceControl* cropBy)` |
+
+Android 16 QPR has the same major version (`16`) as the initial Android 16
+release, so selecting the symbol by version number alone is wrong. The
+`Functionals` constructor probes the three mangled symbols newest-first and
+calls the exported one with null `stopAt`/`cropBy` (see
+`third_party/native_surface/AndroidVersionSupport.h`). Other libgui symbols used
+by the project (`createSurface`, `LayerMetadata`, `Transaction`, `SurfaceControl`,
+display tokens) kept their Android 14+ signatures in Android 17. Android 17 also
+moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but `libutils.so` still
+exports the same symbols via its whole-static-lib link.
 
 ## 11. How to continue
 
