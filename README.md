@@ -1,54 +1,50 @@
+<div align="center">
+
+<img src="docs/preview-main.png" width="260" alt="android-native-imgui main workspace">
+
 # android-native-imgui
 
-**A standalone Dear ImGui overlay for rooted Android.** Write your menu in
-`workspace/`, run `make`, push one binary to the device, and start it as root.
-No Android Studio project, no Gradle, no app package.
+**A standalone Dear ImGui overlay for rooted Android.**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-3da639.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20arm64--v8a-3ddc84.svg)](#requirements)
-[![NDK](https://img.shields.io/badge/NDK-r25%2B-3ddc84.svg)](#requirements)
-[![C++](https://img.shields.io/badge/C%2B%2B-17%2F20-00599c.svg)](#requirements)
-[![ImGui](https://img.shields.io/badge/Dear%20ImGui-1.93-f7a41d.svg)](https://github.com/ocornut/imgui)
-[![HTTPS](https://img.shields.io/badge/HTTPS-TLS%201.2-2ea44f.svg)](#http-and-https)
+Write your menu in `workspace/`, run `make`, push one binary to your device, and launch it as root.
+No Android Studio project. No Gradle. No app package.
 
-> **New here?** Read **[docs.md](docs.md)**. It is a beginner-friendly guide that
-> explains the `ImGui::` namespace, every built-in function with arguments and
-> return values, how to build a window, add an example and add a library.
+<br>
 
-![android-native-imgui main workspace](docs/preview-main.png)
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge" alt="License: MIT"></a>
+<a href="#requirements"><img src="https://img.shields.io/badge/Platform-Android%20%7C%20arm64--v8a-3ddc84?style=for-the-badge" alt="Platform: Android arm64-v8a"></a>
+<a href="#requirements"><img src="https://img.shields.io/badge/NDK-r25%2B-3ddc84?style=for-the-badge" alt="Android NDK r25+"></a>
+<a href="#requirements"><img src="https://img.shields.io/badge/C%2B%2B-17%20%7C%2020-00599c?style=for-the-badge" alt="C++17 and C++20"></a>
+<a href="https://github.com/ocornut/imgui"><img src="https://img.shields.io/badge/Dear%20ImGui-1.93-f7a41d?style=for-the-badge" alt="Dear ImGui 1.93"></a>
+<a href="#http-and-https"><img src="https://img.shields.io/badge/HTTPS-TLS%201.2-2ea44f?style=for-the-badge" alt="HTTPS TLS 1.2"></a>
+
+<br>
+
+[**Quick start**](#quick-start) · [**Features**](#what-is-included) · [**Screenshots**](#screenshots) · [**Beginner guide**](docs.md) · [**AIDE**](#aide)
+
+</div>
+
+> [!TIP]
+> **New here?** Read **[docs.md](docs.md)** first. It is a beginner-friendly guide
+> written from zero: the `ImGui::` namespace, every built-in function with its
+> arguments and return values, building a window, adding an example and adding a
+> new library.
 
 ---
 
 ## Table of contents
 
-- [Why this project](#why-this-project)
-- [What is included](#what-is-included)
-- [Requirements](#requirements)
-- [Quick start](#quick-start)
-- [Build commands](#build-commands)
-- [Output layout](#output-layout)
-- [Run on the device](#run-on-the-device)
-- [Workspaces and examples](#workspaces-and-examples)
-- [Screenshots](#screenshots)
-- [Built-in functions](#built-in-functions)
-- [HTTP and HTTPS](#http-and-https)
-- [Embedded images](#embedded-images)
-- [Terminal input, output and logs](#terminal-input-output-and-logs)
-- [Libraries](#libraries)
-- [AIDE](#aide)
-- [GitHub Actions](#github-actions)
-- [Support and help](#support-and-help)
-- [Notes and limits](#notes-and-limits)
-- [License](#license)
+| Get started | Reference | Build & integrate |
+| --- | --- | --- |
+| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Embedded images](#embedded-images)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
 
 ---
 
 ## Why this project
 
 Most Android mod menus need an app, a Java layer, a packaging step and a device
-install. This project does the opposite: your entire UI is a single C++ function,
-`ui_main()`, and the result is one executable you can push anywhere and run with
-`su`.
+install. This project takes the direct route: your entire UI is one C++ function,
+`ui_main()`, compiled into one executable you can push anywhere and run with `su`.
 
 ```cpp
 #include "ani/ani.h"
@@ -63,25 +59,19 @@ void ui_main() {
 }
 ```
 
-Everything else - the surface, OpenGL ES 3 context, input, fonts, theme,
-keyboard, config and networking - is handled by the engine before and after your
-frame.
+Everything else — the surface, OpenGL ES 3 context, input, fonts, theme,
+keyboard, config and networking — is handled by the engine before and after
+your frame.
 
 ---
 
 ## What is included
 
-| Area | Provided by |
-| --- | --- |
-| Immediate-mode UI | Dear ImGui 1.93 with an OpenGL ES 3 renderer |
-| Window and surface | `ANativeWindowCreator`, drawn on top of the current app |
-| Touch and keys | evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
-| Text and state | encrypted JSON config, notifications, animated toggles |
-| Networking | HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) |
-| Media | PNG/JPEG embedded at build time and decoded from memory |
-| Terminal | non-blocking stdin/stdout helpers and colored logs |
-| Memory | KittyMemoryEx and Keystone assembler |
-| TLS | mbedTLS 2.28.10 with a Mozilla CA store embedded in CMake builds |
+|  |  |  |
+| :---: | :---: | :---: |
+| **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
+| **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG embedded at build time and decoded from memory |
+| **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx and the Keystone assembler | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 The executable is PIE with a static C++ runtime and static third-party code.
 Android platform graphics and `libgui` are still reached through the system at
@@ -93,7 +83,7 @@ runtime, which is unavoidable for a normal app process.
 
 | Requirement | Notes |
 | --- | --- |
-| Rooted Android device | arm64-v8a by default; armeabi-v7a, x86 and x86_64 are also supported |
+| Rooted Android device | `arm64-v8a` by default; `armeabi-v7a`, `x86` and `x86_64` are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
 | CMake generator | Ninja or Unix Makefiles |
@@ -118,6 +108,8 @@ make ndk     # print the detected path
 
 ## Quick start
 
+### 1. Build
+
 ```sh
 git clone https://github.com/mahadihasan9/android-native-imgui.git
 cd android-native-imgui
@@ -125,15 +117,20 @@ make            # interactive menu; 0 builds everything
 make all        # or build every workspace and example directly
 ```
 
-Then push and run:
+### 2. Push
 
 ```sh
 adb push build/arm64-v8a/android-native-imgui /data/local/tmp/
 adb shell chmod 755 /data/local/tmp/android-native-imgui
+```
+
+### 3. Run as root
+
+```sh
 adb shell su -c /data/local/tmp/android-native-imgui
 ```
 
-For terminal input and live logs, start it from an interactive shell instead:
+For terminal input and live logs, launch it from an interactive shell instead:
 
 ```sh
 adb shell
@@ -181,14 +178,15 @@ The same selection works non-interactively:
 | `make update` | refresh libraries with `update=true` |
 | `make clean` | remove build output |
 
-If a prebuilt Keystone archive is present at
-`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
-CMake links it for a fast build. Otherwise CMake automatically builds Keystone
-from `libs/keystone`. No prebuilt archive is committed to this repository, so
-the default CMake build compiles Keystone from source; that needs 2-4 GB of free
-RAM, so use `JOBS=1` or `JOBS=2` on small machines.
-`make KEYSTONE_FROM_SOURCE=1` forces the source build even when an archive is
-present.
+> [!NOTE]
+> If a prebuilt Keystone archive is present at
+> `libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
+> CMake links it for a fast build. Otherwise CMake automatically builds Keystone
+> from `libs/keystone`. No prebuilt archive is committed to this repository, so
+> the default CMake build compiles Keystone from source; that needs 2-4 GB of free
+> RAM, so use `JOBS=1` or `JOBS=2` on small machines.
+> `make KEYSTONE_FROM_SOURCE=1` forces the source build even when an archive is
+> present.
 
 ---
 
@@ -232,9 +230,10 @@ engine's automatic logs. Logcat always receives them:
 adb logcat -s android-native-imgui:V
 ```
 
-Tested on Android 12 (API 31), arm64-v8a, 720x1612: surface creation, touch
-input, the on-screen keyboard including backspace, both workspaces, font
-rendering and surface recreation run without ImGui errors.
+> [!IMPORTANT]
+> Tested on Android 12 (API 31), arm64-v8a, 720x1612: surface creation, touch
+> input, the on-screen keyboard including backspace, both workspaces, font
+> rendering and surface recreation run without ImGui errors.
 
 ---
 
@@ -358,32 +357,20 @@ int  ani::screenHeight();
 current frame. `ani::screenWidth()` and `ani::screenHeight()` return the surface
 size in pixels.
 
-### `setTouchThrough(bool enable)`
+### Touch, display and debug
 
-Controls whether gestures that start on a menu window are also forwarded to the
-app underneath. `false` (default) captures them; `true` forwards every touch
-while the menu still receives its own input. The current value is exposed as
-`ani::touchThrough()`.
-
-### `blockSS(bool enable)`
-
-Recreates the surface with `FLAG_SECURE` enabled or disabled, which blocks
-screenshots and screen recording. Each change causes one surface recreation, so
-expect a brief flicker and re-created ImGui state.
-
-### `debug(bool enable)`
-
-Mirrors the engine's **automatic** logs to stderr. `debug(false)` turns the
-mirror off; logcat always receives the same messages. `ANI_DEBUG=1` enables the
-mirror from startup. Engine logs include display and EGL setup, fonts, input
-devices, gestures, config, HTTP and memory patches.
+| Function | What it does |
+| --- | --- |
+| `setTouchThrough(bool enable)` | `true` forwards every touch to the app while the menu still receives its own input. `false` (default) captures touches that start on a menu window. |
+| `blockSS(bool enable)` | Recreates the surface with `FLAG_SECURE` enabled or disabled, blocking screenshots and screen recording. Each change causes one surface recreation, so expect a brief flicker and re-created ImGui state. |
+| `debug(bool enable)` | Mirrors the engine's **automatic** logs to stderr. `ANI_DEBUG=1` enables the mirror from startup; logcat always receives the same messages. |
 
 ```cpp
 debug(true);
 ANI_DEBUG=1 ./android-native-imgui
 ```
 
-### `LOGI()`, `LOGW()`, `LOGE()`, `LOGD()`
+### Logging
 
 ```cpp
 void LOGI(const char *format, ...);
@@ -413,7 +400,7 @@ std::string configPath();
 
 The path is always `<directory of the executable>/config/config.json`, resolved
 at runtime from `/proc/self/exe` on Android/Linux (with native fallbacks for
-Windows and macOS) - never hard-coded. `encrypted = true` writes `ANI1` +
+Windows and macOS) — never hard-coded. `encrypted = true` writes `ANI1` +
 base64: ChaCha20 with a project key, a random 96-bit nonce and a truncated
 SHA-256 tag. `loadConfig()` detects `ANI1` and decrypts automatically; it
 returns an empty object when the file is missing or invalid. The encryption key
@@ -427,7 +414,7 @@ void notify(const char *message, int type = 0, int duration_ms = 3000);
 ```
 
 | `type` | Toast |
-| --- | --- |
+| :---: | --- |
 | `0` | success |
 | `1` | warning |
 | `2` | error |
@@ -447,7 +434,8 @@ void writeTerminal(const char *text);
 `readTerminal()` polls stdin without blocking and returns only complete lines.
 The `bool` overload returns `false` when nothing is ready, so an empty line is
 distinguishable from "no input". `writeTerminal()` appends a newline and flushes
-stdout immediately. See [Terminal input, output and logs](#terminal-input-output-and-logs).
+stdout immediately. See
+[Terminal input, output and logs](#terminal-input-output-and-logs).
 
 ### Embedded images
 
@@ -520,13 +508,14 @@ nlohmann::json j = r.json(); // parsed body, or {} if the body is not JSON
 `r.body` when you need the raw response. Check both `r.error` and `r.ok()` (or
 `r.status`) for request success.
 
-**HTTPS is real TLS, not a placeholder.** It uses mbedTLS 2.28.10 (TLS 1.2 is
-the maximum; TLS 1.3 is not supported) with X.509 chain verification, SNI and
-host-name matching. The client loads the Android system CA store and also a
-Mozilla CA bundle embedded into the binary at build time by CMake, so
-verification works even when the system store is unreadable. AIDE builds do not
-embed the bundle and use the system store only. A failed certificate check fills
-`r.error` and returns no body.
+> [!NOTE]
+> **HTTPS is real TLS, not a placeholder.** It uses mbedTLS 2.28.10 (TLS 1.2 is
+> the maximum; TLS 1.3 is not supported) with X.509 chain verification, SNI and
+> host-name matching. The client loads the Android system CA store and also a
+> Mozilla CA bundle embedded into the binary at build time by CMake, so
+> verification works even when the system store is unreadable. AIDE builds do not
+> embed the bundle and use the system store only. A failed certificate check fills
+> `r.error` and returns no body.
 
 The transport is synchronous and runs on the calling thread. It supports chunked
 responses, `Content-Length` and redirects, but not HTTP/2, cookies, proxies,
@@ -568,7 +557,7 @@ after the build, so the binary keeps working even if the original files are
 deleted or moved.
 
 | `height` | `width` | Result |
-| --- | --- | --- |
+| :---: | :---: | --- |
 | `0` | `0` | native pixel size |
 | `> 0` | `0` | height fixed, aspect ratio kept |
 | `0` | `> 0` | width fixed, aspect ratio kept |
@@ -603,8 +592,8 @@ printf 'first\nsecond\n' | ./example_16_image_terminal
 By design the engine does not flood the terminal. You get output from two
 independent sources:
 
-1. `LOGI()` / `LOGW()` / `LOGE()` / `LOGD()` in your code - always printed.
-2. `debug(true)` or `ANI_DEBUG=1` - mirrors the engine's automatic logs.
+1. `LOGI()` / `LOGW()` / `LOGE()` / `LOGD()` in your code — always printed.
+2. `debug(true)` or `ANI_DEBUG=1` — mirrors the engine's automatic logs.
 
 `16_image_terminal.cpp` demonstrates both directions, all four log levels and
 the embedded samples. Run it from an interactive shell to see the terminal side.
