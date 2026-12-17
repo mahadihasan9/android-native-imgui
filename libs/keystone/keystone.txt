@@ -1,12 +1,7 @@
 name=Keystone
-repo=https://github.com/keystone-engine/keystone
-branch=master
-commit=0d9567f08c0c23e8f604b2cad3d49450c93cfb40
-update=true
-compile=bundled-archive-or-cmake-external
+compile=prebuilt-archive
 kind=library
 path=libs/keystone
-cmake_options=BUILD_LIBS_ONLY=1,KEYSTONE_BUILD_STATIC_RUNTIME=OFF,BUILD_SHARED_LIBS=OFF
+artifact=libs-android/<abi>/libkeystone.a
 includes=libs/keystone/include
-artifact=build/<abi>/keystone-build/llvm/lib/libkeystone.a
-notes=Assembler used by KittyMemoryEx patchWithAsm. The default build links the archive bundled with KittyMemoryEx; KEYSTONE_FROM_SOURCE=1 compiles this tree as a separate CMake project instead. ndk-build always uses the bundled archive.
+notes=Prebuilt assembler archives and public headers used by KittyMemoryEx patchWithAsm.

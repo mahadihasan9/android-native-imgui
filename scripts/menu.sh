@@ -7,6 +7,8 @@ set -euo pipefail
 shopt -s nullglob
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripts/colors.sh"
+
 ABI="${1:-arm64-v8a}"
 JOBS="${2:-4}"
 CHOICE="${3:-}"
@@ -55,34 +57,37 @@ if [ -z "$NDK" ]; then
     NDK="$(bash "$ROOT/scripts/find_ndk.sh" 2>/dev/null || true)"
 fi
 
-printf '\nandroid-native-imgui\n'
-printf '  ABI : %s\n' "$ABI"
-printf '  NDK : %s\n\n' "${NDK:-not found}"
-printf '    0) All workspaces + all examples\n'
+ani_banner "android-native-imgui" "standalone native ImGui build menu"
+ani_kv "ABI" "$ABI"
+ani_kv "NDK" "${NDK:-not found}"
+ani_kv "Jobs" "$JOBS"
+
+ani_section "Targets"
+printf '   %s%2d)%s %sAll workspaces + all examples%s\n' "$C_BOLD$C_CYAN" 0 "$C_RESET" "$C_BOLD" "$C_RESET"
 for i in "${!names[@]}"; do
-    printf '%5d) %s\n' "$((i + 1))" "${names[$i]}"
+    printf '   %s%2d)%s %s\n' "$C_GREEN" "$((i + 1))" "$C_RESET" "${names[$i]}"
 done
-printf '\n'
 
 if [ -z "$CHOICE" ]; then
     if [ ! -t 0 ]; then
         CHOICE=0
-        printf 'No terminal, selecting 0 (all).\n'
+        printf '\n  %sNo terminal detected; selecting 0 (all).%s\n' "$C_DIM" "$C_RESET"
     else
-        read -r -p "Select [0-$count]: " CHOICE
+        printf '\n  %sSelect [0-%d]:%s ' "$C_BOLD" "$count" "$C_RESET"
+        read -r CHOICE
     fi
 fi
 
 if ! [[ "$CHOICE" =~ ^[0-9]+$ ]] || [ "$CHOICE" -gt "$count" ]; then
-    printf 'Invalid selection: %s\n' "$CHOICE" >&2
+    ani_error "Invalid selection: $CHOICE"
     exit 1
 fi
 
 if [ "$CHOICE" -eq 0 ]; then
-    printf 'Building all workspaces and examples for %s\n' "$ABI"
+    ani_heading "Building" "all workspaces + examples · ABI=$ABI · jobs=$JOBS"
     exec make -C "$ROOT" --no-print-directory all ABI="$ABI" JOBS="$JOBS"
 fi
 
 index=$((CHOICE - 1))
-printf 'Building %s for %s\n' "${names[$index]}" "$ABI"
+ani_heading "Building" "${names[$index]} · ABI=$ABI · jobs=$JOBS"
 exec make -C "$ROOT" --no-print-directory build TARGET="${targets[$index]}" ABI="$ABI" JOBS="$JOBS"

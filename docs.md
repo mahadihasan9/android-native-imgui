@@ -86,9 +86,9 @@ CMake configures C++20; the AIDE/ndk-build module intentionally uses C++17
 (`-std=c++17`) for AIDE Plus compatibility. AIDE here means
 [AIDE Plus](https://t.me/aideplus), the on-device Android app for building
 Android apps, Kotlin apps, Xposed modules and native mod menus; this repository
-uses only its native C++/ndk-build executable template. No prebuilt Keystone
-archive is committed, so CMake builds Keystone from `libs/keystone` on the
-first build (this is the heaviest step).
+uses only its native C++/ndk-build executable template. Keystone is linked from
+the prebuilt archives committed in `libs/keystone/libs-android/<abi>/`; no
+Keystone source build is needed.
 
 Output goes to `build/<abi>/` and `build/<abi>/examples/`.
 
@@ -615,12 +615,12 @@ if (patch.isValid() && patch.Modify()) {
 `get_PatchSize()`, `get_TargetAddress()`, `Modify()`, `Restore()`,
 `get_CurrBytes()`, `get_OrigBytes()` and `get_PatchBytes()` are available.
 
-Assembly helpers require Keystone. CMake uses a prebuilt archive if present, and
-otherwise builds Keystone from `libs/keystone` automatically. With
-`kNO_KEYSTONE` defined (the AIDE fallback when no archive exists), `patchWithAsm()`
-returns `false` and `asmPatch()` is not defined. `14_memory_hex_bytes.cpp`
-patches a live variable in the process so you can experiment safely without
-Keystone.
+Assembly helpers use Keystone. Its public headers and the prebuilt archives for
+all four ABIs are committed in `libs/keystone`, and both CMake and AIDE
+(ndk-build) link the archive for the target ABI. There is no source build and
+no `kNO_KEYSTONE` fallback, so `patchWithAsm()` and `asmPatch()` work out of
+the box. `14_memory_hex_bytes.cpp` patches a live variable in the process so
+you can experiment safely without assembly.
 
 ### 5.11 Keyboard helpers
 
@@ -909,11 +909,11 @@ instead of throwing; inspect `response.body` when you need the raw text.
 ### 8 and 14: memory
 
 `08_memory_patch.cpp` takes a hex address and ARM64 assembly, then assembles and
-patches using Keystone; it needs a Keystone-enabled build (the CMake build, or
-AIDE with a `libkeystone.a` archive present). `14_memory_hex_bytes.cpp` patches
-a live `unsigned int` in the process using `hexPatch()` and `bytesPatch()`, so
-you can watch the value change without touching another app and without
-Keystone.
+patches using the prebuilt Keystone archive from `libs/keystone`; every CMake
+and AIDE build links it for the target ABI, so the example works without extra
+flags. `14_memory_hex_bytes.cpp` patches a live `unsigned int` in the process
+using `hexPatch()` and `bytesPatch()`, so you can watch the value change without
+touching another app and without Keystone.
 
 ### 9: keyboard
 
@@ -1070,20 +1070,30 @@ menu script globs the same directories.
 
 ## 12. Add a new library
 
-A "library" here is any third-party or in-tree source tree placed under `libs/`
-or `third_party/`, plus a `.txt` metadata file when that library should
-participate in `make check` and `make update`. `libs/simplemath/simplemath.txt`
-is the complete in-tree example; only `stb` and `native_surface` are wired
-directly without metadata.
+A "library" here is any third-party or in-tree source tree placed under `libs/`,
+plus a `.txt` metadata file. `libs/simplemath/simplemath.txt` is the complete
+in-tree example; only `stb` and `native_surface` are wired directly without
+metadata. Metadata is the single source of truth for CMake and AIDE wiring.
+There is no auto-update or Git repository metadata: libraries are maintained
+locally, and `repo`, `branch`, `commit`, `files` and `update` keys are not part
+of the metadata format.
+
+Adding and removing are automatic through `libs/install.sh` and
+`libs/remove.sh`. They regenerate `libs/libraries.cmake` (included by
+`CMakeLists.txt`, inherited by workspaces and examples through `ani_core`) and
+`libs/libraries.mk` (included by the canonical `AIDE/jni/Android.mk`, inherited
+by main AIDE, workspace and every AIDE example). Never edit library sources or
+include paths by hand in `CMakeLists.txt` or `AIDE/jni/Android.mk`.
 
 ### 12.1 Choose a build rule
 
-| `compile=` | Use when | CMake wiring |
+| `compile=` | Use when | Generated wiring |
 | --- | --- | --- |
-| `header-only` | only `.h`/`.hpp` files | add an include directory |
-| `source-glob` | `.c`/`.cpp` files compiled from source | `add_library(...)` or add sources to `ani_core` |
-| `built-in` | code lives in `src/ani/` and is part of the engine | add to `ANI_SOURCES` |
-| `bundled-archive-or-cmake-external` | a prebuilt `.a` with an optional source build | imported target or `ExternalProject` |
+| `header-only` | only `.h`/`.hpp` files | include directory added to every target |
+| `source-glob` | `.c`/`.cpp` files compiled from source | sources added to the engine target (`ani_core` / AIDE module) |
+| `source-static` | C sources that need a separate quiet static library (mbedTLS) | CMake static library target; sources added to the AIDE module |
+| `built-in` | code lives in `src/ani/` and is already part of the engine | metadata/include entry only |
+| `prebuilt-archive` | a prebuilt `.a` per ABI | imported CMake target and AIDE link flag |
 
 ### 12.2 Metadata format
 
@@ -1092,93 +1102,128 @@ Create `libs/<name>/<name>.txt`. The actual demo metadata file is
 
 ```ini
 name=Simple Math
-repo=
-branch=
-commit=
-update=false
 compile=source-glob
 kind=library
 path=libs/simplemath
 sources=simplemath.cpp
 includes=libs/simplemath/include
 header=libs/simplemath/include/simplemath/simplemath.h
-notes=Minimal in-tree example library used by example 18. Declares simplemath::sum(int, int) and shows the metadata, CMake and AIDE wiring for a new library.
+notes=Minimal in-tree example library used by example 18.
 ```
 
-A generic third-party template looks like this:
+A generic third-party source template looks like this:
 
 ```ini
 name=Example Library
-repo=https://github.com/example/example
-branch=main
-commit=0123456789abcdef0123456789abcdef01234567
-update=true
 compile=source-glob
 kind=library
 path=libs/example
 sources=src/*.c
 includes=libs/example/include
+depends=keystone
 notes=What it does and why the project needs it.
 ```
 
-Keys used by `scripts/check.sh` and `scripts/update.sh`:
+A prebuilt archive template (Keystone is the real example):
+
+```ini
+name=Example Prebuilt
+compile=prebuilt-archive
+kind=library
+path=libs/example
+artifact=libs-android/<abi>/libexample.a
+includes=libs/example/include
+notes=Prebuilt archive linked by CMake and AIDE.
+```
+
+Keys:
 
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | display name |
 | `path` | yes | directory relative to the project root |
-| `repo` | for updates | git URL |
-| `branch` | for updates | branch or tag |
-| `commit` | recommended | pinned commit for humans/CI |
-| `update` | yes | `true` allows `make update` to refresh it |
-| `compile` | yes | build rule label |
-| `files` | optional | comma-separated files for a partial update |
-| `includes` | recommended | include directories |
-| `sources` | for source libs | glob used by the build |
-| `notes` | recommended | one-line description |
+| `compile` | yes | `source-glob`, `source-static`, `header-only`, `built-in` or `prebuilt-archive` |
+| `includes` | recommended | comma-separated include roots relative to the project root |
+| `sources` | for source rules | comma-separated files or globs relative to `path` |
+| `artifact` | for `prebuilt-archive` | comma-free path relative to `path`; `<abi>` is replaced by the target ABI |
+| `depends` | optional | comma-separated library names that must exist (and cannot be removed first) |
+| `kind`, `header`, `notes` | optional | documentation only |
 
-### 12.3 Wire it into CMake
+Unknown keys are rejected. There are no `repo`, `branch`, `commit`, `files` or
+`update` metadata fields.
 
-Header-only example:
+`libs/keystone/keystone.txt` uses `compile=prebuilt-archive` with
+`artifact=libs-android/<abi>/libkeystone.a`; `libs/kittymemoryex/kittymemoryex.txt`
+declares `depends=keystone`. KittyMemoryEx keeps its own relative
+`Deps/Keystone/includes` headers, so no compatibility shim library is needed.
 
-```cmake
-set(ANI_EXAMPLE "${ANI_ROOT}/libs/example")
-target_include_directories(ani_core PUBLIC "${ANI_EXAMPLE}/include")
-```
+### 12.3 Add or remove a library
 
-Source-glob example:
-
-```cmake
-file(GLOB ANI_EXAMPLE_SOURCES "${ANI_ROOT}/libs/example/src/*.c")
-add_library(ani_example STATIC ${ANI_EXAMPLE_SOURCES})
-target_include_directories(ani_example PUBLIC "${ANI_ROOT}/libs/example/include")
-target_link_libraries(ani_core PUBLIC ani_example)
-```
-
-`ani_core` is an object library; libraries linked to it are propagated to every
-workspace and example executable.
-
-### 12.4 Wire it into AIDE
-
-Edit `AIDE/jni/Android.mk`:
-
-```make
-LOCAL_SRC_FILES += \
-    $(PROJECT_ROOT)/libs/example/example.cpp
-
-LOCAL_C_INCLUDES += \
-    $(PROJECT_ROOT)/libs/example/include
-```
-
-If the library is prebuilt, add it to `LOCAL_LDLIBS` or link it as a prebuilt
-static library module. Keep the CMake build and the AIDE build in sync.
-
-Then regenerate the per-example AIDE projects so every project gets the new
-source and include path:
+Put the library files under `libs/<name>/` and write the metadata file, then
+register it from the `libs/` folder (or call `libs/install.sh <path>` from the
+repository root):
 
 ```sh
-./scripts/sync_aide_examples.sh
+cd libs
+./install.sh mylib/mylib.txt
 ```
+
+`install.sh` validates the metadata and source/artifact paths, regenerates
+`libs/libraries.cmake` and `libs/libraries.mk`, and runs
+`scripts/sync_aide_examples.sh` so every AIDE example project gets the updated
+module include. CMake picks up the regenerated file on the next configure;
+workspace and example targets inherit it automatically through `ani_core`.
+
+Remove a library with either its folder/name or its metadata path:
+
+```sh
+cd libs
+./remove.sh mylib
+./remove.sh mylib/mylib.txt   # equivalent
+```
+
+`remove.sh` refuses to remove a library that another library depends on (for
+example, Keystone cannot be removed while KittyMemoryEx declares
+`depends=keystone`), deletes the library directory, regenerates both wiring
+files and re-syncs the AIDE examples. Git keeps the change reviewable; commit
+or discard `libs/libraries.cmake` and `libs/libraries.mk` with the metadata and
+sources.
+
+### 12.4 What the generated files contain
+
+`libs/libraries.cmake` defines includes, source globs, static targets and
+imported prebuilt targets. Its variables are consumed by `CMakeLists.txt`:
+
+```cmake
+set(ANI_LIBRARY_INCLUDES ...)
+set(ANI_LIBRARY_SOURCES ...)
+set(ANI_LIBRARY_LINKS ...)
+```
+
+`libs/libraries.mk` appends to the canonical AIDE module variables:
+
+```make
+LOCAL_SRC_FILES += ...
+LOCAL_C_INCLUDES += ...
+LOCAL_LDLIBS += $(PROJECT_ROOT)/libs/keystone/libs-android/$(TARGET_ARCH_ABI)/libkeystone.a
+```
+
+`AIDE/jni/Android.mk` includes `$(PROJECT_ROOT)/libs/libraries.mk` before
+`include $(BUILD_EXECUTABLE)`, so the build flow in AIDE Plus is unchanged.
+
+### 12.5 Verify
+
+```sh
+make check     # validates metadata, files and generated wiring
+make main      # CMake compile for workspaces
+make all       # CMake workspaces + every example
+make aide      # AIDE/ndk-build check
+```
+
+`make check` also catches library folders left without metadata and stale
+generated wiring after a library directory is deleted manually. Remove
+libraries with `libs/remove.sh`; if a folder was already deleted by hand,
+regenerate with `python3 scripts/libraries.py generate .`.
 
 `libs/simplemath` is the complete working example: one `.cpp`, one public
 header, `simplemath.txt` metadata and `examples/18_simple_library.cpp` calling
@@ -1186,35 +1231,22 @@ it. The same example is ready to open in AIDE Plus at
 `AIDE/jni/example/18_simple_library`, and the default `AIDE/jni/main.cpp` also
 shows a `simplemath::sum()` line.
 
-### 12.5 Update and verify
-
-```sh
-make check     # sees the metadata and checks the path
-make update    # only when update=true
-make main      # compile
-make aide      # optional ndk-build check
-```
-
 ### 12.6 Real examples in this repository
 
-- `libs/imgui-notify` — header-only, copied from the upstream example folder.
+- `libs/imgui-notify` — header-only, flattened from the upstream example folder.
 - `libs/imgui-toggle` — source-glob, four `.cpp` files.
 - `libs/nlohmann` — header-only, single `json.hpp`.
-- `libs/kittymemoryex` — source library with a relocatable `KittyMemoryEx/`
-  subdirectory.
-- `libs/keystone` — assembler source tree. CMake uses a prebuilt archive from
-  KittyMemoryEx when present and otherwise builds this tree with
-  `ExternalProject`; ndk-build uses the archive if present, otherwise
-  `kNO_KEYSTONE`.
-- `libs/mbedtls` — source-glob TLS library (2.28.10) compiled through CMake and
-  ndk-build.
+- `libs/kittymemoryex` — source-glob with a relocatable `KittyMemoryEx/`
+  subdirectory, `depends=keystone`.
+- `libs/keystone` — `prebuilt-archive`: public headers and prebuilt
+  `libs-android/<abi>/libkeystone.a` for all four ABIs. No Keystone source tree
+  and no Keystone compile step exist.
+- `libs/mbedtls` — source-static TLS library (2.28.10) compiled through CMake
+  and ndk-build.
 - `libs/http` — built-in engine code with metadata that points at `src/ani`.
-- `libs/keystone-compat` — header-only include shim that maps
-  `Deps/Keystone/includes/keystone.h` to the real Keystone header for both
-  CMake and AIDE builds.
 - `libs/simplemath` — the small demo library used by example 18: one header under
   `include/simplemath/`, one `.cpp` and `simplemath.txt` metadata, wired into
-  both CMake and AIDE Plus.
+  both CMake and AIDE Plus through the generated files.
 
 ---
 
@@ -1306,7 +1338,6 @@ make aide
 | `make aide` | ndk-build executable under `build/aide/<abi>` |
 | `make check` | environment, NDK, libraries and compile rules |
 | `make ndk` | print the detected NDK path |
-| `make update` | update libraries whose metadata says `update=true` |
 | `make clean` | remove build output |
 | `make help` | print the target summary |
 
@@ -1339,14 +1370,11 @@ sets `-std=c++17`.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `ABI` | `arm64-v8a` | target ABI for Make and CMake invocations |
-| `JOBS` | `min(nproc, 4)` | parallel build jobs; passed as `ANI_JOBS` |
+| `JOBS` | `min(nproc, 4)` | parallel build jobs |
 | `NDK` | auto | NDK path override for Make |
-| `KEYSTONE_FROM_SOURCE=1` | off | build Keystone from source even if a prebuilt archive exists |
 | `CMAKE_FLAGS` | empty | extra flags passed to CMake configure |
 | `ANDROID_ABI` | `arm64-v8a` | CMake ABI cache variable (set from `ABI` by Make) |
 | `ANI_NDK` | auto | NDK path override for CMake |
-| `ANI_KEYSTONE_FROM_SOURCE` | off | direct CMake equivalent of `KEYSTONE_FROM_SOURCE` |
-| `ANI_JOBS` | `4` | CMake Keystone source build parallelism |
 | `ANI_BUILD_EXAMPLES` | off | include the examples subdirectory in CMake |
 
 ### GitHub Actions
@@ -1438,15 +1466,16 @@ points next to the binary.
 Add the new `.cpp` to `AIDE/jni/Android.mk`. AIDE/ndk-build does not glob
 `src/ani/*.cpp` automatically.
 
-### The first Keystone build is slow
+### Keystone archive is missing
 
-No prebuilt Keystone archive is committed to this repository, so the default
-CMake build compiles Keystone from `libs/keystone` on the first build. This needs
-2–4 GB of free RAM; use `JOBS=1` or `JOBS=2` on small machines. If you place a
-prebuilt archive at
-`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
-CMake links it instead. `KEYSTONE_FROM_SOURCE=1` forces the source build even
-when an archive is present.
+Keystone is not compiled from source. CMake and ndk-build link the committed
+prebuilt archive for the selected ABI at
+`libs/keystone/libs-android/<abi>/libkeystone.a` and read the public headers
+from `libs/keystone/include`. If configure reports
+`Missing prebuilt library: .../libs/keystone/libs-android/<abi>/libkeystone.a`,
+the branch or checkout is missing files from `libs/keystone`; restore that
+folder. All four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) are
+included in the repository.
 
 ### CI artifacts
 
@@ -1460,7 +1489,7 @@ binary for the device ABI. `adb shell getprop ro.product.cpu.abi` prints the ABI
 ```text
 android-native-imgui/
   CMakeLists.txt              root build, NDK detection, targets, embed steps
-  Makefile                    menu, all, main, allcpu, aide, update, check
+  Makefile                    menu, all, main, allcpu, aide, check, clean
   README.md                   short project overview
   docs.md                     this guide
   note.md                     developer hand-off notes
@@ -1495,15 +1524,18 @@ android-native-imgui/
     stb/                      stb_image
     native_surface/           ANativeWindowCreator
   libs/
-    kittymemoryex/            memory patch library
-    keystone/                 assembler
-    keystone-compat/          compatibility shims
-    mbedtls/                  TLS 1.2
-    imgui-notify/             toast notifications
-    imgui-toggle/             animated toggles
-    nlohmann/                 JSON
-    http/                     metadata for the built-in HTTP layer
-    simplemath/               demo library used by example 18
+    libraries.cmake            generated CMake wiring for all libraries
+    libraries.mk               generated AIDE wiring for all libraries
+    install.sh                 register a library and sync AIDE examples
+    remove.sh                  unregister/delete a library and sync AIDE
+    kittymemoryex/             memory patch library (depends=keystone)
+    keystone/                  prebuilt libkeystone.a per ABI + public headers
+    mbedtls/                   TLS 1.2 source build
+    imgui-notify/              toast notifications
+    imgui-toggle/              animated toggles
+    nlohmann/                  JSON
+    http/                      metadata for the built-in HTTP layer
+    simplemath/                demo library used by example 18
   workspace/
     main.cpp                  toggle + notify workspace
     tmp.cpp                   pure ImGui scratch workspace
@@ -1512,7 +1544,8 @@ android-native-imgui/
   scripts/
     find_ndk.sh               NDK detection
     menu.sh                   interactive menu
-    update.sh                 vendored library updater
+    libraries.py              metadata validator and wiring generator
+    sync_aide_examples.sh     copies canonical module into AIDE examples
     check.sh                  environment and readiness report
   AIDE/                       ndk-build project
     jni/example/<name>/       one AIDE project per example

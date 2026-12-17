@@ -6,10 +6,28 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FAIL=0
+source "$ROOT/scripts/colors.sh"
 
-section() {
-    printf '\n== %s ==\n' "$1"
+FAIL=0
+WARN=0
+CHECKS=0
+PASSED=0
+
+pass() {
+    CHECKS=$((CHECKS + 1))
+    PASSED=$((PASSED + 1))
+    ani_ok "$@"
+}
+
+fail() {
+    CHECKS=$((CHECKS + 1))
+    FAIL=$((FAIL + 1))
+    ani_fail "$@"
+}
+
+warn() {
+    WARN=$((WARN + 1))
+    ani_warn "$@"
 }
 
 meta_value() {
@@ -18,72 +36,88 @@ meta_value() {
     grep -m1 "^${key}=" "$file" 2>/dev/null | cut -d= -f2- || true
 }
 
-section "Host"
-printf 'os: %s\n' "$(uname -s)"
-printf 'arch: %s\n' "$(uname -m)"
+ani_banner "android-native-imgui" "environment and library check"
+ani_kv "os" "$(uname -s)"
+ani_kv "arch" "$(uname -m)"
 if [ -n "${PREFIX:-}" ] && [[ "${PREFIX}" == *com.termux* ]]; then
-    printf 'environment: Termux (%s)\n' "$PREFIX"
+    ani_kv "environment" "Termux (${PREFIX})"
 else
-    printf 'environment: %s\n' "${TERM_PROGRAM:-shell}"
+    ani_kv "environment" "${TERM_PROGRAM:-shell}"
 fi
-printf 'project: %s\n' "$ROOT"
+ani_kv "project" "$ROOT"
 
-section "Tools"
-for tool in cmake ninja make git; do
+ani_section "Tools"
+for tool in cmake ninja make python3 git; do
     if command -v "$tool" >/dev/null 2>&1; then
-        printf '%-8s %s\n' "$tool" "$("$tool" --version 2>/dev/null | head -n1)"
+        pass "$tool" "$("$tool" --version 2>/dev/null | head -n1)"
+    elif [ "$tool" = "cmake" ] || [ "$tool" = "make" ] || [ "$tool" = "python3" ]; then
+        fail "$tool" "missing"
     else
-        printf '%-8s missing\n' "$tool"
-        [ "$tool" = "cmake" ] && FAIL=1
+        warn "$tool" "missing (optional)"
     fi
 done
 
-section "Android NDK"
+ani_section "Android NDK"
 NDK="$(bash "$ROOT/scripts/find_ndk.sh" 2>/dev/null || true)"
 if [ -n "$NDK" ]; then
-    printf 'ndk: %s\n' "$NDK"
-    [ -f "$NDK/source.properties" ] && grep -E 'Pkg.Revision' "$NDK/source.properties" | sed 's/^/     /'
+    version="$(grep -m1 'Pkg.Revision' "$NDK/source.properties" 2>/dev/null | cut -d= -f2- | xargs || true)"
+    pass "ndk" "${version:+r$version  }$NDK"
 else
-    printf 'ndk: not found\n'
-    printf '     set ANDROID_NDK_HOME or run make NDK=/path/to/ndk\n'
-    FAIL=1
+    fail "ndk" "not found"
+    printf '      %sSet ANDROID_NDK_HOME or run: make NDK=/path/to/ndk%s\n' "$C_DIM" "$C_RESET"
 fi
 
-section "Libraries"
+ani_section "Libraries"
 for file in "$ROOT"/third_party/*/*.txt "$ROOT"/libs/*/*.txt; do
     [ -f "$file" ] || continue
     grep -q '^name=' "$file" || continue
     name="$(meta_value "$file" name)"
     path="$(meta_value "$file" path)"
     compile="$(meta_value "$file" compile)"
-    update="$(meta_value "$file" update)"
-    repo="$(meta_value "$file" repo)"
-
-    status="ok"
-    if [ -n "$path" ] && [ ! -d "$ROOT/$path" ]; then
-        status="missing"
-        FAIL=1
+    if [ -z "$name" ] || [ -z "$compile" ] || [ -z "$path" ] || [ ! -d "$ROOT/$path" ]; then
+        fail "${name:-unnamed}" "${compile:-missing compile}  ${path:-missing path}"
+    else
+        pass "$name" "$(printf '%-18s %s' "$compile" "$path")"
     fi
-    if [ -z "$name" ] || [ -z "$compile" ]; then
-        status="bad metadata"
-        FAIL=1
-    fi
-
-    printf '%-20s %-18s update=%-5s %s\n' "$name" "$compile" "${update:-false}" "$status"
-    [ -n "$repo" ] && printf '  %s\n' "$repo"
 done
 
-section "Compile rules"
+VERIFY_OUTPUT="$(python3 "$ROOT/scripts/libraries.py" verify "$ROOT" 2>&1)"
+VERIFY_STATUS=$?
+if [ "$VERIFY_STATUS" -eq 0 ]; then
+    pass "metadata and wiring" "consistent"
+else
+    fail "metadata and wiring" "problems found"
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        printf '      %s-%s %s%s%s\n' "$C_RED" "$C_RESET" "$C_RED" "$line" "$C_RESET"
+    done <<< "$VERIFY_OUTPUT"
+fi
+
+ani_section "Library wiring"
 check_file() {
     local label="$1"
     local file="$2"
     if [ -f "$ROOT/$file" ]; then
-        printf '%-32s ok\n' "$label"
+        pass "$label" "ok"
     else
-        printf '%-28s missing (%s)\n' "$label" "$file"
-        FAIL=1
+        fail "$label" "missing ($file)"
     fi
 }
+
+check_file "library metadata tool" "scripts/libraries.py"
+check_file "colors and output helpers" "scripts/colors.sh"
+check_file "generated CMake wiring" "libs/libraries.cmake"
+check_file "generated AIDE wiring" "libs/libraries.mk"
+check_file "AIDE install helper" "libs/install.sh"
+check_file "AIDE remove helper" "libs/remove.sh"
+check_file "keystone headers" "libs/keystone/include/keystone/keystone.h"
+check_file "keystone metadata" "libs/keystone/keystone.txt"
+check_file "keystone arm64-v8a" "libs/keystone/libs-android/arm64-v8a/libkeystone.a"
+check_file "keystone armeabi-v7a" "libs/keystone/libs-android/armeabi-v7a/libkeystone.a"
+check_file "keystone x86" "libs/keystone/libs-android/x86/libkeystone.a"
+check_file "keystone x86_64" "libs/keystone/libs-android/x86_64/libkeystone.a"
+
+ani_section "Compile rules"
 check_file "imgui" "third_party/imgui/imgui.cpp"
 check_file "imgui opengl3 backend" "third_party/imgui/backends/imgui_impl_opengl3.cpp"
 check_file "native surface" "third_party/native_surface/ANativeWindowCreator.h"
@@ -119,7 +153,7 @@ check_file "docs" "docs.md"
 check_file "readme" "README.md"
 check_file "note" "note.md"
 
-section "AIDE modules"
+ani_section "AIDE modules"
 aide_root_probe() {
     make -s -f - PROBE_MK="$1" PROBE_LOCAL_PATH="$2" <<'MK' 2>/dev/null
 my-dir = $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
@@ -136,22 +170,19 @@ check_aide_module() {
     local label="$1"
     local file="$2"
     if [ ! -f "$file" ]; then
-        printf '%-32s missing\n' "$label"
-        FAIL=1
+        fail "$label" "missing"
         return
     fi
     if grep -q '^ifndef LOCAL_PATH$' "$file"; then
-        printf '%-32s guards LOCAL_PATH\n' "$label"
-        FAIL=1
+        fail "$label" "guards LOCAL_PATH"
         return
     fi
     local root
     root="$(aide_root_probe "$file" "/fake/ndk/sources/android/cpufeatures")"
     if [ "$root" != "$ROOT" ]; then
-        printf '%-32s resolves %s\n' "$label" "${root:-nothing}"
-        FAIL=1
+        fail "$label" "resolves ${root:-nothing}"
     else
-        printf '%-32s ok\n' "$label"
+        pass "$label" "ok"
     fi
 }
 
@@ -164,14 +195,21 @@ if command -v make >/dev/null 2>&1; then
         check_aide_module "AIDE example $name" "$file"
     done
 else
-    printf 'make missing, skipped\n'
+    warn "AIDE modules" "skipped (make missing)"
 fi
 
-section "Readiness"
+printf '\n'
 if [ "$FAIL" -eq 0 ]; then
-    printf 'ready: run make (arm64-v8a) or make allcpu\n'
+    if [ "$WARN" -gt 0 ]; then
+        ani_success "Ready ($PASSED/$CHECKS checks passed, $WARN warning$( [ "$WARN" -eq 1 ] || printf s ))"
+    else
+        ani_success "Ready ($PASSED/$CHECKS checks passed)"
+    fi
+    printf '  %sNext:%s make (arm64-v8a) or make allcpu\n' "$C_BOLD" "$C_RESET"
     exit 0
 fi
 
-printf 'not ready: fix the items above\n'
+printf '%s%s Not ready%s  %s(%d failed, %d/%d checks passed)%s\n' \
+    "$C_RED$C_BOLD" "$S_FAIL" "$C_RESET" "$C_DIM" "$FAIL" "$PASSED" "$CHECKS" "$C_RESET"
+printf '  %sFix the marked items above, then run make check again.%s\n' "$C_DIM" "$C_RESET"
 exit 1

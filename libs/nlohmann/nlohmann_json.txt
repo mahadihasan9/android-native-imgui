@@ -1,11 +1,6 @@
 name=nlohmann json
-repo=https://github.com/nlohmann/json
-branch=develop
-commit=v3.11.3
-update=false
 compile=header-only
 kind=library
 path=libs/nlohmann
-files=single_include/nlohmann/json.hpp
 includes=libs/nlohmann
 notes=JSON used by config and networking.

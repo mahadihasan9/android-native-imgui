@@ -1,9 +1,5 @@
 name=mbedTLS
-repo=https://github.com/Mbed-TLS/mbedtls
-branch=v2.28.10
-commit=2fc8413bfcb51354c8e679141b17b3f1a5942561
-update=false
-compile=source-glob
+compile=source-static
 kind=library
 path=libs/mbedtls
 sources=library/*.c

@@ -29,30 +29,12 @@ LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/ani/log.cpp \
     $(PROJECT_ROOT)/src/ani/terminal.cpp \
     $(PROJECT_ROOT)/src/ani/images.cpp \
-    $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp \
-    $(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c) \
     $(PROJECT_ROOT)/third_party/imgui/imgui.cpp \
     $(PROJECT_ROOT)/third_party/imgui/imgui_draw.cpp \
     $(PROJECT_ROOT)/third_party/imgui/imgui_tables.cpp \
     $(PROJECT_ROOT)/third_party/imgui/imgui_widgets.cpp \
     $(PROJECT_ROOT)/third_party/imgui/imgui_demo.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/backends/imgui_impl_opengl3.cpp \
-    $(PROJECT_ROOT)/libs/imgui-toggle/imgui_toggle.cpp \
-    $(PROJECT_ROOT)/libs/imgui-toggle/imgui_toggle_palette.cpp \
-    $(PROJECT_ROOT)/libs/imgui-toggle/imgui_toggle_presets.cpp \
-    $(PROJECT_ROOT)/libs/imgui-toggle/imgui_toggle_renderer.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyAsm.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyIOFile.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyMemOp.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyMemoryEx.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyMemoryMgr.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyPerfEvent.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyPtrValidator.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyScanner.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyTrace.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/KittyUtils.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/MemoryBackup.cpp \
-    $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/MemoryPatch.cpp
+    $(PROJECT_ROOT)/third_party/imgui/backends/imgui_impl_opengl3.cpp
 
 LOCAL_C_INCLUDES := \
     $(PROJECT_ROOT)/include \
@@ -60,15 +42,7 @@ LOCAL_C_INCLUDES := \
     $(PROJECT_ROOT)/third_party/imgui \
     $(PROJECT_ROOT)/third_party/imgui/backends \
     $(PROJECT_ROOT)/third_party/native_surface \
-    $(PROJECT_ROOT)/third_party/stb \
-    $(PROJECT_ROOT)/libs/kittymemoryex \
-    $(PROJECT_ROOT)/libs/keystone-compat \
-    $(PROJECT_ROOT)/libs/keystone/include \
-    $(PROJECT_ROOT)/libs/imgui-notify \
-    $(PROJECT_ROOT)/libs/imgui-toggle \
-    $(PROJECT_ROOT)/libs/mbedtls/include \
-    $(PROJECT_ROOT)/libs/nlohmann \
-    $(PROJECT_ROOT)/libs/simplemath/include
+    $(PROJECT_ROOT)/third_party/stb
 
 LOCAL_CPPFLAGS := \
     -O2 \
@@ -85,12 +59,5 @@ LOCAL_CPPFLAGS := \
 LOCAL_LDLIBS := -landroid -llog -lEGL -lGLESv3 -ldl -lz -lm
 LOCAL_LDFLAGS := -pie -fPIE -Wl,--gc-sections -Wl,--exclude-libs,ALL -s
 
-KEYSTONE_LIB := $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/$(TARGET_ARCH_ABI)/libkeystone.a
-ifneq ($(wildcard $(KEYSTONE_LIB)),)
-LOCAL_LDLIBS += $(KEYSTONE_LIB)
-LOCAL_C_INCLUDES += $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/includes
-else
-LOCAL_CPPFLAGS += -DkNO_KEYSTONE
-endif
-
+include $(PROJECT_ROOT)/libs/libraries.mk
 include $(BUILD_EXECUTABLE)

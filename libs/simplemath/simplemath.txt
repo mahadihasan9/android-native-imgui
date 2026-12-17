@@ -1,8 +1,4 @@
 name=Simple Math
-repo=
-branch=
-commit=
-update=false
 compile=source-glob
 kind=library
 path=libs/simplemath

@@ -1,8 +1,4 @@
 name=Dear ImGui
-repo=https://github.com/ocornut/imgui
-branch=master
-commit=f81df82ba56d69b58adf881525f1f0ca980c3677
-update=true
 compile=built-in
 kind=base
 path=third_party/imgui
