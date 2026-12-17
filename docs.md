@@ -22,7 +22,7 @@ are new to ImGui, read [ImGui in one page](#4-imgui-in-one-page) first.
 8. [Images embedded at build time](#8-images-embedded-at-build-time)
 9. [Every example explained](#9-every-example-explained)
 10. [Create a new window](#10-create-a-new-window)
-11. [Add an example or workspace](#11-add-an-example-or-workspace)
+11. [Add an example, workspace or AIDE project](#11-add-an-example-workspace-or-aide-project)
 12. [Add a new library](#12-add-a-new-library)
 13. [Add a new built-in function](#13-add-a-new-built-in-function)
 14. [Build system reference](#14-build-system-reference)
@@ -82,15 +82,20 @@ make NDK=/path/to/android-ndk
 make check        # prints the detected NDK and library status
 ```
 
-Create a new workspace or AIDE source file with an Exit button already wired:
+Create a new workspace file or AIDE project with an Exit button already wired:
 
 ```sh
 make add-file                  # choose Workspace or AIDE, then enter a name
-make add-file KIND=workspace NAME=demo
-make add-file KIND=aide NAME=demo
-make aide                      # list AIDE main, added files and examples
+make add-file KIND=workspace NAME=demo   # workspace/demo.cpp
+make add-file KIND=aide NAME=demo        # AIDE/jni/demo/ project folder
+make aide                      # list AIDE main, added projects and examples
 make aide ITEM=2               # build one AIDE list entry without prompting
 ```
+
+The workspace choice creates a single `workspace/<name>.cpp` compiled by CMake.
+The AIDE choice creates a separate `AIDE/jni/<name>/` folder containing
+`<name>.cpp`, `Android.mk` and `Application.mk`, built by ndk-build through
+`make aide` or `AIDE/build.sh`.
 
 CMake configures C++20; the AIDE/ndk-build module intentionally uses C++17
 (`-std=c++17`) for AIDE Plus compatibility. AIDE here means
@@ -147,9 +152,9 @@ adb push build/arm64-v8a/android-native-imgui /data/local/tmp/
 
 The menu and CMake target list update automatically when you add a `.cpp` file to
 `workspace/` or `examples/`. `make add-file` creates workspace files with the
-same automatic detection and creates AIDE files for the `make aide` list; every
-workspace, example, synced AIDE example and generated template includes an
-**Exit** button that calls `ani::requestExit()`.
+same automatic detection and creates an AIDE project folder for the `make aide`
+list; every workspace, example, synced AIDE example and generated template
+includes an **Exit** button that calls `ani::requestExit()`.
 
 ---
 
@@ -1066,17 +1071,17 @@ if (ImGui::BeginPopupModal("Confirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize
 
 ---
 
-## 11. Add an example or workspace
+## 11. Add an example, workspace or AIDE project
 
 The easiest path is `make add-file`. It asks whether the file belongs in the
-workspace (CMake build) or `AIDE/jni` (ndk-build/AIDE build), asks for a file
-name, creates the file with the MIT header, `ui_main()` and an **Exit** button,
-and reports the matching build command.
+workspace (CMake build) or AIDE (ndk-build build), asks for a file name, creates
+the template with the MIT header, `ui_main()` and an **Exit** button, and
+reports the matching build command.
 
 ```sh
 make add-file
-make add-file KIND=workspace NAME=demo
-make add-file KIND=aide NAME=demo
+make add-file KIND=workspace NAME=demo   # creates workspace/demo.cpp
+make add-file KIND=aide NAME=demo        # creates AIDE/jni/demo/
 ```
 
 You can also create the file manually:
@@ -1107,19 +1112,34 @@ Naming rules:
 | `workspace/main.cpp` | special | `build/<abi>/android-native-imgui` |
 | `workspace/anything.cpp` | any | `build/<abi>/android-native-imgui-anything` |
 | `examples/17_my_demo.cpp` | any | `build/<abi>/examples/example_17_my_demo` |
-| `AIDE/jni/anything.cpp` | any | `build/aide/<abi>/added/anything/libs/<abi>/android-native-imgui` |
+| `AIDE/jni/anything/` | `<name>.cpp`, `Android.mk`, `Application.mk` | `build/aide/<abi>/added/anything/libs/<abi>/android-native-imgui` |
 
 Workspace and example files compile with CMake and appear in the `make` menu,
-`make main` and the `make push` / `make run` file menu. AIDE files compile with
-ndk-build (`make aide`, or `AIDE/build.sh <abi> aide:<name>`) and appear in the
-`make aide` menu and the `make push` / `make run` file menu. Any unbuilt target
-selected from the push/run menu is built automatically first. Existing files are
-never overwritten by `make add-file`.
+`make main` and the `make push` / `make run` file menu. The AIDE choice creates
+a separate project folder `AIDE/jni/<name>/` containing:
+
+```text
+AIDE/jni/<name>/
+  <name>.cpp
+  Android.mk        copied from AIDE/jni/Android.mk with relative root adjusted
+  Application.mk    copied from AIDE/jni/Application.mk
+```
+
+The generated `Android.mk` changes `PROJECT_ROOT` to
+`$(abspath $(LOCAL_PATH)/../../..)` and its source entry to
+`$(ANI_PROJECT_DIR)/<name>.cpp`. It compiles with ndk-build (`make aide`, or
+`AIDE/build.sh <abi> aide:<name>`) and appears in the `make aide` menu and the
+`make push` / `make run` file menu. Any unbuilt target selected from the
+push/run menu is built automatically first. Existing files and project folders
+are never overwritten by `make add-file`.
 
 No Makefile or CMakeLists edit is needed for workspace or example files. CMake
-uses `CONFIGURE_DEPENDS` and the menu script globs the same directories. AIDE
-added files are discovered by the AIDE menu and built through the canonical
-`AIDE/jni/Android.mk` with `ANI_MAIN_FILE=<name>.cpp`.
+uses `CONFIGURE_DEPENDS` and the menu script globs the same directories. Added
+AIDE projects are discovered from `AIDE/jni/*/Android.mk` and built with their
+own copied module files. Their output lands in
+`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`; they are built
+from the command line (unlike the example projects, added project folders keep
+`Android.mk`/`Application.mk` next to the source, without a `jni/` subfolder).
 
 ---
 
@@ -1292,7 +1312,7 @@ changing metadata.
 `AIDE/jni/Android.mk` includes `$(PROJECT_ROOT)/libs/libraries.mk` before
 `include $(BUILD_EXECUTABLE)`, so the build flow in AIDE Plus is unchanged.
 
-### 12.5 Verify
+### 12.6 Verify
 
 ```sh
 make check     # validates metadata, files and generated wiring
@@ -1312,7 +1332,7 @@ it. The same example is ready to open in AIDE Plus at
 `AIDE/jni/example/18_simple_library`, and the default `AIDE/jni/main.cpp` also
 shows a `simplemath::sum()` line.
 
-### 12.6 Real examples in this repository
+### 12.7 Real examples in this repository
 
 - `libs/imgui-notify` — header-only, flattened from the upstream example folder.
 - `libs/imgui-toggle` — source-glob, four `.cpp` files.
@@ -1413,9 +1433,9 @@ make aide
 | `make main` | both workspace binaries only |
 | `make examples` | alias for `make all` |
 | `make build TARGET=<target>` | build one CMake target |
-| `make add-file` | create a new workspace or AIDE source file interactively |
+| `make add-file` | create a new workspace file or AIDE project interactively |
 | `make add-file KIND=workspace NAME=x` | create `workspace/x.cpp` without prompting |
-| `make add-file KIND=aide NAME=x` | create `AIDE/jni/x.cpp` without prompting |
+| `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/` project with `x.cpp`, `Android.mk`, `Application.mk` without prompting |
 | `make allcpu` | workspace binaries for all four ABIs |
 | `make ABI=x86_64` | select a different ABI |
 | `make JOBS=2` | limit parallel jobs |
@@ -1429,6 +1449,28 @@ make aide
 | `make clean` | remove build output |
 | `make help` | print the target summary |
 
+### AIDE Plus / ndk-build projects
+
+AIDE here means [AIDE Plus](https://t.me/aideplus); it is only used as an
+on-device C++/ndk-build front-end, and there is no APK, Java layer or Gradle
+project. `AIDE/build.sh <abi> [target]` runs ndk-build directly, with all output
+under `build/aide/<abi>/`.
+
+| Location | Structure | How it is built | Output |
+| --- | --- | --- | --- |
+| Default AIDE project (open `AIDE/` in the app) | `jni/Android.mk`, `jni/Application.mk`, `jni/main.cpp` | AIDE app or `make aide` (item 1) | `build/aide/<abi>/libs/<abi>/android-native-imgui` |
+| Added AIDE project (`make add-file` → AIDE) | `AIDE/jni/<name>/` with `<name>.cpp`, `Android.mk`, `Application.mk` | `make aide` (list entry `AIDE · <name>`) or `AIDE/build.sh <abi> aide:<name>` | `build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui` |
+| Synced example project (open `AIDE/jni/example/<name>` in the app) | `jni/Android.mk`, `jni/Application.mk`, `jni/main.cpp` | AIDE app or `make aide` (list entry `Example ...`) | `build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui` |
+
+The canonical module is `AIDE/jni/Android.mk`; `scripts/sync_aide_examples.sh`
+copies it into every example project with the relative root adjusted. After
+editing the canonical module or any `examples/*.cpp`, run that script (library
+install/remove already runs it). Added AIDE projects are generated directly
+from the canonical files and use `ANI_PROJECT_DIR := .` with their own
+`<name>.cpp`. Do not guard `LOCAL_PATH := $(call my-dir)` with `ifndef`; AIDE
+pre-defines `LOCAL_PATH`, and the guard breaks source paths. See
+[AIDE/README.md](AIDE/README.md) for in-app steps and troubleshooting.
+
 ### Output layout
 
 ```text
@@ -1439,7 +1481,7 @@ build/<abi>/examples/example_XX_name                      examples
 build/<abi>/generated/embedded_images.cpp                 generated image registry
 build/<abi>/generated/embedded_certs.cpp                  generated CA bundle
 build/aide/<abi>/libs/<abi>/                              make aide main output
-build/aide/<abi>/added/<name>/libs/<abi>/                 make aide added-file output
+build/aide/<abi>/added/<name>/libs/<abi>/                 make aide added project output
 build/aide/<abi>/examples/<name>/libs/<abi>/              make aide example output
 ```
 
@@ -1563,11 +1605,11 @@ points next to the binary.
 ### AIDE build fails after adding a source file
 
 Add new engine sources to `AIDE/jni/Android.mk`. AIDE/ndk-build does not glob
-`src/ani/*.cpp` automatically. User UI files under `AIDE/jni/<name>.cpp` are
-separate executables and are selected from the `make aide` list; build them
-with `make aide` or `AIDE/build.sh <abi> aide:<name>`. If an example source
-changed, run `./scripts/sync_aide_examples.sh` so its AIDE project copy is
-updated.
+`src/ani/*.cpp` automatically. User projects under `AIDE/jni/<name>/` are
+separate executables with their own `Android.mk`, `Application.mk` and
+`<name>.cpp`; select them from the `make aide` list, or build with
+`make aide` / `AIDE/build.sh <abi> aide:<name>`. If an example source changed,
+run `./scripts/sync_aide_examples.sh` so its AIDE project copy is updated.
 
 ### Keystone archive is missing
 
@@ -1592,11 +1634,11 @@ binary for the device ABI. `adb shell getprop ro.product.cpu.abi` prints the ABI
 ```text
 android-native-imgui/
   CMakeLists.txt              root build, NDK detection, targets, embed steps
-  Makefile                    menu, all, main, allcpu, aide, check, clean
-  README.md                   short project overview
+  Makefile                    menu, all, main, allcpu, aide, add-file, push, run, check, clean
+  README.md                   visual overview and quick reference
   docs.md                     this guide
-  note.md                     developer hand-off notes
-  docs/                       preview images
+  note.md                     developer / AI-agent hand-off notes
+  docs/                       preview images and example screenshots
   assets/
     images/                   embedded PNG/JPG samples
     certs/ca-bundle.pem       embedded Mozilla CA bundle
@@ -1642,20 +1684,27 @@ android-native-imgui/
   workspace/
     main.cpp                  toggle + notify workspace
     tmp.cpp                   pure ImGui scratch workspace
+    jni/Android.mk            wrapper that builds workspace/main.cpp in AIDE
+    jni/Application.mk        wrapper for the workspace AIDE project
   examples/                   18 standalone examples
   docs/screenshots/           one screenshot per example for the README
   scripts/
+    colors.sh                 shared terminal banner, color and status helpers
     find_ndk.sh               NDK detection
     menu.sh                   interactive CMake menu
     aide_menu.sh              interactive AIDE/ndk-build menu
-    add_file.sh               creates workspace or AIDE source files
-    push_run.sh               device/binary selection, push and run
+    add_file.sh               creates a workspace file or AIDE project folder
+    push_run.sh               target/device selection, auto-build, push and run
     libraries.py              metadata validator and wiring generator
     sync_aide_examples.sh     copies canonical module into AIDE examples
     check.sh                  environment and readiness report
   AIDE/                       ndk-build project
+    build.sh                  command-line ndk-build wrapper
+    jni/Android.mk            canonical BUILD_EXECUTABLE module
+    jni/Application.mk        ABI, platform, STL and flags
     jni/main.cpp              default AIDE UI
-    jni/example/<name>/       one AIDE project per example
+    jni/<name>/               added AIDE project (cpp + Android.mk + Application.mk)
+    jni/example/<name>/jni/   one openable AIDE project per example
 ```
 
 ### Runtime flow

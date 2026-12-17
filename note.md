@@ -1,14 +1,190 @@
 # Project note: android-native-imgui
 
-This file is the hand-off document for the next developer or AI agent. It
-describes what exists, how it fits together, what is verified, what is not, and
-where to continue.
+> **Audience:** the next human developer or AI coding agent working on this
+> repository. This is the maintainer hand-off: what exists, what is verified,
+> how the pieces fit together, what must not be broken, and exact recipes for
+> changing the project.
+>
+> For user-facing material see [README.md](README.md) (visual overview and quick
+> reference), [docs.md](docs.md) (beginner guide from zero) and
+> [AIDE/README.md](AIDE/README.md) (AIDE Plus / ndk-build details). If this file
+> or any doc disagrees with the code, trust the code and update the doc in the
+> same change.
+
+**Contents:** [0. Orientation](#0-orientation-for-humans-and-ai-agents) ·
+[1. Goal](#1-goal) · [2. Status](#2-current-status) ·
+[3. Layout](#3-repository-layout) · [4. Build system](#4-build-system) ·
+[5. Runtime flow](#5-runtime-flow) · [6. Input path](#6-input-path) ·
+[7. Public API](#7-public-api) · [8. Config](#8-config) ·
+[9. Libraries](#9-libraries-and-metadata) · [10. Gotchas](#10-gotchas-and-known-issues) ·
+[11. Change recipes](#11-change-recipes) · [12. Device tests](#12-device-test-checklist) ·
+[13. Roadmap](#13-roadmap-ideas) · [14. Verification / commands](#14-verification-matrix-and-quick-commands) ·
+[15. Style rules](#15-style-rules-and-license)
+
+## 0. Orientation for humans and AI agents
+
+### 0.1 Quick mental model
+
+`android-native-imgui` compiles one standalone rooted-Android executable per
+ABI. The entire application UI is a single user function, `void ui_main()`,
+called about 60 times per second by the engine in `src/ani/engine.cpp`. The
+engine owns the Android surface, OpenGL ES 3 context, Dear ImGui context, touch
+and keyboard input, on-screen keyboard, fonts, config, HTTP/HTTPS, memory
+patching and terminal helpers.
+
+- **CMake build** (desktop host cross-compiling for Android): entry
+  `CMakeLists.txt`, library wiring from `libs/libraries.cmake`, UI sources
+  globbed from `workspace/*.cpp` and `examples/*.cpp`, binaries under
+  `build/<abi>/`.
+- **AIDE Plus / ndk-build** (on-device native build): canonical module
+  `AIDE/jni/Android.mk` + `AIDE/jni/Application.mk`, library wiring from
+  `libs/libraries.mk`, default UI `AIDE/jni/main.cpp`, synced example projects
+  under `AIDE/jni/example/<name>/jni/`, added projects under
+  `AIDE/jni/<name>/`, command-line output under `build/aide/<abi>/`.
+- **No APK, no Java/Kotlin layer, no Gradle.** AIDE is used only as a native
+  C++/ndk-build front-end for `BUILD_EXECUTABLE`.
+- **Libraries are metadata-driven.** `libs/*/*.txt` plus
+  `libs/install.sh` / `libs/remove.sh` regenerate both build systems and resync
+  AIDE examples. Never wire a library by hand into `CMakeLists.txt` or
+  `AIDE/jni/Android.mk`.
+- **Keystone is prebuilt only.** Archives live at
+  `libs/keystone/libs-android/<abi>/libkeystone.a` for all four ABIs.
+
+### 0.2 Documentation map
+
+| File | Purpose |
+| --- | --- |
+| `README.md` | Visual overview, quick start, command tables, built-in summary, screenshots, support links |
+| `docs.md` | Beginner guide: how a frame works, ImGui from zero, every built-in, every example, library recipe, FAQ |
+| `AIDE/README.md` | AIDE Plus project layout, in-app build steps, ndk-build wrapper and troubleshooting |
+| `note.md` | This file: internals, invariants, change recipes, verification checklist and known gotchas |
+
+### 0.3 Start-of-session checklist
+
+Run these before editing anything:
+
+```sh
+git status --short
+git log --oneline -5
+make check
+```
+
+`make check` is fast and validates the environment, NDK detection, metadata,
+paths and generated wiring (82 checks at the last update). It does **not**
+compile code. After changes, run the relevant real builds from
+[section 14](#14-verification-matrix-and-quick-commands).
+
+### 0.4 Where to go for a change
+
+| I want to... | Edit | Then |
+| --- | --- | --- |
+| Change the menu UI | `workspace/main.cpp`, `workspace/tmp.cpp`, or a `workspace/<name>.cpp` | `make main` or `make ITEM=n` |
+| Add a workspace UI | `make add-file` (choose Workspace) or create `workspace/<name>.cpp` | `make` menu picks it up automatically |
+| Add an AIDE project | `make add-file` (choose AIDE) or `KIND=aide NAME=<name>` | `make aide`, then select `AIDE · <name>` |
+| Add or edit an example | `examples/NN_name.cpp` | `make all`; run `./scripts/sync_aide_examples.sh` for AIDE copies |
+| Add a built-in function | `include/ani/ani.h`, `src/ani/*.cpp`, `CMakeLists.txt`, `AIDE/jni/Android.mk` | `make main`, `make aide`, docs |
+| Add/remove a library | `libs/<name>/<name>.txt` and sources | `cd libs && ./install.sh <name>/<name>.txt` (or `./remove.sh <name>`) |
+| Change AIDE project wiring | `AIDE/jni/Android.mk` / `AIDE/jni/Application.mk` | `./scripts/sync_aide_examples.sh`, then `make aide` |
+| Change build menus or push/run flow | `Makefile`, `scripts/menu.sh`, `scripts/aide_menu.sh`, `scripts/add_file.sh`, `scripts/push_run.sh`, `AIDE/build.sh` | test with fake adb or real device |
+| Change embedded assets | `assets/images/`, `assets/certs/ca-bundle.pem`, `cmake/*.cmake` | `make all` (CMake only; AIDE has no embed step) |
+| Change CI or releases | `.github/workflows/build.yaml` | check four ABIs and artifact names |
+
+### 0.5 Current feature snapshot
+
+These behaviors are implemented and verified in the current tree:
+
+- `make` lists workspaces and examples and builds one item or all.
+- `make add-file` asks for **workspace** or **AIDE**, validates the name, never
+  overwrites, and creates an **Exit** button template:
+  - Workspace: `workspace/<name>.cpp` with CMake target
+    `android-native-imgui-<name>`.
+  - AIDE: a separate project folder `AIDE/jni/<name>/` containing
+    `<name>.cpp`, `Android.mk` and `Application.mk`, generated from the
+    canonical AIDE files like the example projects (relative root and source
+    name adjusted).
+- `make aide` shows a menu with AIDE main, every added AIDE project, and all 18
+  synced AIDE examples; `ITEM=n` or `ITEM=0` works non-interactively.
+- `make push` and `make run` first show the file menu (workspace files,
+  examples, AIDE main, added AIDE projects, AIDE examples), auto-build the
+  selected target if its binary is missing, then select a device, push to
+  `/data/local/tmp/<key>`, `chmod 755` and (for `run`) launch with `su -c`.
+- Every workspace, example, synced AIDE example, default AIDE UI and generated
+  template has an **Exit** button calling `ani::requestExit()`.
+- Library wiring comes only from metadata via `libs/install.sh` /
+  `libs/remove.sh`; Keystone is linked from prebuilt archives only.
+
+### 0.6 Hard rules and invariants
+
+Do not break these without a deliberate, documented design change:
+
+1. **Standalone native executable only.** Rooted Android, `BUILD_EXECUTABLE` /
+   CMake, no APK/APK project, no Java/Kotlin/Gradle, no dependency on an app
+   package for the engine.
+2. **No code comments except the MIT license header** in project-authored
+   source, build and script files. Third-party code keeps its own headers and
+   licenses and is not reformatted.
+3. **Keep the license header** at the top of every project-authored file:
+   `Copyright (c) 2026 Mahadi Bin Iqbal / islammdmahadi943@gmail.com / MIT License`.
+4. **Never hand-wire libraries** in `CMakeLists.txt` or `AIDE/jni/Android.mk`.
+   Add/change metadata, then run `libs/install.sh` or `libs/remove.sh`; those
+   regenerate `libs/libraries.cmake` and `libs/libraries.mk` and run
+   `scripts/sync_aide_examples.sh`.
+5. **Keystone is never compiled from source.** Use the committed prebuilt
+   archives and public headers under `libs/keystone`; both build systems link
+   the archive for the selected ABI.
+6. **AIDE module rules.**
+   - Every AIDE `Android.mk` starts with an unconditional
+     `LOCAL_PATH := $(call my-dir)`. Never wrap it in `ifndef LOCAL_PATH`;
+     AIDE pre-defines `LOCAL_PATH` before reading the module.
+   - Use `ANI_PROJECT_DIR` for project-relative source paths and keep it
+     relative (`.` inside a project's `jni/` or added project folder).
+7. **C++ standard split.** CMake builds C++20; AIDE/ndk-build intentionally
+   uses `-std=c++17`. Keep shared engine, library and workspace code compatible
+   with both (avoid C++20-only library features in shared code).
+8. **Generated AIDE examples are copies.** Edit `examples/*.cpp` or the
+   canonical `AIDE/jni/Android.mk` / `AIDE/jni/Application.mk`, then run
+   `./scripts/sync_aide_examples.sh`. Do not hand-edit synced copies as the
+   source of truth.
+9. **Do not store credentials.** Never commit tokens, passwords, or put them in
+   git remote URLs/config. If authentication is needed, use a temporary helper
+   (for example `GIT_ASKPASS`) and remove it afterward.
+10. **Do not add libcurl/cpr or another TLS stack.** The HTTP client is
+    in-house in `src/ani/net.cpp`; HTTPS uses the vendored mbedTLS tree.
+11. **Do not manually call `ImFontAtlas::Build()`.** ImGui 1.93 builds fonts on
+    demand after the OpenGL3 backend sets
+    `ImGuiBackendFlags_RendererHasTextures`.
+12. **Keep `style.TouchExtraPadding = (0, 0)`** unless the resize border is
+    reduced at the same time; otherwise the top border steals taps from the
+    collapse button.
+13. **Keep docs in sync with behavior.** When a command, output path, API,
+    layout or limit changes, update `README.md`, `docs.md`,
+    `AIDE/README.md`, this file and `Makefile` help together.
+14. **Do not hard-code `/data/local/tmp` inside the binary.** Config and asset
+    paths come from the executable location; `/data/local/tmp` is only the
+    build-script push destination.
+
+### 0.7 Definition of done
+
+Before calling a change complete:
+
+- [ ] Relevant builds pass: `make main`, `make all`, `make aide ITEM=0`, or the
+      targeted command for the change.
+- [ ] `make check` passes.
+- [ ] New behavior was tested (menu/script/device as applicable).
+- [ ] No stale file paths, flat AIDE references or old API names remain in docs
+      (`grep` the docs for the old name).
+- [ ] Generated files are consistent (`libs/libraries.cmake`,
+      `libs/libraries.mk`, `AIDE/jni/example/*` after sync).
+- [ ] `git diff --check` passes and no secrets/artifacts are staged.
+
+---
 
 ## 1. Goal
 
 `android-native-imgui` is a standalone rooted-Android executable. You write one
-function, `void ui_main()`, in `workspace/main.cpp`. Everything needed to show
-and drive an ImGui menu is linked into the executable:
+function, `void ui_main()`, in `workspace/main.cpp` (or any workspace/example
+source). Everything needed to show and drive an ImGui menu is linked into the
+executable:
 
 - Dear ImGui (base, not a library) with an OpenGL ES 3 backend
 - Surface creation on top of SurfaceFlinger through `ANativeWindowCreator`
@@ -19,6 +195,7 @@ and drive an ImGui menu is linked into the executable:
 - toast notifications, animated toggles
 - KittyMemoryEx with Keystone assembler (`patchWithAsm`)
 - AIDE / ndk-build files
+- an **Exit** button convention using `ani::requestExit()`
 
 The binary is PIE with static C++ and static third-party code. It cannot be
 fully static because Android graphics is reached through `dlopen`/system
@@ -26,36 +203,51 @@ libraries.
 
 ## 2. Current status
 
-Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
+### 2.1 Done and verified on the Linux host
 
-- `make` opens the interactive build menu; 0 builds everything, 1..N builds one
-  item
-- `make add-file` creates a new `workspace/<name>.cpp` (CMake) or
-  `AIDE/jni/<name>.cpp` (ndk-build) template with an Exit button; new workspace
-  files appear in `make`, and new AIDE files appear in the `make aide` list
-- all workspaces, examples, synced AIDE examples and the default AIDE UI have an
-  Exit button calling `ani::requestExit()`
-- `make all` builds both workspaces and all 18 examples
-- `make main` builds `android-native-imgui` and `android-native-imgui-tmp`
+Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
+
+- `make` opens the interactive build menu; `0` builds everything, `1..N` builds
+  one item.
+- `make add-file` creates `workspace/<name>.cpp` or a separate AIDE project
+  folder `AIDE/jni/<name>/` with `<name>.cpp`, `Android.mk` and `Application.mk`
+  (copied like the example projects with relative root/source adjusted), all
+  with an Exit button. New workspace files appear in `make`; new AIDE projects
+  appear in `make aide`.
+- `make add-file KIND=workspace NAME=<name>` and
+  `make add-file KIND=aide NAME=<name>` work without prompts; invalid names are
+  rejected and existing files/folders are never overwritten.
+- All workspaces, examples, synced AIDE examples and the default AIDE UI have an
+  Exit button calling `ani::requestExit()`.
+- `make all` builds both workspaces and all 18 examples.
+- `make main` builds `android-native-imgui` and
+  `android-native-imgui-tmp` (plus any added workspace files).
 - `make push` / `make run` first show a file menu like `make` (workspace,
-  examples, added files and AIDE targets), build the selected target if it is
-  not built yet, then select an adb device, push to `/data/local/tmp/` and
-  chmod 755; `make run` launches with `su -c`
-- `make check` reports ready and prints the auto-detected NDK path
+  examples, added workspace files, AIDE projects and AIDE targets), build the
+  selected target if it is not built yet, then select an adb device, push to
+  `/data/local/tmp/<key>` and `chmod 755`; `make run` launches with `su -c`.
+  Tested with workspace, AIDE added project and example targets, including
+  auto-build of a missing output.
+- `make check` reports ready and prints the auto-detected NDK path; last run
+  passed 82/82 checks.
 - Prebuilt Keystone archives for all four ABIs and public headers live in
   `libs/keystone`; both CMake and AIDE link them directly with no Keystone
-  source compile
+  source compile.
 - `libs/install.sh <lib>/<lib>.txt` and `libs/remove.sh <lib>` update
   `libs/libraries.cmake` and `libs/libraries.mk` automatically for main,
-  workspace, CMake examples and AIDE examples
-- all four ABIs build: arm64-v8a, armeabi-v7a, x86, x86_64
-- `make aide` opens the AIDE/ndk-build menu list (AIDE main, added AIDE files,
-  all AIDE examples); selected builds land under `build/aide/<abi>/`
-- `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts
-- `readelf -d` shows only Android system libraries as runtime dependencies
-- `docs.md` is the beginner guide; README links every support section
+  workspace, CMake examples and AIDE examples.
+- All four ABIs build: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` (CI builds
+  them on every push to `main`).
+- `make aide` opens the AIDE/ndk-build menu list (AIDE main, added AIDE
+  projects, all AIDE examples); selected builds land under `build/aide/<abi>/`.
+- `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts.
+- `readelf -d` shows only Android system libraries as runtime dependencies.
+- `docs.md` is the beginner guide; `README.md` links every support section;
+  `AIDE/README.md` covers the AIDE app workflow.
 
-Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
+### 2.2 Verified on real hardware
+
+Tested on a rooted Android 12 (API 31) device, `arm64-v8a`, 720x1612:
 
 - surface creation and the OpenGL ES 3 loop
 - touch input through evdev and the uinput passthrough
@@ -72,29 +264,44 @@ Tested on a real device (Android 11 / API 31, arm64-v8a, 720x1612, rooted):
   (certificate verification, SNI, redirects)
 - font loading with the dynamic ImGui texture API; no `ImFontAtlas::Build()`
   errors
+- `make push ABI=arm64-v8a BINARY=main` on a real adb device
 
-Not verified:
+Tested on rooted Android 17 (API 37), `arm64-v8a`: version detection, `libgui`
+probing (logcat reported `Android version: 17` and `mirrorSurface API arity: 3`),
+surface creation, OpenGL ES rendering, input startup and the default AIDE module
+binary.
+
+### 2.3 Not verified / known gaps
 
 - Orientation behaviour on landscape-first devices is still unverified (see
-  10.6).
-- Android 17 hardware is not available here; the Android 16 QPR and Android 17
-  `libgui` symbol paths are implemented against AOSP `android16-qpr*` and
-  `android17-release` and covered by host tests for the version helpers.
+  section 10.6).
+- Android 17 hardware here covered startup/rendering/input; full parity of every
+  example on every OEM ROM is not guaranteed.
+- Android 16 QPR and Android 17 `libgui` symbol paths are implemented against
+  AOSP `android16-qpr*` and `android17-release` and covered by host tests for
+  the version helpers.
 - AIDE builds do not run the CMake embed steps, so embedded images and the
   bundled CA fall back at runtime there.
+- AIDE app was tested with a specific AIDE Plus version; other versions may
+  differ in project type or UI wording.
+- On-screen keyboard limitations: no long-press repeat (except backspace), no
+  cursor-drag selection, ASCII plus symbol table, no IME composition, no
+  clipboard.
 
 ## 3. Repository layout
 
-```
+```text
 android-native-imgui/
   CMakeLists.txt              root build, NDK detection, libraries, targets
   Makefile                    menu / all / main / allcpu / aide / add-file / push / run / check / clean
-  README.md                   user-facing overview and support links
+  README.md                   visual overview and quick reference
   docs.md                     beginner guide: ImGui, built-ins, examples, FAQ
-  docs/                       preview screenshots for README
-  note.md                     this file
+  note.md                     this maintainer hand-off
   LICENSE                     MIT
   .gitignore
+
+  .github/workflows/
+    build.yaml                CI: all four ABIs, artifacts, tag releases
 
   assets/
     images/                   PNG/JPG samples embedded at build time
@@ -102,10 +309,12 @@ android-native-imgui/
   cmake/
     embed_images.cmake        assets/images -> generated/embedded_images.cpp
     embed_certs.cmake         assets/certs -> generated/embedded_certs.cpp
+
   include/ani/
-    ani.h                     umbrella public header
+    ani.h                     umbrella public header and built-ins
     net.h                     HTTP/HTTPS client API
     keyboard.h                keyboard API
+
   src/
     entry.cpp                 main(), calls ani::run()
     ani/
@@ -128,14 +337,19 @@ android-native-imgui/
     tmp.cpp                   scratch pure ImGui design; defines ui_main()
     jni/Android.mk            wrapper that includes AIDE/jni/Android.mk
     jni/Application.mk        wrapper that includes AIDE/jni/Application.mk
+    <name>.cpp                added workspace files from make add-file or manual copy
 
   AIDE/
-    README.md                 AIDE / ndk-build notes
+    README.md                 AIDE Plus / ndk-build notes
     build.sh                  command-line ndk-build wrapper
     jni/Android.mk            canonical BUILD_EXECUTABLE definition
     jni/Application.mk        ABI, platform, STL, flags
     jni/main.cpp              default AIDE executable UI
-    jni/example/<name>/jni/   one standalone AIDE project per example
+    jni/<name>/               added AIDE project created by make add-file:
+      <name>.cpp                own entry source with Exit button
+      Android.mk                copied module with relative root/source adjusted
+      Application.mk            copied ABI/platform/STL/flags
+    jni/example/<name>/jni/   one synced, standalone, AIDE-openable project per example
 
   examples/
     01_hello_menu.cpp ... 18_simple_library.cpp
@@ -143,10 +357,11 @@ android-native-imgui/
 
   docs/
     preview-main.png          README screenshots
+    preview-images.png        embedded-image example screenshot
     screenshots/              one screenshot per example
 
   third_party/
-    imgui/                    Dear ImGui + imgui.txt metadata
+    imgui/                    Dear ImGui 1.93 + imgui.txt metadata
     native_surface/           ANativeWindowCreator.h (vendored, patched)
     stb/                      stb_image.h
 
@@ -165,20 +380,20 @@ android-native-imgui/
     simplemath/               demo library for example 18
 
   scripts/
+    colors.sh                 shared terminal banner/color/status helpers
     find_ndk.sh               prints the auto-detected NDK path
     menu.sh                   interactive 0..N CMake build menu
     aide_menu.sh              interactive AIDE/ndk-build menu list
-    add_file.sh               creates a workspace or AIDE source template
-    push_run.sh               device/binary selection, push, chmod and run
+    add_file.sh               creates workspace file or AIDE project folder
+    push_run.sh               target/device selection, auto-build, push and run
     libraries.py              metadata parser/validator and wiring generator
     sync_aide_examples.sh     copies canonical module into AIDE example projects
-    check.sh                  environment, NDK, metadata, compile-rule report
-
-  .github/workflows/
-    build.yaml                CI: all four ABIs, artifacts, tag releases
+    check.sh                  environment, NDK, metadata, wiring report
 ```
 
-`cmake/` contains the two embed scripts; it is no longer empty.
+Ignored runtime/build outputs include `/build/`, `/build-*/`, `/dist/`,
+`AIDE/libs/`, `AIDE/obj/`, `AIDE/jni/<name>/{libs,obj}/`, workspace `libs/obj`,
+`config/` directories and local editor files (see `.gitignore`).
 
 ## 4. Build system
 
@@ -199,70 +414,132 @@ android-native-imgui/
 
 The first directory containing `build/cmake/android.toolchain.cmake` wins. The
 `Makefile` stores it in `NDK`, exports `ANDROID_NDK_HOME` and
-`ANDROID_NDK_ROOT`, and prints it from `make ndk`, `make check` and the menu.
+`ANDROID_NDK_ROOT`, and prints it from `make ndk`, `make check` and the menus.
 Override with `make NDK=/path/to/ndk`. `CMakeLists.txt` has the same fallback
 list plus `-DANI_NDK=...`, and assigns `CMAKE_TOOLCHAIN_FILE` before `project()`,
 which is the portable way to start an Android cross build without a wrapper
 toolchain file.
 
-`ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`.
+Defaults: `ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`,
+`CMAKE_BUILD_TYPE=Release`, position-independent code.
 
-### 4.2 Interactive menu
+### 4.2 Menus and helper scripts
 
-`make` with no target runs `scripts/menu.sh`, which globs `workspace/*.cpp` and
-`examples/*.cpp`, prints a numbered list, and reads 0..N:
+`make` (no target) runs `scripts/menu.sh` (ABI, jobs, optional `ITEM`). It globs
+`workspace/*.cpp` (fixed order `main.cpp`, `tmp.cpp`, then extra files sorted)
+and `examples/*.cpp` sorted, prints a numbered list, and reads `0..N`:
 
 - 0 builds every workspace and every example through `make all`
 - 1 builds only `workspace/main.cpp`
 - 2 builds only `workspace/tmp.cpp`
-- 3..N build one example each through `make build TARGET=...`
+- 3..N build one entry each through `make build TARGET=...`
 
 `make ITEM=n` does the same without prompting. When stdin is not a terminal,
-the menu selects 0. Adding a workspace or example file automatically adds a menu
-entry and a CMake target; no list needs editing.
+the menu selects 0. Adding a workspace or example file automatically adds a
+menu entry and a CMake target; no list needs editing.
+
+`make add-file` runs `scripts/add_file.sh` (or non-interactively
+`make add-file KIND=workspace|aide NAME=<name>`):
+
+- Prompts for location `1` Workspace or `2` AIDE and a file name.
+- Validates names with `^[A-Za-z0-9][A-Za-z0-9_-]*$` and strips a typed `.cpp`.
+- Workspace: creates `workspace/<name>.cpp` (MIT header, `ui_main()`, Exit
+  button, `SetNextWindowPos` template); target is `android-native-imgui-<name>`.
+- AIDE: creates folder `AIDE/jni/<name>/` containing `<name>.cpp`,
+  `Android.mk` and `Application.mk`. `Android.mk` is generated from the
+  canonical `AIDE/jni/Android.mk` with `PROJECT_ROOT` changed to
+  `$(abspath $(LOCAL_PATH)/../../..)`, the `ANI_PROJECT_DIR` guard replaced by
+  plain `ANI_PROJECT_DIR := .`, and `$(ANI_PROJECT_DIR)/main.cpp` replaced by
+  `$(ANI_PROJECT_DIR)/<name>.cpp`. `Application.mk` is copied from
+  `AIDE/jni/Application.mk`.
+- Refuses to overwrite an existing workspace file or AIDE project folder.
+- Prints the created path, target and next build/push command.
+
+`make aide` runs `scripts/aide_menu.sh` (ABI, jobs, optional `ITEM`). It lists:
+
+- item 1: `AIDE main (AIDE/jni/main.cpp)`, target `main`
+- one item per `AIDE/jni/*/Android.mk`: `AIDE · <name>`, target `aide:<name>`
+  (discovered by glob, so `make add-file` projects appear automatically)
+- one item per `AIDE/jni/example/*/jni/Android.mk`: `Example <name>`, target
+  `example:<name>`
+
+Item 0 runs `AIDE/build.sh <abi> all <jobs>` which builds AIDE main, every added
+project and every example. With no terminal, `make aide` selects item 1.
+`AIDE/build.sh` accepts `<abi> [all|main|aide:<name>|example:<name>] [jobs]`:
+
+- main uses `NDK_PROJECT_PATH=$ROOT/AIDE`, `APP_BUILD_SCRIPT=$ROOT/AIDE/jni/Android.mk`,
+  `NDK_APPLICATION_MK=$ROOT/AIDE/jni/Application.mk`
+- added project `<name>` uses `NDK_PROJECT_PATH=$ROOT/AIDE/jni/<name>`,
+  `APP_BUILD_SCRIPT=.../Android.mk`, `NDK_APPLICATION_MK=.../Application.mk`
+- example `<name>` uses `NDK_PROJECT_PATH=$ROOT/AIDE/jni/example/<name>`,
+  makefiles inside its `jni/` folder
+
+`make push` / `make run` run `scripts/push_run.sh <mode> <abi> <build-dir> [device] [binary] [jobs]`:
+
+1. Builds a file list in this order: workspace files (main = `android-native-imgui`,
+   tmp = `android-native-imgui-tmp`, extras = `android-native-imgui-<stem>`),
+   CMake examples (`example_<stem>`), AIDE main (`aide-main`), added AIDE
+   projects (`aide-<stem>`), AIDE examples (`aide-example_<stem>`). Missing
+   binaries are marked `[not built]`.
+2. Selects a target first: interactive number prompt, or `BINARY=` as a number,
+   key, relative path or friendly alias (`main`/`tmp`, `aide:<name>`,
+   `example:<name>`, `aide-example:<name>`, plus `aide-main`). With no terminal,
+   `BINARY=` is required.
+3. If the selected binary is missing, auto-builds it first: CMake targets via
+   `make build TARGET=...`, AIDE targets via `AIDE/build.sh <abi> <target>`.
+4. Runs `adb devices -l` (adb resolved from `ADB=` override, `PATH`,
+   `ANDROID_HOME/platform-tools`, `ANDROID_SDK_ROOT/platform-tools`,
+   `~/Android/Sdk/platform-tools`, `~/android-sdk/platform-tools`,
+   `~/Library/Android/sdk/platform-tools`, Termux `$PREFIX/bin/adb`). Lists
+   usable devices with market/model name, serial, Android release/API and ABI;
+   unavailable states are shown but cannot be selected. Prompt when multiple
+   usable devices exist; `DEVICE=<serial>` skips the prompt. With no terminal
+   and multiple devices, `DEVICE=` is required.
+5. Pushes to `/data/local/tmp/<key>`, runs `chmod 755`, prints the manual
+   `su -c` command for `push`, or runs `adb shell "su -c <remote>"` for `run`.
+
+Device/table labels in the selectors: workspace entries use
+`Workspace 1 - Toggle + notify design` / `Workspace 2 - tmp.cpp (pure ImGui
+scratch)` / `Workspace - <stem>`, examples `Example <stem>`, AIDE main
+`AIDE main (AIDE/jni/main.cpp)`, added projects `AIDE - <stem>`, AIDE examples
+`AIDE example <stem>`.
 
 ### 4.3 Output layout
 
-Every ABI has its own build directory. The executables are written directly
-into that directory:
+Every ABI has its own build directory. CMake executables are written directly
+into that directory; AIDE command-line outputs live under `build/aide/<abi>/`:
 
-```
-build/<abi>/android-native-imgui
-build/<abi>/android-native-imgui-<workspace>
-build/<abi>/examples/example_<name>
-build/<abi>/examples-build/          CMake files for the examples subproject
-build/aide/<abi>/libs/<abi>/android-native-imgui
-build/aide/<abi>/obj/
+```text
+build/<abi>/android-native-imgui                          workspace/main.cpp
+build/<abi>/android-native-imgui-tmp                      workspace/tmp.cpp
+build/<abi>/android-native-imgui-<name>                   workspace/<name>.cpp
+build/<abi>/examples/example_<name>                       examples/<name>.cpp
+build/<abi>/generated/embedded_images.cpp                 generated image registry
+build/<abi>/generated/embedded_certs.cpp                  generated CA bundle
+build/<abi>/examples-build/                               CMake internals for examples subproject
+build/aide/<abi>/obj/                                     AIDE main objects
+build/aide/<abi>/libs/<abi>/android-native-imgui          AIDE main output
+build/aide/<abi>/added/<name>/obj/
+build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui   added AIDE project output
+build/aide/<abi>/examples/<name>/obj/
+build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui AIDE example output
 ```
 
-`CMakeLists.txt` globs `workspace/*.cpp` and creates one executable per file.
-`workspace/main.cpp` maps to `android-native-imgui`; every other workspace maps
+When building inside the AIDE app itself (not `make aide`), ndk-build writes
+`libs/` and `obj/` inside the opened project (`AIDE/libs/`,
+`AIDE/jni/example/<name>/libs/`); those folders are git-ignored.
+
+`CMakeLists.txt` globs `workspace/*.cpp` and creates one executable per file;
+`workspace/main.cpp` maps to `android-native-imgui`, every other workspace maps
 to `android-native-imgui-<name>`. All workspace targets belong to the
-`ani_workspaces` custom target.
+`ani_workspaces` custom target to avoid globbing every example unless
+requested. `examples/CMakeLists.txt` globs `examples/*.cpp` and creates one
+`example_<name>` target per file; `ANI_BUILD_EXAMPLES=ON` is set by `make all`
+and `make build`. `examples-build/` only holds CMake internals.
 
-`examples/CMakeLists.txt` globs `examples/*.cpp` and creates one executable per
-file, so `make all` lands the binaries in `build/<abi>/examples/`. The
-`examples-build/` directory only holds CMake internals; it is a separate
-sub-build so example targets never overwrite the workspace binaries.
-
-`make aide` puts every ndk-build artifact under `build/aide/<abi>/`; no source
-folder receives `libs/` or `obj/` output.
-
-`Makefile` targets:
-
-- `make` -> interactive menu
-- `make all` -> both workspaces and all 18 examples
-- `make main` -> both workspace binaries
-- `make allcpu` -> both workspace binaries for arm64-v8a, armeabi-v7a, x86,
-  x86_64
-- `make build TARGET=...` -> one CMake target
-- `make ITEM=n` -> menu selection without prompting
-- `make ABI=x86_64`
-- `make examples` -> alias for `make all`
-- `make aide` -> ndk-build executable under `build/aide/<abi>`
-- `make ndk` -> detected NDK path
-- `make check`, `make clean`, `make help`
-- `CMAKE_FLAGS=...` is forwarded; `JOBS=n` overrides parallelism
+`make clean` removes `build/`, `dist/`, `AIDE/libs`, `AIDE/obj`, AIDE example
+`libs`/`obj` and workspace `libs`/`obj`. It does not remove added projects under
+`AIDE/jni/<name>/` (their command-line output is under `build/aide/`).
 
 ### 4.4 Keystone: prebuilt archive only
 
@@ -293,23 +570,49 @@ passes runtime format strings to `vsnprintf`, so the build would fail. The root
 CMakeLists adds `-Wno-error=format-security -Wno-format-security`; the AIDE
 `Android.mk` does the same.
 
+CMake compiles C++20 (`CMAKE_CXX_STANDARD 20`, extensions off). AIDE
+`Application.mk` and the synced example `Application.mk` set
+`APP_CPPFLAGS := -std=c++17`. Keep shared code compatible with both.
+
 ### 4.6 GitHub Actions
 
-`.github/workflows/build.yaml` runs on pushes to `main`, on pull requests,
-on `v*` tags and on manual dispatch. It:
+`.github/workflows/build.yaml` runs on pushes to `main`, on pull requests, on
+`v*` tags and on manual dispatch. It:
 
 1. checks out the repository,
 2. installs NDK r28c with `nttld/setup-ndk@v1` and exports
    `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` from the action's `ndk-path` output,
 3. runs `make check` and `make allcpu JOBS=4`,
-4. copies the four binaries to `dist/android-native-imgui-<abi>` and uploads
-   them as the `android-native-imgui-all-abis` artifact,
-5. on a tag, attaches the same files to the GitHub release.
+4. runs `make all ABI=arm64-v8a JOBS=4` to build every workspace and example,
+5. copies the four workspace binaries to `dist/android-native-imgui-<abi>` and
+   uploads them as the `android-native-imgui-all-abis` artifact
+   (`if-no-files-found: error`),
+6. on a tag, attaches the same files to the GitHub release.
 
 The workflow uses the committed prebuilt Keystone archives, so it does not
 compile LLVM and finishes quickly. To use a different NDK, edit `ndk-version` in
-the workflow (`r27d`, `r28c`, ...). Keep the local `note.md`/README version in
-sync.
+the workflow (`r27d`, `r28c`, ...). Keep the local note/README version in sync.
+
+### 4.7 Options and environment variables
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `ABI` | `arm64-v8a` | target ABI for Make, CMake and AIDE wrapper |
+| `JOBS` | `min(nproc, 4)` | parallel build jobs (Makefile default) |
+| `BUILD_DIR` | `build` | root build directory for CMake and `push_run` list |
+| `CMAKE_FLAGS` | empty | extra flags passed to CMake configure |
+| `ITEM` | empty | menu item for `make` / `make aide` without prompting |
+| `TARGET` | empty | required CMake target for `make build` |
+| `KIND` | empty (prompt) | `workspace` or `aide` (also accepts `1`/`2`) for `make add-file` |
+| `NAME` | empty (prompt) | source/project name for `make add-file` |
+| `DEVICE` | auto | adb serial for `make push` / `make run`, also `ANDROID_SERIAL` |
+| `BINARY` | auto | target number/key/alias for `make push` / `make run` |
+| `NDK` | auto | NDK path override for Makefile targets |
+| `ANI_NDK` | auto | NDK path override for `find_ndk.sh` and CMake (`-DANI_NDK=...`) |
+| `ADB` | auto | adb executable override read by `scripts/push_run.sh` |
+| `NO_COLOR` | unset | disables ANSI colors in scripts (also drops Unicode if not UTF-8) |
+| `ANI_DEBUG` | unset | `1`/`true`/`on` mirrors engine automatic logs to stderr from startup |
+| `ANI_TOUCH_ROTATION` | unset | rotate raw touch coordinates: `90`, `180`, `270` |
 
 ## 5. Runtime flow
 
@@ -341,9 +644,10 @@ sync.
    - sleep to cap roughly 60 FPS
 8. Shutdown input, ImGui backend, context, EGL, surface; `Cleanup()`.
 
-`blockSS(bool)` sets an atomic and requests a surface recreate. Recreation
-destroys and rebuilds ImGui state, so window positions and active input do not
-survive the toggle.
+`ani::requestExit()` clears the running flag, so the loop exits after the current
+frame and the process terminates normally. `blockSS(bool)` sets an atomic and
+requests a surface recreate. Recreation destroys and rebuilds ImGui state, so
+window positions and active input do not survive the toggle.
 
 ## 6. Input path
 
@@ -376,7 +680,8 @@ Each `SYN_REPORT` calls `reportTouch()`:
 - A passthrough gesture writes the original evdev batch to uinput.
 
 Classification is per gesture, not per frame, so dragging out of a window does
-not suddenly leak the gesture to the app.
+not suddenly leak the gesture to the app. A per-frame touch-through flag from
+`setTouchThrough()` is read when classifying new gestures.
 
 `drainInput()` defers a mouse-up by one frame when the down and up land in the
 same queue batch. Without this, fast taps are lost because ImGui sees
@@ -399,7 +704,8 @@ international layouts are not mapped.
 - Visible while `io.WantTextInput`.
 - Four rows: letters or symbols, shift/layout, arrows, space, backspace, enter.
 - The backspace key is labelled with `ICON_FA_BACKSPACE` and queues
-  `ImGuiKey_Backspace`.
+  `ImGuiKey_Backspace`. Holding it repeats deletion after a 450 ms delay, then
+  every 35 ms until release or finger movement off the key.
 - Layout is rebuilt every frame from a 3x10 table, scaled from
   `min(display width, height) / 1080`.
 - Drawn into the foreground draw list, so it covers menus.
@@ -410,8 +716,8 @@ international layouts are not mapped.
 - `isPointOnKeyboard()` is used by the input thread to capture the gesture. The
   keyboard rectangle is mutex-protected.
 
-Known limitations: no long-press repeat, no cursor-drag selection, only ASCII
-plus the symbol table, no IME composition, no clipboard.
+Known limitations: no cursor-drag selection, only ASCII plus the symbol table,
+no IME composition, no clipboard.
 
 ## 7. Public API
 
@@ -442,6 +748,10 @@ namespace ani {
 
 void notify(const char *message, int type = 0, int duration_ms = 3000);
 // type: 0 success, 1 warning, 2 error, default info (3)
+void LOGI(const char *format, ...);
+void LOGW(const char *format, ...);
+void LOGE(const char *format, ...);
+void LOGD(const char *format, ...);
 ```
 
 KittyMemoryEx helpers:
@@ -491,7 +801,7 @@ HTTP:
 namespace ani::http {
   using Headers = std::map<std::string, std::string>;
   struct Response {
-    int status; Headers headers; std::string body; std::string error;
+    int status = 0; Headers headers; std::string body; std::string error;
     bool ok() const; nlohmann::json json() const;
   };
   Response get(url, headers = {});
@@ -509,7 +819,7 @@ vendored mbedTLS 2.28.10 (TLS 1.2) with `MBEDTLS_SSL_VERIFY_REQUIRED`, SNI and
 host-name verification. Roots come from the Android system store plus
 `assets/certs/ca-bundle.pem`, embedded as `generated/embedded_certs.cpp` by
 `cmake/embed_certs.cmake`. Redirects are followed up to five hops. The response
-cap is 16 MiB. See `10.8 HTTP` for the remaining limits.
+cap is 16 MiB. See section 10.8 for the remaining limits.
 
 ## 8. Config
 
@@ -520,7 +830,7 @@ hard-code `/data/local/tmp`.
 
 Encrypted format:
 
-```
+```text
 ANI1 + base64(nonce[12] || tag[16] || ciphertext)
 ciphertext = ChaCha20(static_key, nonce, plaintext)
 tag        = SHA-256(static_key || nonce || ciphertext)[0..15]
@@ -534,11 +844,11 @@ renamed, so a crash does not truncate the previous config.
 
 Every library under `libs/` has a `.txt` metadata file. Fields:
 
-```
+```text
 name=...            display name
 path=...            directory relative to the root
 compile=...         source-glob | source-static | header-only | built-in | prebuilt-archive
-includes=...        comma-separated include roots
+includes=...        comma-separated include roots (relative to repo root)
 sources=...         files or globs relative to path (source rules)
 artifact=...        archive path relative to path, <abi> replaced (prebuilt-archive)
 depends=...         comma-separated libraries that must exist and cannot be removed
@@ -561,14 +871,15 @@ Unknown metadata keys are rejected.
 `CMakeLists.txt` includes `libs/libraries.cmake`; its variables feed `ani_core`,
 which propagates to both workspaces and all examples. `AIDE/jni/Android.mk`
 includes `libs/libraries.mk`; the canonical module is used by the main AIDE
-project, `workspace/jni/Android.mk`, and copied into every AIDE example project
-by `scripts/sync_aide_examples.sh`.
+project, `workspace/jni/Android.mk`, copied into every AIDE example project by
+`scripts/sync_aide_examples.sh`, and the source of generated added AIDE project
+`Android.mk` files.
 
 Library workflow:
 
 ```sh
 cd libs
-./install.sh mylib/mylib.txt   # validate library metadata, regenerate wiring, sync AIDE
+./install.sh mylib/mylib.txt   # validate metadata, regenerate wiring, sync AIDE
 ./remove.sh mylib              # also accepts mylib/mylib.txt; refuses if depended on
 ```
 
@@ -594,18 +905,18 @@ archive for the target ABI. KittyMemoryEx's `depends=keystone` stops
 
 ### 10.2 C++ standard split
 
-Root project: C++20 (KittyMemoryEx, `ANativeWindowCreator.h` uses
-Config file operations use POSIX/Windows APIs without `<filesystem>` for AIDE compatibility.
-C++20-only `__VA_OPT__` removed from the native surface logging macros; they now
-use C++17-compatible variadic macros. AIDE/ndk-build still compiles shared
-sources with `-std=c++17`; keep new shared code compatible with both. Keystone
-is linked as a prebuilt archive, so its old LLVM sources are no longer compiled
-into this project.
+Root project: C++20 (KittyMemoryEx, `ANativeWindowCreator.h` uses C++20 in the
+CMake build). AIDE/ndk-build still compiles shared sources with `-std=c++17`;
+keep new shared code compatible with both. Config file operations use portable
+POSIX/Windows APIs without `<filesystem>` for AIDE compatibility. C++20-only
+`__VA_OPT__` was removed from the native surface logging macros; they now use
+C++17-compatible variadic macros. Keystone is linked as a prebuilt archive, so
+its old LLVM sources are no longer compiled into this project.
 
 ### 10.3 Format-security
 
 The NDK treats non-literal format strings as errors. The notify header uses
-them. The flags are already set in CMake and Android.mk.
+them. The flags are already set in `CMakeLists.txt` and `AIDE/jni/Android.mk`.
 
 ### 10.4 Font ownership
 
@@ -686,19 +997,31 @@ The canonical module and every example keep `main.cpp` relative
 nested `obj/.../storage/...` folders and fail, while the relative path is what
 the working example projects use.
 
-Each example has its own AIDE project under `AIDE/jni/example/<name>/jni/`.
-Open the folder that contains `jni/` in AIDE, build, then run
-`libs/arm64-v8a/android-native-imgui` as root. `scripts/sync_aide_examples.sh`
-regenerates all projects after the canonical module or an example changes;
-`libs/install.sh` and `libs/remove.sh` call it automatically after updating
-library wiring. The AIDE module compiles the same `native_surface` sources, so
-Android 16 QPR/17 runtime `libgui` probing works there too. See
-`AIDE/README.md` for in-app steps, Git pull and troubleshooting.
+Each example has its own AIDE-openable project under
+`AIDE/jni/example/<name>/jni/`. Open the folder that contains `jni/` in AIDE,
+build, then run `libs/arm64-v8a/android-native-imgui` as root.
+`scripts/sync_aide_examples.sh` regenerates all projects after the canonical
+module or an example changes; `libs/install.sh` and `libs/remove.sh` call it
+automatically after updating library wiring. The AIDE module compiles the same
+`native_surface` sources, so Android 16 QPR/17 runtime `libgui` probing works
+there too. See `AIDE/README.md` for in-app steps, Git pull and troubleshooting.
 
-`make aide` (or `AIDE/build.sh <abi>`) runs ndk-build with all output under
-`build/aide/<abi>/`. The generated `libs/libraries.mk` links
-`libs/keystone/libs-android/<abi>/libkeystone.a` for the target ABI, so assembly
-patches work in AIDE without extra setup.
+Added AIDE projects created by `make add-file` are different from the synced
+examples: `AIDE/jni/<name>/` holds `<name>.cpp`, `Android.mk` and
+`Application.mk` directly (no `jni/` subfolder). `make aide` discovers them via
+`AIDE/jni/*/Android.mk`, and `AIDE/build.sh <abi> aide:<name>` builds them with
+ndk-build. They are generated from the canonical files with
+`PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)` and a plain
+`ANI_PROJECT_DIR := .`; the own source `<name>.cpp` replaces `main.cpp`. Use
+`make aide`/`AIDE/build.sh` for these; the AIDE app opens `AIDE/` or an example
+folder that contains `jni/`.
+
+`make aide` (or `AIDE/build.sh <abi>`) puts all command-line ndk-build output
+under `build/aide/<abi>/`; nothing is written into source folders. The generated
+`libs/libraries.mk` links `libs/keystone/libs-android/<abi>/libkeystone.a` for
+the target ABI, so assembly patches work in AIDE without extra setup. AIDE
+targets also appear in the `make push` / `make run` file menu and are built
+automatically if their output is missing.
 
 ### 10.11 ImGui 1.93 dynamic fonts
 
@@ -707,7 +1030,7 @@ OpenGL3 backend sets `ImGuiBackendFlags_RendererHasTextures` during
 `ImGui_ImplOpenGL3_Init()`. `initFonts()` must run after that call, and it must
 not call `ImFontAtlas::Build()`. Calling `Build()` early logs:
 
-```
+```text
 [imgui-error] In window 'NULL': Called ImFontAtlas::Build() before
 ImGuiBackendFlags_RendererHasTextures got set!
 ```
@@ -762,79 +1085,205 @@ Other libgui symbols used by the project (`LayerMetadata`, `Transaction`,
 also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
 `libutils.so` still exports the same symbols via its whole-static-lib link.
 
-## 11. How to continue
+## 11. Change recipes
 
-### Add a menu
+### 11.1 Edit or add a workspace UI
 
-Edit `workspace/main.cpp`, keep the single `ui_main()`. Use any symbol from
-`ani/ani.h`. To start an experiment without touching `main.cpp`, copy it to
-`workspace/tmp.cpp` or add any new `workspace/<name>.cpp`; CMake and the menu
-glob the folder, create `android-native-imgui-<name>`, and add a menu entry. No
-Makefile or CMakeLists edit is needed. Add shared modules under `src/ani/` and
-list them in `ANI_SOURCES` and `AIDE/jni/Android.mk`.
+- Edit `workspace/main.cpp` or `workspace/tmp.cpp`, or run
+  `make add-file` (Workspace) / create `workspace/<name>.cpp` with the MIT
+  header, `ui_main()` and an Exit button.
+- Keep state in globals/statics; do not call `ImGui::Render()` or
+  `ImGui::EndFrame()` inside `ui_main()`.
+- Build: `make main` (main+tmp+extras) or `make build TARGET=android-native-imgui-<name>`
+  or `make ITEM=n` or `make`.
+- New workspace files are discovered automatically by CMake and all three
+  scripts (`menu.sh`, `push_run.sh`, `check.sh` uses globs where needed); no
+  manual list edit is required. If you add a workspace file and want it in
+  AIDE too, note workspace AIDE wrapper only builds `main.cpp` via
+  `ANI_PROJECT_DIR`.
 
-### Add or remove a library
+### 11.2 Add an AIDE project (`make add-file` → AIDE)
+
+```sh
+make add-file KIND=aide NAME=demo
+make aide
+# select the printed "AIDE · demo" entry, or:
+AIDE/build.sh arm64-v8a aide:demo
+```
+
+Anatomy of `AIDE/jni/demo/`:
+
+```text
+demo.cpp            MIT header, ui_main(), Exit button, "Edit AIDE/jni/demo/demo.cpp"
+Android.mk          canonical module with PROJECT_ROOT ../../.. and $(ANI_PROJECT_DIR)/demo.cpp
+Application.mk      copy of AIDE/jni/Application.mk
+```
+
+Rules when changing the generator (`scripts/add_file.sh`):
+
+- Keep the MIT header + Exit button.
+- Update `PROJECT_ROOT` and the source line via replacements from canonical
+  `AIDE/jni/Android.mk`; remove the `ifndef ANI_PROJECT_DIR` guard and write
+  plain `ANI_PROJECT_DIR := .`.
+- Copy `AIDE/jni/Application.mk` verbatim so ABI/platform/STL/flags stay in
+  sync.
+- Preserve name validation and no-overwrite behavior.
+- Update `README.md`, `docs.md`, `AIDE/README.md`, this note and `Makefile`
+  help if behavior changes.
+
+### 11.3 Add or edit an example / sync AIDE examples
+
+1. Add/edit `examples/NN_name.cpp` with MIT header, `ui_main()`, Exit button.
+   Do not define `main()`; `src/entry.cpp` provides it.
+2. Run `./scripts/sync_aide_examples.sh` to regenerate
+   `AIDE/jni/example/<name>/jni/{main.cpp,Android.mk,Application.mk}`.
+   Generated example projects are copies; the source of truth is
+   `examples/*.cpp` plus the canonical AIDE module files.
+3. Build `make all` (or targeted) and `make aide ITEM=0`.
+4. Add a screenshot in `docs/screenshots/` and mention the example in
+   `README.md` / `docs.md` when user-facing.
+
+`sync_aide_examples.sh` starts by deleting and recreating
+`AIDE/jni/example/`; do not keep uncommitted hand edits there.
+
+### 11.4 Add an engine source or built-in
+
+1. Declare public functions in `include/ani/ani.h` (or `net.h`/`keyboard.h` for
+   their namespaces) and implement in `src/ani/engine.cpp` or a new
+   `src/ani/myhelper.cpp` (include `ani/ani.h` and MIT header; no comments).
+2. Add the source file to `ANI_SOURCES` in `CMakeLists.txt`.
+3. Add the source file to `LOCAL_SRC_FILES` in `AIDE/jni/Android.mk` (AIDE
+   does **not** glob engine sources).
+4. Run `./scripts/sync_aide_examples.sh` so copied example modules include it.
+5. Add a check in `scripts/check.sh` if the file is required.
+6. Build both paths: `make main`, `make all`, `make aide ITEM=0`.
+7. Document signatures, arguments and return values in `docs.md` and
+   `README.md`; update this note if internals change.
+
+Engine-private helpers go in `src/ani/internal.h` inside `namespace ani`.
+Prefer `std::string`, `bool`, `int` and plain structs at the public boundary.
+
+### 11.5 Add or remove a library
 
 1. Put sources under `libs/<name>/`, with public headers in
-   `libs/<name>/include/<name>/`.
-2. Add `libs/<name>/<name>.txt` with the metadata keys above (`sources=`
-   relative to `path=`, `includes=` relative to the repository root).
-3. Register it: `cd libs && ./install.sh <name>/<name>.txt`. This regenerates
-   `libs/libraries.cmake` and `libs/libraries.mk` and re-syncs the AIDE example
-   projects. Do not edit `CMakeLists.txt` or `AIDE/jni/Android.mk` by hand.
-4. Verify `make main`, `make all`, `make aide` and `make check`.
+   `libs/<name>/include/<name>/`. For prebuilt archives, commit
+   `libs/<name>/libs-android/<abi>/lib<name>.a` for all four ABIs.
+2. Add `libs/<name>/<name>.txt` metadata (`compile=`, `path=`, `sources=`
+   relative to `path=`, `includes=` relative to repository root, optional
+   `depends=`, `artifact=` for prebuilt).
+3. Register: `cd libs && ./install.sh <name>/<name>.txt`. This validates,
+   regenerates `libs/libraries.cmake` and `libs/libraries.mk`, and syncs AIDE
+   examples. Never hand-edit the generated wiring or `AIDE/jni/Android.mk` for a
+   library.
+4. Verify: `make check`, `make main`, `make all`, `make aide ITEM=0`.
    `libs/simplemath` and `examples/18_simple_library.cpp` are the working
    reference.
 5. Remove with `cd libs && ./remove.sh <name>` (or `<name>/<name>.txt`).
    Removal is refused while another library lists it in `depends=`. If an
-   example source includes the removed header, update or delete that example.
+   example source includes the removed header, update or delete that example
+   source.
+6. If a library folder was deleted manually, regenerate with
+   `python3 scripts/libraries.py generate .` and `make check`.
 
-### Add a built-in
+### 11.6 Change docs
 
-Declare it in `include/ani/ani.h` and implement it in `src/ani/engine.cpp` (or a
-new file). Keep the no-comments policy: only the license header is allowed in
-source files.
+- Keep the same facts consistent across `README.md`, `docs.md`,
+  `AIDE/README.md`, `note.md`, `Makefile` help and script output.
+- `README.md` is the visual entry point: centered header, badges, TOC, quick
+  start, command tables, screenshots and support links.
+- `docs.md` is the beginner guide; keep numbered sections/anchors stable because
+  README links to `#5-built-in-functions`, `#7-https-and-certificates`,
+  `#8-images-embedded-at-build-time`, `#10-create-a-new-window`,
+  `#12-add-a-new-library`, `#15-troubleshooting-and-faq`.
+- Run a link/anchor check after renaming headings, and `git diff --check`.
 
-### Add an example
+### 11.7 Change device push/run or menus
 
-Drop `examples/NN_name.cpp` implementing `ui_main()`. `make examples` picks it
-up with a glob. Do not add a `main()`; `src/entry.cpp` provides it.
+- `scripts/push_run.sh` handles both modes (`push`, `run`): target list,
+  `BINARY=` resolution, auto-build, adb/device discovery, push, chmod and run.
+  Keep target discovery in sync with `scripts/menu.sh`, `scripts/aide_menu.sh`
+  and `AIDE/build.sh`.
+- Test without hardware by creating a fake executable adb in `/tmp/opencode`
+  that answers `version`, `devices -l`, `-s <serial> shell ...` (getprop,
+  chmod, su) and `push`, then run with `ADB=/path/to/fakeadb` and
+  `DEVICE=<serial> BINARY=<target>`.
+- On real hardware verify `make push ABI=arm64-v8a BINARY=...` and `make run`.
+- If adding a new AIDE project type, remember `docs.md` tables, README output
+  layout, `AIDE/README.md` output layout and `.gitignore` paths.
+
+### 11.8 Change CI or release behavior
+
+Edit `.github/workflows/build.yaml`; keep artifact names
+`android-native-imgui-all-abis` and per-ABI filenames
+`android-native-imgui-<abi>`. The workflow builds all four ABIs via `make
+allcpu JOBS=4` (workspace binaries) and runs `make all ABI=arm64-v8a JOBS=4` for
+examples. Update section 4.6 and README/docs if NDK version, targets or artifact
+names change.
 
 ## 12. Device test checklist
 
-1. `adb push build/arm64-v8a/android-native-imgui /data/local/tmp/`
-2. `chmod 755`, run as root.
-3. Surface appears on top of the current app.
-4. Touch a button; the app under the menu must not receive that gesture with
+1. Build and push a target: `make run ABI=arm64-v8a`, or manually:
+   `adb push build/arm64-v8a/android-native-imgui /data/local/tmp/`,
+   `chmod 755`, run as root.
+2. Surface appears on top of the current app.
+3. Touch a button; the app under the menu must not receive that gesture with
    touchThrough off.
-5. Toggle touchThrough on; both menu and app react.
-6. Drag starting outside the menu; the app must receive the full gesture.
-7. Tap an InputText; the on-screen keyboard appears and typing works.
-8. Save/load config; check `<binary dir>/config/config.json`, including the
+4. Toggle touchThrough on; both menu and app react.
+5. Drag starting outside the menu; the app must receive the full gesture.
+6. Tap an InputText; the on-screen keyboard appears and typing works,
+   including shift, `?123`, cursor arrows, Enter, backspace and backspace hold
+   repeat.
+7. Save/load config; check `<binary dir>/config/config.json`, including the
    `ANI1` prefix when encrypted.
-9. Toggle blockSS; the surface must be recreated and screenshots blocked.
-10. Plain HTTP GET to a local server and HTTPS GET to `https://example.com/`;
-    JSON parse in `07_http_get`, all methods in `13_http_rest`.
-11. `patchWithAsm` against a throwaway mapped page.
-12. Rotate the device; verify touch alignment or set `ANI_TOUCH_ROTATION`.
-13. Run `16_image_terminal` from an interactive shell; verify `LOGI`/`LOGW`/
-    `LOGE`/`LOGD` colors, `readTerminal()` input and `writeTerminal()` output.
-14. Check embedded images with and without the original files present.
+8. Toggle blockSS; the surface must be recreated and screenshots blocked.
+9. Plain HTTP GET to a local server and HTTPS GET to `https://example.com/`;
+   JSON parse in `07_http_get`, all methods in `13_http_rest`.
+10. `patchWithAsm` against a throwaway mapped page.
+11. Rotate the device; verify touch alignment or set `ANI_TOUCH_ROTATION`.
+12. Run `16_image_terminal` from an interactive shell; verify
+    `LOGI`/`LOGW`/`LOGE`/`LOGD` colors, `readTerminal()` input and
+    `writeTerminal()` output, and embedded images (CMake build only).
+13. Check every menu has a working Exit button that closes the menu cleanly
+    (`ani::requestExit()`) without killing another app.
+14. Check the Exit button on added workspace/AIDE templates and at least one
+    synced AIDE example.
+15. If `make push` / `make run` changed, test target selection, auto-build of a
+    deleted output, multi-device prompt, `DEVICE=` and `BINARY=` aliases.
 
 ## 13. Roadmap ideas
 
-- Verify and fix portrait/landscape geometry against real devices.
+- Verify and fix portrait/landscape geometry against more real devices.
 - Add cursor movement and selection gestures to the on-screen keyboard.
-- Add long-press key repeat.
 - Move HTTP requests to a worker thread with a result queue.
 - Fingerprint/keystore-derived config key instead of a fixed constant.
 - Multi-touch ImGui pointers.
-- Split `engine.cpp` if it grows; keep surface, renderer, and built-ins separate.
+- Split `engine.cpp` if it grows; keep surface, renderer and built-ins separate.
 - Add a small integration test that links the headers and instantiates every
   public symbol for each ABI.
-- Keep `docs.md` and the README support links current when adding built-ins.
+- Keep `docs.md`, README support links and this file current when adding
+  built-ins or build targets.
 
-## 14. Quick commands
+## 14. Verification matrix and quick commands
+
+### 14.1 Verification matrix
+
+| Change type | Minimum verification |
+| --- | --- |
+| Docs only | `git diff --check`; check links/anchors; `make check` if commands/wiring documented |
+| Workspace UI | `make main` or `make ITEM=n` |
+| Example | `make all`; `./scripts/sync_aide_examples.sh`; `make aide ITEM=0` |
+| Added AIDE project | `make add-file KIND=aide NAME=<tmp>`, `make aide` build it, fake/real `make push BINARY=aide:<tmp>`, then remove test project |
+| Built-in/engine source | `make main`, `make all`, `make aide ITEM=0`, `make check` |
+| Library metadata/wiring | `make check`, `make main`, `make all`, `make aide ITEM=0` |
+| Menu/push/run scripts | syntax check `bash -n`, fake adb flow, real device `make push`/`make run` if available |
+| AIDE module/Application | `./scripts/sync_aide_examples.sh`, `make aide ITEM=0` (or targeted) |
+| CI workflow | four-ABI build design; check `make check` and `make allcpu` locally when possible |
+
+`make check` does not compile; always run at least one real build after code or
+wiring changes. After adding an AIDE project or library, confirm the generated
+paths do not remain in the working tree before committing (`git status --short`).
+
+### 14.2 Quick commands
 
 ```sh
 make check
@@ -842,35 +1291,75 @@ make
 make ITEM=0
 make ITEM=2
 make ITEM=17
-make ABI=x86_64
-make JOBS=2
-make allcpu
 make all
 make main
 make build TARGET=example_13_http_rest
-(cd libs && ./install.sh mylib/mylib.txt)
-(cd libs && ./remove.sh mylib)
+make ABI=x86_64
+make JOBS=2
+make allcpu
 make clean
 
-ANI_DEBUG=1 adb shell su -c /data/local/tmp/ani-debug/android-native-imgui
+make add-file
+make add-file KIND=workspace NAME=demo
+make add-file KIND=aide NAME=demo
+
+make aide
+make aide ITEM=1
+make aide ITEM=0
+AIDE/build.sh arm64-v8a
+AIDE/build.sh arm64-v8a aide:<name>
+AIDE/build.sh arm64-v8a example:01_hello_menu
+
+make push ABI=arm64-v8a
+make run ABI=arm64-v8a
+make push ABI=arm64-v8a DEVICE=<serial> BINARY=main
+make run ABI=arm64-v8a DEVICE=<serial> BINARY=aide:<name>
+make run ABI=arm64-v8a DEVICE=<serial> BINARY=aide-example:01_hello_menu
+
+cd libs && ./install.sh mylib/mylib.txt
+cd libs && ./remove.sh mylib
+./scripts/sync_aide_examples.sh
+
+ANI_DEBUG=1 adb shell su -c /data/local/tmp/android-native-imgui
 
 cmake -S . -B build/arm64-v8a -DANDROID_ABI=arm64-v8a -G Ninja
 cmake --build build/arm64-v8a -j"$(nproc)"
 
-make aide
-ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=AIDE/jni/Android.mk \
-    NDK_APPLICATION_MK=AIDE/jni/Application.mk NDK_OUT=build/aide/arm64-v8a/obj \
-    NDK_LIBS_OUT=build/aide/arm64-v8a/libs
+NDK="${ANDROID_NDK_HOME:-$HOME/android-sdk/ndk/28.2.13676358}"
+"$NDK/ndk-build" \
+    -C "$PWD" \
+    NDK_PROJECT_PATH="$PWD/AIDE" \
+    APP_BUILD_SCRIPT="$PWD/AIDE/jni/Android.mk" \
+    NDK_APPLICATION_MK="$PWD/AIDE/jni/Application.mk" \
+    NDK_OUT="$PWD/build/aide/arm64-v8a/obj" \
+    NDK_LIBS_OUT="$PWD/build/aide/arm64-v8a/libs"
 ```
 
-## 15. Style rules
+## 15. Style rules and license
 
-- Source files carry only the MIT license/copyright header, no other comments.
-- C++20 in project code while keeping shared engine sources C++17-compatible
-  for AIDE; Keystone is linked as a prebuilt archive.
-- Keep per-ABI output under `build/<abi>/`.
+- Project-authored source/build/script files carry only the MIT license header,
+  no other comments:
+
+```cpp
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+```
+
+- Shell scripts use the same header with `#` comments and `set -euo pipefail`
+  where appropriate. Markdown docs may contain guidance and examples.
+- C++20 in CMake project code, but shared engine/library/workspace code must stay
+  C++17-compatible for AIDE/ndk-build; Keystone is linked as a prebuilt archive.
 - Never hard-code `/data/local/tmp`; resolve paths from the executable.
-- Do not add cpr/libcurl. The HTTP client is in-house; HTTPS uses the vendored
-  mbedTLS tree only.
-- Keep `README.md` and `docs.md` in sync whenever a public function or library
-  changes.
+- Keep workspace and example files auto-discoverable; globs and CMake
+  `CONFIGURE_DEPENDS` handle new files.
+- AIDE build files must be updated when a new engine source or library is added,
+  then synced to the example projects.
+- Third-party code keeps its own license and is not reformatted.
+- Never commit tokens, credentials, local configs, `build/`, `dist/`, `libs/`
+  or `obj/` outputs.
+
+MIT. Copyright (c) 2026 Mahadi Bin Iqbal,
+[islammdmahadi943@gmail.com](mailto:islammdmahadi943@gmail.com).

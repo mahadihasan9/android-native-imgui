@@ -31,7 +31,7 @@ esac
 if [ -z "$KIND" ]; then
     ani_section "Location"
     printf '  %s1)%s %sWorkspace%s  %s\n' "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET" "workspace/<name>.cpp  · CMake build"
-    printf '  %s2)%s %sAIDE%s       %s\n' "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET" "AIDE/jni/<name>.cpp  · ndk-build / AIDE process"
+    printf '  %s2)%s %sAIDE%s       %s\n' "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET" "AIDE/jni/<name>/  · separate AIDE project"
     if [ ! -t 0 ]; then
         ani_error "No terminal detected. Use: make add-file KIND=workspace|aide NAME=<name>"
         exit 1
@@ -94,22 +94,26 @@ if [ "$KIND" = "workspace" ]; then
     label="workspace/$NAME.cpp"
     target="android-native-imgui-$NAME"
     path="$ROOT/$label"
+    if [ -e "$path" ]; then
+        ani_error "File already exists: $label"
+        exit 1
+    fi
 else
-    label="AIDE/jni/$NAME.cpp"
+    label="AIDE/jni/$NAME/$NAME.cpp"
     target="aide:$NAME"
-    path="$ROOT/$label"
-fi
-
-if [ -e "$path" ]; then
-    ani_error "File already exists: $label"
-    exit 1
+    path="$ROOT/AIDE/jni/$NAME"
+    if [ -e "$path" ]; then
+        ani_error "AIDE project already exists: AIDE/jni/$NAME"
+        exit 1
+    fi
 fi
 
 title="${NAME//_/ }"
 title="${title//-/ }"
 title="${title^}"
 
-cat > "$path" <<EOF
+if [ "$KIND" = "workspace" ]; then
+    cat > "$path" <<EOF
 /*
  * Copyright (c) 2026 Mahadi Bin Iqbal
  * islammdmahadi943@gmail.com
@@ -131,6 +135,51 @@ void ui_main() {
     ImGui::End();
 }
 EOF
+else
+    mkdir -p "$path"
+    cat > "$path/$NAME.cpp" <<EOF
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+
+#include "ani/ani.h"
+
+void ui_main() {
+    ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);
+    ImGui::Begin("$title");
+
+    ImGui::Text("Edit $label");
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
+    ImGui::End();
+}
+EOF
+    python3 - "$ROOT/AIDE/jni/Android.mk" "$path/Android.mk" "$NAME.cpp" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+source = source.replace(
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)',
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)',
+)
+source = source.replace(
+    'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n',
+    'ANI_PROJECT_DIR := .\n',
+)
+source = source.replace(
+    '$(ANI_PROJECT_DIR)/main.cpp',
+    f'$(ANI_PROJECT_DIR)/{sys.argv[3]}',
+)
+Path(sys.argv[2]).write_text(source)
+PY
+    cp "$ROOT/AIDE/jni/Application.mk" "$path/Application.mk"
+fi
 
 ani_success "Created $label"
 printf '  %sKind%s    %s\n' "$C_DIM" "$C_RESET" "$KIND"
@@ -138,8 +187,10 @@ printf '  %sTarget%s  %s\n' "$C_DIM" "$C_RESET" "$target"
 if [ "$KIND" = "workspace" ]; then
     printf '  %sBuild%s   make build TARGET=%s ABI=arm64-v8a\n' "$C_DIM" "$C_RESET" "$target"
     printf '  %sMenu%s    make   or   make main ABI=arm64-v8a\n' "$C_DIM" "$C_RESET"
-    printf '  %sPush%s    make run ABI=arm64-v8a (after building)\n' "$C_DIM" "$C_RESET"
+    printf '  %sPush%s    make run ABI=arm64-v8a (builds automatically if needed)\n' "$C_DIM" "$C_RESET"
 else
+    printf '  %sProject%s AIDE/jni/%s/%s.cpp · Android.mk · Application.mk\n' "$C_DIM" "$C_RESET" "$NAME" "$NAME"
     printf '  %sBuild%s   make aide ABI=arm64-v8a  then select "AIDE · %s"\n' "$C_DIM" "$C_RESET" "$NAME"
     printf '  %sDirect%s  AIDE/build.sh arm64-v8a %s\n' "$C_DIM" "$C_RESET" "$target"
+    printf '  %sPush%s    make run ABI=arm64-v8a (builds automatically if needed)\n' "$C_DIM" "$C_RESET"
 fi

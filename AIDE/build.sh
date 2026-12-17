@@ -42,19 +42,19 @@ build_main() {
 
 build_aide_file() {
     local stem="$1"
-    if [ ! -f "$ROOT/AIDE/jni/$stem.cpp" ]; then
-        ani_error "AIDE source not found: AIDE/jni/$stem.cpp"
+    local project="$ROOT/AIDE/jni/$stem"
+    if [ ! -f "$project/$stem.cpp" ] || [ ! -f "$project/Android.mk" ]; then
+        ani_error "AIDE project not found: AIDE/jni/$stem/$stem.cpp"
         exit 1
     fi
     local out="$OUT_ROOT/added/$stem"
-    ani_heading "Build" "AIDE · $stem · AIDE/jni/$stem.cpp · ABI=$ABI"
+    ani_heading "Build" "AIDE · $stem · AIDE/jni/$stem/$stem.cpp · ABI=$ABI"
     "$NDK/ndk-build" \
         -C "$ROOT" \
-        NDK_PROJECT_PATH="$ROOT" \
-        NDK_APPLICATION_MK="$ROOT/AIDE/jni/Application.mk" \
-        APP_BUILD_SCRIPT="$ROOT/AIDE/jni/Android.mk" \
+        NDK_PROJECT_PATH="$project" \
+        NDK_APPLICATION_MK="$project/Application.mk" \
+        APP_BUILD_SCRIPT="$project/Android.mk" \
         APP_ABI="$ABI" \
-        ANI_MAIN_FILE="$stem.cpp" \
         NDK_OUT="$out/obj" \
         NDK_LIBS_OUT="$out/libs" \
         -j"$JOBS"
@@ -93,12 +93,9 @@ case "$TARGET" in
         ;;
     all)
         build_main
-        for path in "$ROOT"/AIDE/jni/*.cpp; do
-            [ -f "$path" ] || continue
-            stem="$(basename "$path" .cpp)"
-            if [ "$stem" = "main" ]; then
-                continue
-            fi
+        for mk in "$ROOT"/AIDE/jni/*/Android.mk; do
+            [ -f "$mk" ] || continue
+            stem="$(basename "$(dirname "$mk")")"
             build_aide_file "$stem"
         done
         for project in "$ROOT"/AIDE/jni/example/*; do

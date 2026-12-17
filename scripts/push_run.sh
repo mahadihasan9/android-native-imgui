@@ -166,14 +166,11 @@ if [ -f "$ROOT/AIDE/jni/main.cpp" ]; then
     add_target "aide-main" "AIDE main (AIDE/jni/main.cpp)" "$AIDE_ABS/libs/$ABI/android-native-imgui" "aide" "main"
 fi
 
-for path in "$ROOT"/AIDE/jni/*.cpp; do
-    if [ ! -f "$path" ]; then
+for mk in "$ROOT"/AIDE/jni/*/Android.mk; do
+    if [ ! -f "$mk" ]; then
         continue
     fi
-    stem="$(basename "$path" .cpp)"
-    if [ "$stem" = "main" ]; then
-        continue
-    fi
+    stem="$(basename "$(dirname "$mk")")"
     add_target "aide-$stem" "AIDE - ${stem//_/ }" "$AIDE_ABS/added/$stem/libs/$ABI/android-native-imgui" "aide" "aide:$stem"
 done
 

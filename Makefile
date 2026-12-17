@@ -122,9 +122,9 @@ help:
 	ani_help_item "make aide" "Show AIDE build list and build with ndk-build"; \
 	ani_help_item "make aide ITEM=n" "Build AIDE menu item n (0 = all, 1 = main)"; \
 	ani_section "Files"; \
-	ani_help_item "make add-file" "Create a new workspace or AIDE source file"; \
+	ani_help_item "make add-file" "Create a new workspace file or AIDE project"; \
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
-	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x.cpp directly"; \
+	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/ project with cpp and mk files"; \
 	ani_section "Device"; \
 	ani_help_item "make push" "Select file (build if needed) and device, push"; \
 	ani_help_item "make run" "Select file and device, push, chmod 755 and run"; \
