@@ -86,10 +86,10 @@ aide:
 	@bash "$(ROOT)/scripts/aide_menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)"
 
 push:
-	@bash "$(ROOT)/scripts/push_run.sh" push "$(ABI)" "$(BUILD_DIR)" "$(DEVICE)" "$(BINARY)"
+	@bash "$(ROOT)/scripts/push_run.sh" push "$(ABI)" "$(BUILD_DIR)" "$(DEVICE)" "$(BINARY)" "$(JOBS)"
 
 run:
-	@bash "$(ROOT)/scripts/push_run.sh" run "$(ABI)" "$(BUILD_DIR)" "$(DEVICE)" "$(BINARY)"
+	@bash "$(ROOT)/scripts/push_run.sh" run "$(ABI)" "$(BUILD_DIR)" "$(DEVICE)" "$(BINARY)" "$(JOBS)"
 
 add-file:
 	@bash "$(ROOT)/scripts/add_file.sh" "$(KIND)" "$(NAME)"
@@ -126,10 +126,10 @@ help:
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
 	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x.cpp directly"; \
 	ani_section "Device"; \
-	ani_help_item "make push" "Select device and binary, push to /data/local/tmp"; \
-	ani_help_item "make run" "Push, chmod 755 and run as root"; \
+	ani_help_item "make push" "Select file (build if needed) and device, push"; \
+	ani_help_item "make run" "Select file and device, push, chmod 755 and run"; \
 	ani_help_item "make push DEVICE=serial" "Skip the device prompt"; \
-	ani_help_item "make run BINARY=name" "Select a built binary without prompting"; \
+	ani_help_item "make run BINARY=name" "Select a target file without prompting"; \
 	ani_section "Utility"; \
 	ani_help_item "make check" "Validate environment, metadata and wiring"; \
 	ani_help_item "make ndk" "Print the detected NDK path"; \

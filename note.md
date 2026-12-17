@@ -37,9 +37,10 @@ Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
   Exit button calling `ani::requestExit()`
 - `make all` builds both workspaces and all 18 examples
 - `make main` builds `android-native-imgui` and `android-native-imgui-tmp`
-- `make push` / `make run` select an adb device and a built binary (workspace,
-  example, or built AIDE output), push to `/data/local/tmp/` and chmod 755;
-  `make run` launches with `su -c`
+- `make push` / `make run` first show a file menu like `make` (workspace,
+  examples, added files and AIDE targets), build the selected target if it is
+  not built yet, then select an adb device, push to `/data/local/tmp/` and
+  chmod 755; `make run` launches with `su -c`
 - `make check` reports ready and prints the auto-detected NDK path
 - Prebuilt Keystone archives for all four ABIs and public headers live in
   `libs/keystone`; both CMake and AIDE link them directly with no Keystone

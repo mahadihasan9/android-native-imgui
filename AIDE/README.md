@@ -307,10 +307,10 @@ build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui       AIDE exam
 ```
 
 All ndk-build output stays under `build/`; nothing is written into the source
-folders. Built AIDE binaries also appear in the `make push` / `make run` binary
-list as `AIDE · main`, `AIDE · <name>` and `AIDE example · <name>`; non-interactive
-selection accepts `BINARY=aide-main`, `BINARY=aide:<name>` or
-`BINARY=aide-example:<name>`.
+folders. AIDE targets also appear in the `make push` / `make run` file menu as
+`AIDE main`, `AIDE - <name>` and `AIDE example <name>`; selecting an unbuilt one
+builds it first with `AIDE/build.sh`. Non-interactive selection accepts
+`BINARY=aide-main`, `BINARY=aide:<name>` or `BINARY=aide-example:<name>`.
 
 To build one example project with the same ndk-build that AIDE uses:
 
@@ -359,7 +359,7 @@ well.
 | `main.cpp` not found | Keep `ANI_PROJECT_DIR` relative to `jni/` (`.` for AIDE projects, `../../workspace` in `workspace/jni/Android.mk`) |
 | New engine source is missing | Add it to `AIDE/jni/Android.mk`, then rerun the sync script |
 | Added AIDE file is not in the AIDE app | The AIDE app opens `AIDE/` and builds `main.cpp`; build extra `AIDE/jni/<name>.cpp` files with `make aide` and select `AIDE · <name>` |
-| Added AIDE file is not in `make push` | Build it first with `make aide`, then run `make push` or `make run` and select `AIDE · <name>` |
+| Added AIDE file is not in `make push` | Run `make push` or `make run`, select `AIDE - <name>` from the first file menu; it builds automatically before pushing |
 | Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
 | Images do not appear in example 16 | AIDE builds have no embedded assets; use the CMake build |
 | Example 17 shows nothing | It needs stdin; run it from a terminal or pipe `admin` |

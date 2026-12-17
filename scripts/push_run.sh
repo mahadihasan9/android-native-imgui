@@ -13,6 +13,7 @@ ABI="${2:-arm64-v8a}"
 BUILD_DIR="${3:-build}"
 SELECT_DEVICE="${4:-${DEVICE:-${ANDROID_SERIAL:-}}}"
 SELECT_BINARY="${5:-${BINARY:-}}"
+BUILD_JOBS="${6:-${JOBS:-4}}"
 
 case "$MODE" in
     push|run) ;;
@@ -67,6 +68,237 @@ fi
 if ! "$ADB_BIN" version >/dev/null 2>&1; then
     ani_error "adb failed to run: $ADB_BIN"
     exit 1
+fi
+
+if [[ "$BUILD_DIR" = /* ]]; then
+    BUILD_ABS="$BUILD_DIR/$ABI"
+else
+    BUILD_ABS="$ROOT/$BUILD_DIR/$ABI"
+fi
+
+display_path() {
+    local path="$1"
+    if [[ "$path" == "$ROOT/"* ]]; then
+        printf '%s\n' "${path#"$ROOT"/}"
+    else
+        printf '%s\n' "$path"
+    fi
+}
+
+if [ "$MODE" = "run" ]; then
+    banner_sub="Push, chmod and run as root · $ABI"
+else
+    banner_sub="Push binary to device · $ABI"
+fi
+
+ani_banner "android-native-imgui" "$banner_sub"
+
+bin_keys=()
+bin_labels=()
+bin_paths=()
+bin_rels=()
+bin_kinds=()
+bin_targets=()
+
+add_target() {
+    local key="$1"
+    local label="$2"
+    local path="$3"
+    local kind="$4"
+    local target="$5"
+    bin_keys+=("$key")
+    bin_labels+=("$label")
+    bin_paths+=("$path")
+    bin_rels+=("$(display_path "$path")")
+    bin_kinds+=("$kind")
+    bin_targets+=("$target")
+}
+
+workspace_files=()
+for fixed in main.cpp tmp.cpp; do
+    if [ -f "$ROOT/workspace/$fixed" ]; then
+        workspace_files+=("$fixed")
+    fi
+done
+for path in "$ROOT"/workspace/*.cpp; do
+    if [ ! -f "$path" ]; then
+        continue
+    fi
+    file="$(basename "$path")"
+    if [ "$file" = "main.cpp" ] || [ "$file" = "tmp.cpp" ]; then
+        continue
+    fi
+    workspace_files+=("$file")
+done
+
+for file in "${workspace_files[@]}"; do
+    stem="${file%.cpp}"
+    case "$file" in
+        main.cpp)
+            key="android-native-imgui"
+            label="Workspace 1 - Toggle + notify design"
+            ;;
+        tmp.cpp)
+            key="android-native-imgui-tmp"
+            label="Workspace 2 - tmp.cpp (pure ImGui scratch)"
+            ;;
+        *)
+            key="android-native-imgui-$stem"
+            label="Workspace - ${stem//_/ }"
+            ;;
+    esac
+    add_target "$key" "$label" "$BUILD_ABS/$key" "cmake" "$key"
+done
+
+for path in "$ROOT"/examples/*.cpp; do
+    if [ ! -f "$path" ]; then
+        continue
+    fi
+    stem="$(basename "$path" .cpp)"
+    key="example_$stem"
+    label="Example ${stem//_/ }"
+    add_target "$key" "$label" "$BUILD_ABS/examples/$key" "cmake" "$key"
+done
+
+AIDE_ABS="$ROOT/build/aide/$ABI"
+
+if [ -f "$ROOT/AIDE/jni/main.cpp" ]; then
+    add_target "aide-main" "AIDE main (AIDE/jni/main.cpp)" "$AIDE_ABS/libs/$ABI/android-native-imgui" "aide" "main"
+fi
+
+for path in "$ROOT"/AIDE/jni/*.cpp; do
+    if [ ! -f "$path" ]; then
+        continue
+    fi
+    stem="$(basename "$path" .cpp)"
+    if [ "$stem" = "main" ]; then
+        continue
+    fi
+    add_target "aide-$stem" "AIDE - ${stem//_/ }" "$AIDE_ABS/added/$stem/libs/$ABI/android-native-imgui" "aide" "aide:$stem"
+done
+
+for path in "$ROOT"/AIDE/jni/example/*/jni/Android.mk; do
+    if [ ! -f "$path" ]; then
+        continue
+    fi
+    stem="$(basename "$(dirname "$(dirname "$path")")")"
+    add_target "aide-example_$stem" "AIDE example ${stem//_/ }" "$AIDE_ABS/examples/$stem/libs/$ABI/android-native-imgui" "aide" "example:$stem"
+done
+
+count=${#bin_keys[@]}
+
+ani_section "Files"
+for i in "${!bin_keys[@]}"; do
+    if [ -f "${bin_paths[$i]}" ]; then
+        printf '  %s%2d)%s %-42s %s%s%s\n' "$C_GREEN" "$((i + 1))" "$C_RESET" "${bin_labels[$i]}" "$C_DIM" "${bin_rels[$i]}" "$C_RESET"
+    else
+        printf '  %s%2d)%s %-42s %s%s  [not built]%s\n' "$C_GREEN" "$((i + 1))" "$C_RESET" "${bin_labels[$i]}" "$C_DIM" "${bin_rels[$i]}" "$C_RESET"
+    fi
+done
+
+selected_bin=-1
+if [ -n "$SELECT_BINARY" ]; then
+    if [[ "$SELECT_BINARY" =~ ^[0-9]+$ ]]; then
+        if [ "$SELECT_BINARY" -ge 1 ] && [ "$SELECT_BINARY" -le "$count" ]; then
+            selected_bin=$((SELECT_BINARY - 1))
+        fi
+    else
+        wanted="$SELECT_BINARY"
+        case "$wanted" in
+            main|workspace/main|workspace/main.cpp)
+                wanted="android-native-imgui"
+                ;;
+            tmp|workspace/tmp|workspace/tmp.cpp)
+                wanted="android-native-imgui-tmp"
+                ;;
+            aide:main)
+                wanted="aide-main"
+                ;;
+            aide:*)
+                wanted="aide-${wanted#aide:}"
+                ;;
+            example:*)
+                wanted="example_${wanted#example:}"
+                ;;
+            aide-example:*)
+                wanted="aide-example_${wanted#aide-example:}"
+                ;;
+        esac
+        for i in "${!bin_keys[@]}"; do
+            if [ "$wanted" = "${bin_keys[$i]}" ] || [ "$wanted" = "${bin_rels[$i]}" ] || [ "$wanted" = "${bin_paths[$i]}" ]; then
+                selected_bin="$i"
+                break
+            fi
+        done
+        if [ "$selected_bin" -eq -1 ]; then
+            for i in "${!bin_keys[@]}"; do
+                case "${bin_keys[$i]}" in
+                    example_*)
+                        if [ "$wanted" = "${bin_keys[$i]#example_}" ]; then
+                            selected_bin="$i"
+                            break
+                        fi
+                        ;;
+                    aide-example_*)
+                        if [ "$wanted" = "${bin_keys[$i]#aide-example_}" ]; then
+                            selected_bin="$i"
+                            break
+                        fi
+                        ;;
+                    aide-*)
+                        if [ "$wanted" = "${bin_keys[$i]#aide-}" ]; then
+                            selected_bin="$i"
+                            break
+                        fi
+                        ;;
+                esac
+            done
+        fi
+    fi
+    if [ "$selected_bin" -eq -1 ]; then
+        ani_error "Unknown target: $SELECT_BINARY"
+        printf '  %sAvailable targets:%s %s\n' "$C_DIM" "$C_RESET" "${bin_keys[*]}" >&2
+        exit 1
+    fi
+elif [ ! -t 0 ]; then
+    ani_error "No terminal detected. Choose a target with BINARY=<number|name>"
+    printf '  %sAvailable targets:%s %s\n' "$C_DIM" "$C_RESET" "${bin_keys[*]}" >&2
+    exit 1
+else
+    while true; do
+        printf '\n  %s%s Select file [1-%d]:%s ' "$C_CYAN$C_BOLD" "$S_ARROW" "$count" "$C_RESET"
+        if ! IFS= read -r choice; then
+            printf '\n'
+            ani_error "No file selected"
+            exit 1
+        fi
+        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "$count" ]; then
+            selected_bin=$((choice - 1))
+            break
+        fi
+        ani_error "Invalid selection: $choice"
+    done
+fi
+
+sel_key="${bin_keys[$selected_bin]}"
+sel_label="${bin_labels[$selected_bin]}"
+sel_bin_path="${bin_paths[$selected_bin]}"
+sel_bin_rel="${bin_rels[$selected_bin]}"
+sel_kind="${bin_kinds[$selected_bin]}"
+sel_target="${bin_targets[$selected_bin]}"
+remote_path="/data/local/tmp/$sel_key"
+
+if [ ! -f "$sel_bin_path" ]; then
+    ani_heading "Build" "$sel_label is not built yet · ABI=$ABI"
+    if [ "$sel_kind" = "cmake" ]; then
+        make --no-print-directory -C "$ROOT" build TARGET="$sel_target" ABI="$ABI" BUILD_DIR="$BUILD_DIR" JOBS="$BUILD_JOBS"
+    else
+        bash "$ROOT/AIDE/build.sh" "$ABI" "$sel_target" "$BUILD_JOBS"
+    fi
+    if [ ! -f "$sel_bin_path" ]; then
+        ani_error "Build finished but binary was not found: $sel_bin_rel"
+        exit 1
+    fi
 fi
 
 if ! devices_output="$("$ADB_BIN" devices -l 2>/dev/null)"; then
@@ -188,15 +420,7 @@ for index in "${usable_indices[@]}"; do
     u_abi+=("$abi")
 done
 
-if [ "$MODE" = "run" ]; then
-    banner_sub="Push, chmod and run as root · $ABI"
-else
-    banner_sub="Push binary to device · $ABI"
-fi
-
-ani_banner "android-native-imgui" "$banner_sub"
 ani_section "Devices"
-
 for i in "${!u_serial[@]}"; do
     printf '  %s%2d)%s %s%s%s\n' "$C_GREEN" "$((i + 1))" "$C_RESET" "$C_BOLD" "${u_display[$i]}" "$C_RESET"
     printf '      %s%s  ·  %s  ·  %s%s\n' "$C_DIM" "${u_serial[$i]}" "${u_android[$i]}" "${u_abi[$i]}" "$C_RESET"
@@ -254,202 +478,7 @@ ani_kv "Serial" "$sel_serial"
 ani_kv "OS" "$sel_android"
 ani_kv "ABI" "$sel_abi"
 
-if [[ "$BUILD_DIR" = /* ]]; then
-    BUILD_ABS="$BUILD_DIR/$ABI"
-else
-    BUILD_ABS="$ROOT/$BUILD_DIR/$ABI"
-fi
-
-display_path() {
-    local path="$1"
-    if [[ "$path" == "$ROOT/"* ]]; then
-        printf '%s\n' "${path#"$ROOT"/}"
-    else
-        printf '%s\n' "$path"
-    fi
-}
-
-bin_paths=()
-bin_rels=()
-bin_names=()
-bin_labels=()
-
-workspace_files=()
-for fixed in main.cpp tmp.cpp; do
-    if [ -f "$ROOT/workspace/$fixed" ]; then
-        workspace_files+=("$fixed")
-    fi
-done
-for path in "$ROOT"/workspace/*.cpp; do
-    if [ ! -f "$path" ]; then
-        continue
-    fi
-    file="$(basename "$path")"
-    if [ "$file" = "main.cpp" ] || [ "$file" = "tmp.cpp" ]; then
-        continue
-    fi
-    workspace_files+=("$file")
-done
-
-for file in "${workspace_files[@]}"; do
-    stem="${file%.cpp}"
-    if [ "$stem" = "main" ]; then
-        target="android-native-imgui"
-        label="Workspace · main"
-    else
-        target="android-native-imgui-$stem"
-        label="Workspace · $stem"
-    fi
-    path="$BUILD_ABS/$target"
-    if [ -f "$path" ]; then
-        bin_paths+=("$path")
-        bin_rels+=("$(display_path "$path")")
-        bin_names+=("$target")
-        bin_labels+=("$label")
-    fi
-done
-
-if [ -d "$BUILD_ABS/examples" ]; then
-    for path in "$BUILD_ABS"/examples/example_*; do
-        if [ ! -f "$path" ]; then
-            continue
-        fi
-        name="$(basename "$path")"
-        pretty="${name#example_}"
-        pretty="${pretty//_/ }"
-        bin_paths+=("$path")
-        bin_rels+=("$(display_path "$path")")
-        bin_names+=("$name")
-        bin_labels+=("Example · $pretty")
-    done
-fi
-
-AIDE_ABS="$ROOT/build/aide/$ABI"
-path="$AIDE_ABS/libs/$ABI/android-native-imgui"
-if [ -f "$path" ]; then
-    bin_paths+=("$path")
-    bin_rels+=("$(display_path "$path")")
-    bin_names+=("aide-main")
-    bin_labels+=("AIDE · main")
-fi
-
-if [ -d "$AIDE_ABS/added" ]; then
-    for path in "$AIDE_ABS"/added/*/libs/"$ABI"/android-native-imgui; do
-        if [ ! -f "$path" ]; then
-            continue
-        fi
-        stem="${path#"$AIDE_ABS/added/"}"
-        stem="${stem%%/*}"
-        bin_paths+=("$path")
-        bin_rels+=("$(display_path "$path")")
-        bin_names+=("aide-$stem")
-        bin_labels+=("AIDE · $stem")
-    done
-fi
-
-if [ -d "$AIDE_ABS/examples" ]; then
-    for path in "$AIDE_ABS"/examples/*/libs/"$ABI"/android-native-imgui; do
-        if [ ! -f "$path" ]; then
-            continue
-        fi
-        stem="${path#"$AIDE_ABS/examples/"}"
-        stem="${stem%%/*}"
-        pretty="${stem//_/ }"
-        bin_paths+=("$path")
-        bin_rels+=("$(display_path "$path")")
-        bin_names+=("aide-example_$stem")
-        bin_labels+=("AIDE example · $pretty")
-    done
-fi
-
-if [ "${#bin_paths[@]}" -eq 0 ]; then
-    ani_error "No built binaries found for ABI=$ABI in $(display_path "$BUILD_ABS")"
-    printf '  %sBuild first:%s make main ABI=%s   or   make all ABI=%s   or   make aide ABI=%s\n' "$C_DIM" "$C_RESET" "$ABI" "$ABI" "$ABI" >&2
-    exit 1
-fi
-
-selected_bin=-1
-if [ -n "$SELECT_BINARY" ]; then
-    if [[ "$SELECT_BINARY" =~ ^[0-9]+$ ]]; then
-        if [ "$SELECT_BINARY" -ge 1 ] && [ "$SELECT_BINARY" -le "${#bin_paths[@]}" ]; then
-            selected_bin=$((SELECT_BINARY - 1))
-        fi
-    else
-        wanted="$SELECT_BINARY"
-        case "$wanted" in
-            main|workspace/main|workspace/main.cpp)
-                wanted="android-native-imgui"
-                ;;
-            tmp|workspace/tmp|workspace/tmp.cpp)
-                wanted="android-native-imgui-tmp"
-                ;;
-            aide:main)
-                wanted="aide-main"
-                ;;
-            aide:*)
-                wanted="aide-${wanted#aide:}"
-                ;;
-            aide-example:*|example:*)
-                wanted="aide-example_${wanted#*:}"
-                ;;
-        esac
-        for i in "${!bin_names[@]}"; do
-            if [ "$wanted" = "${bin_names[$i]}" ] || [ "$wanted" = "${bin_rels[$i]}" ] || [ "$wanted" = "${bin_paths[$i]}" ]; then
-                selected_bin="$i"
-                break
-            fi
-        done
-        if [ "$selected_bin" -eq -1 ]; then
-            for i in "${!bin_names[@]}"; do
-                if [ "example_$wanted" = "${bin_names[$i]}" ] || [ "$wanted" = "${bin_names[$i]#example_}" ] || [ "aide-example_$wanted" = "${bin_names[$i]}" ]; then
-                    selected_bin="$i"
-                    break
-                fi
-            done
-        fi
-    fi
-    if [ "$selected_bin" -eq -1 ]; then
-        ani_error "Unknown or unbuilt binary: $SELECT_BINARY"
-        printf '  %sAvailable binaries:%s %s\n' "$C_DIM" "$C_RESET" "${bin_names[*]}" >&2
-        exit 1
-    fi
-elif [ "${#bin_names[@]}" -eq 1 ]; then
-    selected_bin=0
-else
-    ani_section "Binaries"
-    for i in "${!bin_names[@]}"; do
-        printf '  %s%2d)%s %-34s %s%s%s\n' "$C_GREEN" "$((i + 1))" "$C_RESET" "${bin_labels[$i]}" "$C_DIM" "${bin_rels[$i]}" "$C_RESET"
-    done
-    if [ ! -d "$BUILD_ABS/examples" ]; then
-        printf '\n  %sExamples are not built for %s yet (run: make all ABI=%s).%s\n' "$C_DIM" "$ABI" "$ABI" "$C_RESET"
-    fi
-    if [ ! -t 0 ]; then
-        ani_error "Multiple binaries available. Choose one with BINARY=<number|name>"
-        printf '  %sAvailable binaries:%s %s\n' "$C_DIM" "$C_RESET" "${bin_names[*]}" >&2
-        exit 1
-    fi
-    while true; do
-        printf '\n  %s%s Select binary [1-%d]:%s ' "$C_CYAN$C_BOLD" "$S_ARROW" "${#bin_names[@]}" "$C_RESET"
-        if ! IFS= read -r choice; then
-            printf '\n'
-            ani_error "No binary selected"
-            exit 1
-        fi
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#bin_names[@]}" ]; then
-            selected_bin=$((choice - 1))
-            break
-        fi
-        ani_error "Invalid selection: $choice"
-    done
-fi
-
-sel_bin_path="${bin_paths[$selected_bin]}"
-sel_bin_rel="${bin_rels[$selected_bin]}"
-sel_bin_name="${bin_names[$selected_bin]}"
-sel_bin_label="${bin_labels[$selected_bin]}"
-remote_path="/data/local/tmp/$sel_bin_name"
-
-ani_heading "Binary" "$sel_bin_label"
+ani_heading "Binary" "$sel_label"
 ani_kv "Local" "$sel_bin_rel"
 ani_kv "Remote" "$remote_path"
 

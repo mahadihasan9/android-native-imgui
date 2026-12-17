@@ -109,11 +109,13 @@ make push ABI=arm64-v8a
 make run ABI=arm64-v8a
 ```
 
-`make push` checks adb, lists connected devices with their name, Android
-version, ABI and serial, asks you to pick a device when several are attached,
-and asks which built binary to push (`main`, `tmp` or an example). `make run`
-does the push, `chmod 755` and `su -c` launch in one step. Pass
-`DEVICE=<serial>` and `BINARY=<number|name>` to skip the prompts.
+`make push` first shows a file menu like `make`: workspaces, examples, added
+files and AIDE targets. Pick the file first; if it has not been built yet it is
+built automatically with CMake or ndk-build. Then it checks adb, lists connected
+devices with their name, Android version, ABI and serial, and asks you to pick a
+device when several are attached. `make run` does the same, then pushes,
+`chmod 755` and launches with `su -c` in one step. Pass `DEVICE=<serial>` and
+`BINARY=<number|name>` to skip the prompts.
 
 Manual equivalent:
 
@@ -1108,10 +1110,11 @@ Naming rules:
 | `AIDE/jni/anything.cpp` | any | `build/aide/<abi>/added/anything/libs/<abi>/android-native-imgui` |
 
 Workspace and example files compile with CMake and appear in the `make` menu,
-`make main` and the `make push` / `make run` binary list. AIDE files compile with
+`make main` and the `make push` / `make run` file menu. AIDE files compile with
 ndk-build (`make aide`, or `AIDE/build.sh <abi> aide:<name>`) and appear in the
-`make aide` menu; once built, they also appear in the `make push` / `make run`
-binary list. Existing files are never overwritten by `make add-file`.
+`make aide` menu and the `make push` / `make run` file menu. Any unbuilt target
+selected from the push/run menu is built automatically first. Existing files are
+never overwritten by `make add-file`.
 
 No Makefile or CMakeLists edit is needed for workspace or example files. CMake
 uses `CONFIGURE_DEPENDS` and the menu script globs the same directories. AIDE
@@ -1418,9 +1421,9 @@ make aide
 | `make JOBS=2` | limit parallel jobs |
 | `make aide` | AIDE menu list; builds with ndk-build under `build/aide/<abi>` |
 | `make aide ITEM=n` | build one AIDE list item (0 = all, 1 = AIDE main) |
-| `make push` | select device and binary, push to `/data/local/tmp/` |
-| `make run` | push, chmod 755 and run as root on the device |
-| `make push DEVICE=<serial> BINARY=<name>` | skip the device and binary prompts |
+| `make push` | select target file (builds if needed) and device, push to `/data/local/tmp/` |
+| `make run` | select target and device, push, chmod 755 and run as root |
+| `make push DEVICE=<serial> BINARY=<name>` | skip the target and device prompts |
 | `make check` | environment, NDK, libraries and compile rules |
 | `make ndk` | print the detected NDK path |
 | `make clean` | remove build output |
@@ -1440,8 +1443,9 @@ build/aide/<abi>/added/<name>/libs/<abi>/                 make aide added-file o
 build/aide/<abi>/examples/<name>/libs/<abi>/              make aide example output
 ```
 
-`make push` and `make run` list built workspace/main/tmp binaries, examples and
-built AIDE outputs (`AIDE · main`, `AIDE · <name>`, `AIDE example · <name>`).
+`make push` and `make run` show a file menu first, including workspace files,
+examples and AIDE targets (`AIDE main`, `AIDE - <name>`, `AIDE example <name>`).
+The selected target is built automatically if its binary does not exist yet.
 
 ### NDK detection
 

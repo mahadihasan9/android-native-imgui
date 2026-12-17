@@ -123,9 +123,10 @@ make all        # or build every workspace and example directly
 make push ABI=arm64-v8a
 ```
 
-`make push` checks adb, lists connected devices with their name, Android
-version and ABI, prompts when more than one device is attached, and lets you
-choose the binary (workspace `main`, `tmp` or an example). It copies the
+`make push` first shows a file list just like `make` (workspaces, examples,
+added files and AIDE targets), builds the selected target automatically if it is
+not built yet, then checks adb, lists connected devices with their name, Android
+version and ABI and prompts when more than one device is attached. It copies the
 selected binary to `/data/local/tmp/` and sets mode `755`.
 
 For non-interactive use pass the device serial and binary name or number:
@@ -147,9 +148,10 @@ adb shell chmod 755 /data/local/tmp/android-native-imgui
 make run ABI=arm64-v8a
 ```
 
-`make run` does the push, sets mode `755` and launches the selected binary with
-`su -c` in one step, so `make push` is not needed first. It uses the same device
-and binary selection and also accepts `DEVICE=` and `BINARY=`.
+`make run` asks for the file first, builds it if needed, asks for the device,
+then pushes, sets mode `755` and launches the selected binary with `su -c` in one
+step, so `make push` is not needed first. It also accepts `DEVICE=` and
+`BINARY=` to skip the prompts.
 
 Manual equivalent:
 
@@ -274,9 +276,9 @@ The same selection works non-interactively:
 | `make aide` | show the AIDE target list and build with ndk-build |
 | `make aide ITEM=0` | build all AIDE projects (main, added files, examples) |
 | `make aide ITEM=n` | build one AIDE list entry without prompting |
-| `make push` | select device and binary, push to `/data/local/tmp/` |
-| `make run` | push, chmod 755 and run as root on the device |
-| `make push DEVICE=<serial> BINARY=<name>` | skip the device and binary prompts |
+| `make push` | select target file (builds if needed) and device, push to `/data/local/tmp/` |
+| `make run` | select target and device, push, chmod 755 and run as root |
+| `make push DEVICE=<serial> BINARY=<name>` | skip the target and device prompts |
 | `make check` | environment, NDK and library report |
 | `make ndk` | print the detected NDK path |
 | `make clean` | remove build output |
@@ -300,18 +302,18 @@ template with an **Exit** button (`ani::requestExit()`):
 | Location | Created file | Build process | Where it appears |
 | --- | --- | --- | --- |
 | Workspace | `workspace/<name>.cpp` | CMake target `android-native-imgui-<name>` | `make` menu, `make main`, `make run` / `make push` binary list |
-| AIDE | `AIDE/jni/<name>.cpp` | ndk-build via the AIDE module (`ANI_MAIN_FILE=<name>.cpp`) | `make aide` list as `AIDE · <name>`; `make run` / `make push` after building |
+| AIDE | `AIDE/jni/<name>.cpp` | ndk-build via the AIDE module (`ANI_MAIN_FILE=<name>.cpp`) | `make aide` list and `make run` / `make push` file list |
 
 Workspace files are compiled by CMake (`make`, `make main` or
 `make build TARGET=android-native-imgui-<name>`), and their binaries land in
 `build/<abi>/`. AIDE files are compiled by ndk-build with the AIDE project
 rules (`make aide` and select the entry, or
 `AIDE/build.sh arm64-v8a aide:<name>`), and their binaries land in
-`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. Built AIDE
+`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. AIDE
 outputs (main, added files and AIDE examples) appear in the `make run` /
-`make push` binary list as `AIDE · main`, `AIDE · <name>` and
-`AIDE example · <name>`. Existing files are never overwritten; non-interactive
-use is `make add-file KIND=workspace|aide NAME=<name>`.
+`make push` file menu too and are built automatically if selected before they
+exist. Existing files are never overwritten; non-interactive use is
+`make add-file KIND=workspace|aide NAME=<name>`.
 
 ---
 
@@ -877,9 +879,10 @@ canonical `AIDE/jni/Android.mk` and `Application.mk` with
 `ANI_MAIN_FILE=<name>.cpp`, so they compile with AIDE ndk-build rules and land
 in `build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. Example
 projects land in `build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui`.
-Built AIDE binaries are also listed by `make run` and `make push`; pass
-`BINARY=aide-main`, `BINARY=aide:<name>` or `BINARY=aide-example:<name>` to
-select one without prompting. With no terminal, `make aide` selects item 1
+AIDE targets are also listed in the `make run` and `make push` file menu; if the
+selected output is missing it is built first, then pushed. Pass `BINARY=aide-main`,
+`BINARY=aide:<name>` or `BINARY=aide-example:<name>` to select one without
+prompting. With no terminal, `make aide` selects item 1
 (AIDE main); `make aide ITEM=0` builds every AIDE project.
 
 The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
