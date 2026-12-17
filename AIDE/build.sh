@@ -9,6 +9,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/colors.sh"
 
 ABI="${1:-arm64-v8a}"
+TARGET="${2:-main}"
+JOBS="${3:-${JOBS:-4}}"
 
 NDK="$(bash "$ROOT/scripts/find_ndk.sh" || true)"
 if [ -z "$NDK" ]; then
@@ -16,19 +18,104 @@ if [ -z "$NDK" ]; then
     exit 1
 fi
 
-OUT="$ROOT/build/aide/$ABI"
+OUT_ROOT="$ROOT/build/aide/$ABI"
+
+output_rel() {
+    local path="$1"
+    printf '%s\n' "${path#"$ROOT"/}"
+}
+
+build_main() {
+    local out="$OUT_ROOT"
+    ani_heading "Build" "AIDE main · AIDE/jni/main.cpp · ABI=$ABI"
+    "$NDK/ndk-build" \
+        -C "$ROOT" \
+        NDK_PROJECT_PATH="$ROOT" \
+        NDK_APPLICATION_MK="$ROOT/AIDE/jni/Application.mk" \
+        APP_BUILD_SCRIPT="$ROOT/AIDE/jni/Android.mk" \
+        APP_ABI="$ABI" \
+        NDK_OUT="$out/obj" \
+        NDK_LIBS_OUT="$out/libs" \
+        -j"$JOBS"
+    ani_ok "AIDE main" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
+}
+
+build_aide_file() {
+    local stem="$1"
+    if [ ! -f "$ROOT/AIDE/jni/$stem.cpp" ]; then
+        ani_error "AIDE source not found: AIDE/jni/$stem.cpp"
+        exit 1
+    fi
+    local out="$OUT_ROOT/added/$stem"
+    ani_heading "Build" "AIDE · $stem · AIDE/jni/$stem.cpp · ABI=$ABI"
+    "$NDK/ndk-build" \
+        -C "$ROOT" \
+        NDK_PROJECT_PATH="$ROOT" \
+        NDK_APPLICATION_MK="$ROOT/AIDE/jni/Application.mk" \
+        APP_BUILD_SCRIPT="$ROOT/AIDE/jni/Android.mk" \
+        APP_ABI="$ABI" \
+        ANI_MAIN_FILE="$stem.cpp" \
+        NDK_OUT="$out/obj" \
+        NDK_LIBS_OUT="$out/libs" \
+        -j"$JOBS"
+    ani_ok "AIDE · $stem" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
+}
+
+build_example() {
+    local stem="$1"
+    local project="$ROOT/AIDE/jni/example/$stem"
+    if [ ! -f "$project/jni/Android.mk" ]; then
+        ani_error "AIDE example not found: AIDE/jni/example/$stem"
+        exit 1
+    fi
+    local out="$OUT_ROOT/examples/$stem"
+    ani_heading "Build" "Example $stem · AIDE/jni/example/$stem · ABI=$ABI"
+    "$NDK/ndk-build" \
+        -C "$ROOT" \
+        NDK_PROJECT_PATH="$project" \
+        APP_BUILD_SCRIPT="$project/jni/Android.mk" \
+        NDK_APPLICATION_MK="$project/jni/Application.mk" \
+        APP_ABI="$ABI" \
+        NDK_OUT="$out/obj" \
+        NDK_LIBS_OUT="$out/libs" \
+        -j"$JOBS"
+    ani_ok "Example $stem" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
+}
 
 ani_banner "android-native-imgui" "AIDE Plus / ndk-build · $ABI"
-ani_heading "Build" "ABI=$ABI · NDK=$(basename "$NDK")"
+ani_kv "ABI" "$ABI"
+ani_kv "NDK" "$(basename "$NDK")"
+ani_kv "Jobs" "$JOBS"
 
-"$NDK/ndk-build" \
-    -C "$ROOT" \
-    NDK_PROJECT_PATH="$ROOT" \
-    NDK_APPLICATION_MK="$ROOT/AIDE/jni/Application.mk" \
-    APP_BUILD_SCRIPT="$ROOT/AIDE/jni/Android.mk" \
-    APP_ABI="$ABI" \
-    NDK_OUT="$OUT/obj" \
-    NDK_LIBS_OUT="$OUT/libs"
+case "$TARGET" in
+    ""|main)
+        build_main
+        ;;
+    all)
+        build_main
+        for path in "$ROOT"/AIDE/jni/*.cpp; do
+            [ -f "$path" ] || continue
+            stem="$(basename "$path" .cpp)"
+            if [ "$stem" = "main" ]; then
+                continue
+            fi
+            build_aide_file "$stem"
+        done
+        for project in "$ROOT"/AIDE/jni/example/*; do
+            [ -d "$project/jni" ] || continue
+            build_example "$(basename "$project")"
+        done
+        ;;
+    aide:*)
+        build_aide_file "${TARGET#aide:}"
+        ;;
+    example:*)
+        build_example "${TARGET#example:}"
+        ;;
+    *)
+        ani_error "Unknown AIDE target: $TARGET"
+        exit 1
+        ;;
+esac
 
 ani_success "AIDE build complete"
-printf '  %sOutput%s  %s\n' "$C_DIM" "$C_RESET" "$OUT/libs/$ABI/android-native-imgui"

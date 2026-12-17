@@ -8,6 +8,10 @@ PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)
 
 ANI_PROJECT_DIR := .
 
+ifndef ANI_MAIN_FILE
+ANI_MAIN_FILE := main.cpp
+endif
+
 include $(CLEAR_VARS)
 
 LOCAL_MODULE := android-native-imgui
@@ -15,7 +19,7 @@ LOCAL_MODULE_TAGS := optional
 
 LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/entry.cpp \
-    $(ANI_PROJECT_DIR)/main.cpp \
+    $(ANI_PROJECT_DIR)/$(ANI_MAIN_FILE) \
     $(PROJECT_ROOT)/src/ani/engine.cpp \
     $(PROJECT_ROOT)/src/ani/input.cpp \
     $(PROJECT_ROOT)/src/ani/keyboard.cpp \

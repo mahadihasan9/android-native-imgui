@@ -34,5 +34,10 @@ void ui_main() {
         ImGui::EndTabBar();
     }
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

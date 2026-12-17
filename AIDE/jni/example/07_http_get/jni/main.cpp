@@ -38,5 +38,10 @@ void ui_main() {
     ImGui::InputTextMultiline("##body", s_body, sizeof(s_body), ImVec2(-1, -1),
                               ImGuiInputTextFlags_ReadOnly);
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

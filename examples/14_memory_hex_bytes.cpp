@@ -58,5 +58,10 @@ void ui_main() {
     ImGui::Text("Result: %s", s_result.c_str());
     ImGui::Text("pid: %d", getpid());
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

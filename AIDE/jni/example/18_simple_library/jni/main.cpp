@@ -24,5 +24,10 @@ void ui_main() {
     ImGui::Separator();
     ImGui::Text("sum(%d, %d) = %d", s_a, s_b, simplemath::sum(s_a, s_b));
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

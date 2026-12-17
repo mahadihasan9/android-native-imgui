@@ -46,5 +46,10 @@ void ui_main() {
 
     ImGui::TextWrapped("%s", configPath().c_str());
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

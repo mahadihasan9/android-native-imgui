@@ -26,5 +26,10 @@ void ui_main() {
     ImGui::InputFloat("Float", &s_float, 0.1f, 1.0f, "%.2f");
     ImGui::InputTextMultiline("Multi", s_multi, sizeof(s_multi), ImVec2(-1, ImGui::GetFontSize() * 8.0f));
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

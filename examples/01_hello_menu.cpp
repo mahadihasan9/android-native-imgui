@@ -14,7 +14,7 @@ void ui_main() {
     ImGui::Text("android-native-imgui is running.");
     ImGui::Text("pid: %d", getpid());
     ImGui::Separator();
-    if (ImGui::Button("Close")) {
+    if (ImGui::Button("Exit")) {
         ani::requestExit();
     }
     ImGui::End();

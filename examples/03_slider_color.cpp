@@ -24,5 +24,10 @@ void ui_main() {
     ImU32 color = ImGui::ColorConvertFloat4ToU32(ImVec4(s_color[0], s_color[1], s_color[2], 0.55f));
     draw->AddCircleFilled(ImVec2(size.x * 0.5f, size.y * 0.72f), radius, color, 64);
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

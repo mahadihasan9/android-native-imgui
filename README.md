@@ -120,11 +120,38 @@ make all        # or build every workspace and example directly
 ### 2. Push
 
 ```sh
+make push ABI=arm64-v8a
+```
+
+`make push` checks adb, lists connected devices with their name, Android
+version and ABI, prompts when more than one device is attached, and lets you
+choose the binary (workspace `main`, `tmp` or an example). It copies the
+selected binary to `/data/local/tmp/` and sets mode `755`.
+
+For non-interactive use pass the device serial and binary name or number:
+
+```sh
+make push ABI=arm64-v8a DEVICE=<serial> BINARY=main
+```
+
+Manual equivalent:
+
+```sh
 adb push build/arm64-v8a/android-native-imgui /data/local/tmp/
 adb shell chmod 755 /data/local/tmp/android-native-imgui
 ```
 
 ### 3. Run as root
+
+```sh
+make run ABI=arm64-v8a
+```
+
+`make run` does the push, sets mode `755` and launches the selected binary with
+`su -c` in one step, so `make push` is not needed first. It uses the same device
+and binary selection and also accepts `DEVICE=` and `BINARY=`.
+
+Manual equivalent:
 
 ```sh
 adb shell su -c /data/local/tmp/android-native-imgui
@@ -241,7 +268,15 @@ The same selection works non-interactively:
 | `make ABI=x86_64` | build for another ABI |
 | `make JOBS=2` | limit parallel jobs |
 | `make build TARGET=<target>` | build one CMake target |
-| `make aide` | ndk-build executable under `build/aide/<abi>` |
+| `make add-file` | create a new `workspace/` or `AIDE/jni/` source file |
+| `make add-file KIND=workspace NAME=x` | create `workspace/x.cpp` without prompting |
+| `make add-file KIND=aide NAME=x` | create `AIDE/jni/x.cpp` without prompting |
+| `make aide` | show the AIDE target list and build with ndk-build |
+| `make aide ITEM=0` | build all AIDE projects (main, added files, examples) |
+| `make aide ITEM=n` | build one AIDE list entry without prompting |
+| `make push` | select device and binary, push to `/data/local/tmp/` |
+| `make run` | push, chmod 755 and run as root on the device |
+| `make push DEVICE=<serial> BINARY=<name>` | skip the device and binary prompts |
 | `make check` | environment, NDK and library report |
 | `make ndk` | print the detected NDK path |
 | `make clean` | remove build output |
@@ -253,6 +288,31 @@ The same selection works non-interactively:
 > the selected ABI is missing, configure fails with a clear error; restore
 > `libs/keystone` from the repository.
 
+### Add a new file
+
+```sh
+make add-file
+```
+
+`make add-file` asks for the location and the file name, then creates a working
+template with an **Exit** button (`ani::requestExit()`):
+
+| Location | Created file | Build process | Where it appears |
+| --- | --- | --- | --- |
+| Workspace | `workspace/<name>.cpp` | CMake target `android-native-imgui-<name>` | `make` menu, `make main`, `make run` / `make push` binary list |
+| AIDE | `AIDE/jni/<name>.cpp` | ndk-build via the AIDE module (`ANI_MAIN_FILE=<name>.cpp`) | `make aide` list as `AIDE · <name>`; `make run` / `make push` after building |
+
+Workspace files are compiled by CMake (`make`, `make main` or
+`make build TARGET=android-native-imgui-<name>`), and their binaries land in
+`build/<abi>/`. AIDE files are compiled by ndk-build with the AIDE project
+rules (`make aide` and select the entry, or
+`AIDE/build.sh arm64-v8a aide:<name>`), and their binaries land in
+`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. Built AIDE
+outputs (main, added files and AIDE examples) appear in the `make run` /
+`make push` binary list as `AIDE · main`, `AIDE · <name>` and
+`AIDE example · <name>`. Existing files are never overwritten; non-interactive
+use is `make add-file KIND=workspace|aide NAME=<name>`.
+
 ---
 
 ## Output layout
@@ -260,10 +320,13 @@ The same selection works non-interactively:
 ```text
 build/<abi>/android-native-imgui                  workspace/main.cpp
 build/<abi>/android-native-imgui-tmp              workspace/tmp.cpp
+build/<abi>/android-native-imgui-<name>           workspace/<name>.cpp
 build/<abi>/examples/example_01_hello_menu        one binary per example
 build/<abi>/generated/embedded_images.cpp         generated image registry
 build/<abi>/generated/embedded_certs.cpp          generated CA bundle
-build/aide/<abi>/libs/<abi>/                      make aide output
+build/aide/<abi>/libs/<abi>/                      make aide main output
+build/aide/<abi>/added/<name>/libs/<abi>/         make aide added-file output
+build/aide/<abi>/examples/<name>/libs/<abi>/      make aide example output
 ```
 
 `workspace/*.cpp` and `examples/*.cpp` are globbed by CMake and by the menu, so a
@@ -313,6 +376,11 @@ adb logcat -s android-native-imgui:V
 | --- | --- | --- |
 | `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, config, notifications, helpers |
 | `workspace/tmp.cpp` | `android-native-imgui-tmp` | clean scratch file with standard ImGui widgets |
+
+Every workspace, example and synced AIDE example has an **Exit** button that
+calls `ani::requestExit()`, so the menu can be closed from the screen without
+killing the process or restarting the phone. `make add-file` creates new files
+with the same Exit button already included.
 
 `examples/` holds 18 small standalone menus, one per feature:
 
@@ -711,6 +779,50 @@ Removing a library that another library depends on is refused.
 The step-by-step library workflow (metadata, `install.sh`/`remove.sh` and
 verify) is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
+### Common library mistakes
+
+`make check` validates metadata, file existence and generated wiring, but it
+does not compile any source. A library can pass `make check` and still fail to
+build, so always run a real build (`make main`, `make all` or `make aide`) after
+adding or changing a library.
+
+| Mistake | What happens | Fix |
+| --- | --- | --- |
+| `#include "mylib.h"` in `libs/mylib/mylib.cpp` | `fatal error: 'mylib.h' file not found`, even though `make check` passes | `includes=` is the include root (`libs/mylib/include`) and the header is `libs/mylib/include/mylib/mylib.h`; include it as `#include <mylib/mylib.h>` in the library and in workspace/example code |
+| `includes=libs/mylib/include/mylib` | `<mylib/mylib.h>` cannot be found from workspace, examples or AIDE | point `includes=` at the directory above the header folder (`libs/mylib/include`) and keep public headers under `include/<name>/` |
+| `sources=libs/mylib/mylib.cpp` | `sources=` is joined to `path=libs/mylib`, so it looks for `libs/mylib/libs/mylib/mylib.cpp` and validation reports that the pattern matches nothing | `sources=` is relative to `path`; use `sources=mylib.cpp` or `sources=src/*.cpp` |
+| metadata placed deeper than `libs/<name>/<name>.txt` | the library is ignored or reported as a folder without metadata | keep one folder level: `libs/mylib/mylib.txt` |
+| `compile=source-glob` or `source-static` without `sources=` | `install.sh` and `make check` reject the metadata | add `sources=...` or use `compile=header-only` when there are no source files |
+| `compile=header-only` on a library that has a `.cpp` | headers compile but the implementation is never linked (`undefined reference to mylib::myfunc()`) | use `compile=source-glob` (or `source-static`) and list the `.cpp` in `sources=` |
+| editing metadata or deleting `libs/<name>/` without the installer | `make check` reports generated wiring out of date or a wired library missing from disk | rerun `cd libs && ./install.sh <name>/<name>.txt` or `./remove.sh <name>`; never edit `libs/libraries.cmake` or `libs/libraries.mk` by hand |
+| adding a source or include by hand to `CMakeLists.txt` or `AIDE/jni/Android.mk` | CMake and AIDE wiring drift apart | revert the manual edit and register the library through metadata and `libs/install.sh` |
+| missing `depends=` for a library that uses another one | link or include failures, and removal order can break the tree | declare `depends=keystone` (comma-separated for several) and keep the referenced library present |
+| prebuilt archive missing for one ABI | validation fails even if you only build one ABI | provide `artifact=` for every ABI (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
+| AIDE projects not refreshed after a pull | AIDE examples keep old `LOCAL_SRC_FILES` / `LOCAL_C_INCLUDES` | `install.sh` and `remove.sh` sync automatically; after a pull run `./scripts/sync_aide_examples.sh` |
+
+A working custom library layout looks like this:
+
+```text
+libs/mylib/mylib.txt
+libs/mylib/mylib.cpp
+libs/mylib/include/mylib/mylib.h
+```
+
+```ini
+name=My Lib
+compile=source-glob
+kind=library
+path=libs/mylib
+sources=mylib.cpp
+includes=libs/mylib/include
+header=libs/mylib/include/mylib/mylib.h
+```
+
+Both `mylib.cpp` and `workspace/main.cpp` include `<mylib/mylib.h>`. Register
+or refresh the library with `cd libs && ./install.sh mylib/mylib.txt`, then
+build with `make main` (or `make all`) rather than relying on `make check`
+alone.
+
 ---
 
 ## AIDE
@@ -745,14 +857,30 @@ For the default UI, open the project root `AIDE/` (it contains `jni/`); its
 output is `AIDE/libs/arm64-v8a/android-native-imgui`.
 
 `scripts/sync_aide_examples.sh` regenerates every example project after the
-canonical module or an example changes. The command-line path still builds the
-plain `AIDE/jni` project:
+canonical module or an example changes. The command-line AIDE build uses the
+same ndk-build module and shows a list just like `make`:
 
 ```sh
-make aide
+make aide                 # list: 0 all, 1 AIDE main, added AIDE files, examples
+make aide ITEM=1          # AIDE/jni/main.cpp
+make aide ITEM=2          # second list entry (for example an added AIDE file)
 make aide ABI=x86_64
-AIDE/build.sh armeabi-v7a
+AIDE/build.sh armeabi-v7a # default AIDE main
+AIDE/build.sh arm64-v8a aide:<name>    # added AIDE/jni/<name>.cpp
+AIDE/build.sh arm64-v8a example:01_hello_menu
 ```
+
+The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every extra
+`AIDE/jni/*.cpp` added with `make add-file`, and all 18 ready-to-open AIDE
+example projects. Files created with `make add-file` in AIDE mode use the same
+canonical `AIDE/jni/Android.mk` and `Application.mk` with
+`ANI_MAIN_FILE=<name>.cpp`, so they compile with AIDE ndk-build rules and land
+in `build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. Example
+projects land in `build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui`.
+Built AIDE binaries are also listed by `make run` and `make push`; pass
+`BINARY=aide-main`, `BINARY=aide:<name>` or `BINARY=aide-example:<name>` to
+select one without prompting. With no terminal, `make aide` selects item 1
+(AIDE main); `make aide ITEM=0` builds every AIDE project.
 
 The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
 CMake uses C++20. Shared sources are kept compatible with both standards.

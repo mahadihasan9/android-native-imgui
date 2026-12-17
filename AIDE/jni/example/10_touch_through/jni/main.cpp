@@ -30,5 +30,10 @@ void ui_main() {
     ImGui::Text("touchThrough() reports: %s", ani::touchThrough() ? "true" : "false");
     ImGui::Text("window: %dx%d", ani::screenWidth(), ani::screenHeight());
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

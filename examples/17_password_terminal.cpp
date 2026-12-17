@@ -56,5 +56,10 @@ void ui_main() {
         s_last_result.clear();
     }
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

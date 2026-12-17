@@ -28,10 +28,18 @@ libraries.
 
 Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
 
-- `make` opens the interactive build menu; 0 builds everything, 1..20 builds one
+- `make` opens the interactive build menu; 0 builds everything, 1..N builds one
   item
+- `make add-file` creates a new `workspace/<name>.cpp` (CMake) or
+  `AIDE/jni/<name>.cpp` (ndk-build) template with an Exit button; new workspace
+  files appear in `make`, and new AIDE files appear in the `make aide` list
+- all workspaces, examples, synced AIDE examples and the default AIDE UI have an
+  Exit button calling `ani::requestExit()`
 - `make all` builds both workspaces and all 18 examples
 - `make main` builds `android-native-imgui` and `android-native-imgui-tmp`
+- `make push` / `make run` select an adb device and a built binary (workspace,
+  example, or built AIDE output), push to `/data/local/tmp/` and chmod 755;
+  `make run` launches with `su -c`
 - `make check` reports ready and prints the auto-detected NDK path
 - Prebuilt Keystone archives for all four ABIs and public headers live in
   `libs/keystone`; both CMake and AIDE link them directly with no Keystone
@@ -40,7 +48,8 @@ Done and verified on Linux with NDK 28.2.13676358, CMake 3.28.3, Ninja 1.11.1:
   `libs/libraries.cmake` and `libs/libraries.mk` automatically for main,
   workspace, CMake examples and AIDE examples
 - all four ABIs build: arm64-v8a, armeabi-v7a, x86, x86_64
-- `make aide` builds the ndk-build executable under `build/aide/<abi>/`
+- `make aide` opens the AIDE/ndk-build menu list (AIDE main, added AIDE files,
+  all AIDE examples); selected builds land under `build/aide/<abi>/`
 - `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts
 - `readelf -d` shows only Android system libraries as runtime dependencies
 - `docs.md` is the beginner guide; README links every support section
@@ -78,7 +87,7 @@ Not verified:
 ```
 android-native-imgui/
   CMakeLists.txt              root build, NDK detection, libraries, targets
-  Makefile                    menu / all / main / allcpu / aide / check / clean
+  Makefile                    menu / all / main / allcpu / aide / add-file / push / run / check / clean
   README.md                   user-facing overview and support links
   docs.md                     beginner guide: ImGui, built-ins, examples, FAQ
   docs/                       preview screenshots for README
@@ -156,7 +165,10 @@ android-native-imgui/
 
   scripts/
     find_ndk.sh               prints the auto-detected NDK path
-    menu.sh                   interactive 0..N build menu
+    menu.sh                   interactive 0..N CMake build menu
+    aide_menu.sh              interactive AIDE/ndk-build menu list
+    add_file.sh               creates a workspace or AIDE source template
+    push_run.sh               device/binary selection, push, chmod and run
     libraries.py              metadata parser/validator and wiring generator
     sync_aide_examples.sh     copies canonical module into AIDE example projects
     check.sh                  environment, NDK, metadata, compile-rule report

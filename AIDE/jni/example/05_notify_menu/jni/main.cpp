@@ -30,5 +30,10 @@ void ui_main() {
         notify("This toast keeps a longer message to show wrapping and timing.", 3, 6000);
     }
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

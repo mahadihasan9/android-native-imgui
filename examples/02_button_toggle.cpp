@@ -29,5 +29,10 @@ void ui_main() {
         notify(s_touch ? "Touches pass through" : "Touches captured", 0);
     }
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

@@ -13,6 +13,10 @@ ROOT := $(CURDIR)
 NDK ?= $(shell bash "$(ROOT)/scripts/find_ndk.sh" 2>/dev/null)
 ITEM ?=
 TARGET ?=
+DEVICE ?=
+BINARY ?=
+KIND ?=
+NAME ?=
 
 CMAKE_FLAGS ?=
 COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release $(CMAKE_FLAGS)
@@ -24,7 +28,7 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide clean check help ndk
+.PHONY: menu all main examples build allcpu aide push run add-file clean check help ndk
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)"
@@ -79,7 +83,16 @@ allcpu:
 	ani_success "All ABIs built"
 
 aide:
-	@bash "$(ROOT)/AIDE/build.sh" "$(ABI)"
+	@bash "$(ROOT)/scripts/aide_menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)"
+
+push:
+	@bash "$(ROOT)/scripts/push_run.sh" push "$(ABI)" "$(BUILD_DIR)" "$(DEVICE)" "$(BINARY)"
+
+run:
+	@bash "$(ROOT)/scripts/push_run.sh" run "$(ABI)" "$(BUILD_DIR)" "$(DEVICE)" "$(BINARY)"
+
+add-file:
+	@bash "$(ROOT)/scripts/add_file.sh" "$(KIND)" "$(NAME)"
 
 ndk:
 	@source "$(ROOT)/scripts/colors.sh"; \
@@ -91,7 +104,7 @@ check:
 
 clean:
 	@source "$(ROOT)/scripts/colors.sh"; \
-	rm -rf "$(BUILD_DIR)" dist AIDE/libs AIDE/obj workspace/libs workspace/obj; \
+	rm -rf "$(BUILD_DIR)" dist AIDE/libs AIDE/obj AIDE/jni/libs AIDE/jni/obj AIDE/jni/example/*/libs AIDE/jni/example/*/obj workspace/libs workspace/obj; \
 	ani_success "Cleaned build outputs ($(BUILD_DIR), dist, AIDE, workspace)"
 
 help:
@@ -106,9 +119,19 @@ help:
 	ani_help_item "make ITEM=n" "Build menu item n without prompting (0 = all)"; \
 	ani_help_item "make build TARGET=name" "Build one CMake target"; \
 	ani_help_item "make ABI=x86_64" "Select a single ABI"; \
-	ani_help_item "make aide" "Build with ndk-build under build/aide/$(ABI)"; \
+	ani_help_item "make aide" "Show AIDE build list and build with ndk-build"; \
+	ani_help_item "make aide ITEM=n" "Build AIDE menu item n (0 = all, 1 = main)"; \
+	ani_section "Files"; \
+	ani_help_item "make add-file" "Create a new workspace or AIDE source file"; \
+	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
+	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x.cpp directly"; \
+	ani_section "Device"; \
+	ani_help_item "make push" "Select device and binary, push to /data/local/tmp"; \
+	ani_help_item "make run" "Push, chmod 755 and run as root"; \
+	ani_help_item "make push DEVICE=serial" "Skip the device prompt"; \
+	ani_help_item "make run BINARY=name" "Select a built binary without prompting"; \
 	ani_section "Utility"; \
 	ani_help_item "make check" "Validate environment, metadata and wiring"; \
 	ani_help_item "make ndk" "Print the detected NDK path"; \
 	ani_help_item "make clean" "Remove build outputs"; \
-	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"
+	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · ITEM=<n> · DEVICE=<serial> · BINARY=<name> · KIND=<workspace|aide> · NAME=<name> · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"

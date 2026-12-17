@@ -17,6 +17,11 @@ void ui_main() {
     ImGui::Checkbox("Alpha", &s_show_a);
     ImGui::Checkbox("Beta", &s_show_b);
     ImGui::Checkbox("Gamma", &s_show_c);
+
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
     ImGui::End();
 
     if (s_show_a) {

@@ -32,5 +32,10 @@ void ui_main() {
     static float value = 0.5f;
     ImGui::SliderFloat("Slider", &value, 0.0f, 1.0f);
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

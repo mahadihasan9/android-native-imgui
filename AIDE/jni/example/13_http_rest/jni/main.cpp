@@ -65,5 +65,10 @@ void ui_main() {
     ImGui::TextUnformatted(s_body.c_str());
     ImGui::EndChild();
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 }

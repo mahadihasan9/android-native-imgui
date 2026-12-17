@@ -66,6 +66,11 @@ void ui_main() {
     ImGui::SameLine();
     ImGui::Text("Count: %d", s_count);
 
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+
     ImGui::End();
 
     if (s_demo) {
