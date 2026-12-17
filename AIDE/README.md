@@ -76,11 +76,17 @@ includes the canonical module, so opening the `workspace` folder builds
 
 `scripts/sync_aide_examples.sh` regenerates every example project from
 `examples/*.cpp` and the canonical `AIDE/jni/Android.mk`. Run it after changing
-the canonical module, adding an example or adding a library:
+the canonical module or adding an example. Library changes through
+`libs/install.sh` / `libs/remove.sh` run it automatically:
 
 ```sh
 ./scripts/sync_aide_examples.sh
 ```
+
+`$(PROJECT_ROOT)/libs/libraries.mk` is generated from `libs/*/*.txt` metadata
+and is included by the canonical module, so library sources, includes and
+prebuilt archives reach AIDE Plus, workspace and every example project without
+editing `Android.mk`.
 
 ## Open and build in the AIDE app
 
@@ -156,67 +162,72 @@ libs/simplemath/
 ```
 
 `simplemath.txt` is the metadata file (`name=Simple Math`, `compile=source-glob`,
-`path=libs/simplemath`, `includes=libs/simplemath/include`). `make check` lists
-it and `make update` skips it because `update=false`. The header declares
+`path=libs/simplemath`, `sources=simplemath.cpp`,
+`includes=libs/simplemath/include`). `make check` lists it. The header declares
 `simplemath::sum(int, int)` and the source implements it. Example 18
 (`examples/18_simple_library.cpp`) and the default `AIDE/jni/main.cpp` include
-the header and link the library into every executable. The ready-to-open AIDE
-project for the example is `AIDE/jni/example/18_simple_library`.
+the header; both CMake and AIDE link the library into every executable. The
+ready-to-open AIDE project for the example is
+`AIDE/jni/example/18_simple_library`.
 
 To add a library the same way:
 
-1. Create `libs/<name>/<name>.cpp`, `libs/<name>/include/<name>/<name>.h` and
-   `libs/<name>/<name>.txt` metadata (copy `libs/simplemath/simplemath.txt`).
-2. Add the source and include directory to the CMake build (`CMakeLists.txt`):
-
-   ```cmake
-   # in the ani_core source list
-   libs/simplemath/simplemath.cpp
-
-   # in ani_core include directories
-   "${ANI_ROOT}/libs/simplemath/include"
-   ```
-
-3. Add the same two lines to the canonical `AIDE/jni/Android.mk`:
-
-   ```make
-   LOCAL_SRC_FILES += $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp
-   LOCAL_C_INCLUDES += $(PROJECT_ROOT)/libs/simplemath/include
-   ```
-
-4. Regenerate the AIDE example projects so every project picks up the change:
+1. Put the library files under `libs/<name>/`, for example
+   `libs/mylib/mylib.cpp`, `libs/mylib/include/mylib/mylib.h` and
+   `libs/mylib/mylib.txt` metadata (copy `libs/simplemath/simplemath.txt`).
+   `sources=` entries are relative to `path=`; `includes=` entries are relative
+   to the repository root.
+2. Register it with the installer from `libs/` (or call
+   `libs/install.sh mylib/mylib.txt` from the repository root):
 
    ```sh
-   ./scripts/sync_aide_examples.sh
+   cd libs
+   ./install.sh mylib/mylib.txt
    ```
 
-5. Include and call it from `ui_main()`:
+   The installer validates the metadata, regenerates `libs/libraries.cmake`
+   (CMake for workspaces and examples) and `libs/libraries.mk` (the canonical
+   AIDE module), and re-syncs every AIDE example project. Do not add the source
+   or include path manually to `CMakeLists.txt` or `AIDE/jni/Android.mk`.
+3. Include and call it from `ui_main()`:
 
    ```cpp
-   #include "simplemath/simplemath.h"
+   #include "mylib/mylib.h"
 
-   int result = simplemath::sum(12, 30);
+   int result = mylib::run();
    ```
 
-6. Build once with `make all` (CMake) and once in AIDE Plus by opening the
-   example project (or with `make aide`). Both builds must see the same source
-   list.
+4. Build once with `make all` (CMake) and once in AIDE Plus by opening the
+   example project (or with `make aide`). The build flow is the same as before
+   and both builds see the same source list.
+
+Remove a library with `cd libs && ./remove.sh mylib` (or
+`./remove.sh mylib/mylib.txt`). It deletes `libs/mylib`, regenerates both wiring
+files and re-syncs the AIDE examples. Removal is refused if another library
+still depends on it; for example Keystone cannot be removed while KittyMemoryEx
+declares `depends=keystone`. If a library folder is deleted manually instead,
+`make check` reports the stale wiring and tells you to run
+`python3 scripts/libraries.py generate .` (or reinstall any remaining library)
+to regenerate it. If an example source itself includes the removed header,
+update or delete that example source as usual.
 
 Rules that keep AIDE happy:
 
-- List every `.cpp` explicitly in `LOCAL_SRC_FILES`; AIDE/ndk-build does not glob
-  the engine tree.
-- Point `LOCAL_C_INCLUDES` at the folder that contains the public header
-  directory (`libs/simplemath/include`), not at the header file itself.
-- Keep paths relative to `$(PROJECT_ROOT)` for engine sources and to
+- Library sources are globbed by `libs/libraries.mk`; engine sources stay listed
+  explicitly in `AIDE/jni/Android.mk`.
+- Point `includes=` at the folder that contains the public header directory
+  (`libs/mylib/include`), not at the header file itself.
+- Keep paths relative to `$(PROJECT_ROOT)` for engine and library sources and to
   `$(ANI_PROJECT_DIR)` for the example's own `main.cpp`.
-- A prebuilt `.a` goes in `LOCAL_LDLIBS` or in a `PREBUILT_STATIC_LIBRARY`
-  module. The Keystone archive below is an example.
+- Prebuilt libraries are declared with `compile=prebuilt-archive` and
+  `artifact=libs-android/<abi>/libname.a`; the generator emits the CMake
+  imported target and the AIDE `LOCAL_LDLIBS` entry. The Keystone metadata is
+  the working example.
 
-## Git and auto-update in AIDE
+## Git in AIDE
 
-AIDE Plus includes Git support (JGit). No background service performs an
-automatic pull; "auto-update" means pulling the repository before a build.
+AIDE Plus includes Git support (JGit). Pulling updates is manual; there is no
+repository auto-update command and no metadata-driven updater.
 
 1. Clone the repository with AIDE's Git command, or with Termux:
 
@@ -226,11 +237,14 @@ automatic pull; "auto-update" means pulling the repository before a build.
 
 2. Before building, pull the latest sources. In AIDE open the Git panel and
    choose Pull; in Termux run `git pull` in the repository root.
-3. If `AIDE/jni/Android.mk` or `examples/` changed, regenerate the projects:
+3. If `AIDE/jni/Android.mk` or `examples/` changed, or you added/removed a
+   library locally, regenerate the projects:
 
    ```sh
    ./scripts/sync_aide_examples.sh
    ```
+
+   `libs/install.sh` and `libs/remove.sh` already do this.
 
 4. Open the example folder again and rebuild. AIDE picks up the new
    `jni/main.cpp` and module definition.
@@ -275,30 +289,24 @@ command-line equivalent of pressing build in AIDE.
 
 ## Keystone
 
-`patchWithAsm()` needs Keystone. ndk-build links, in order:
+`patchWithAsm()` uses Keystone. The prebuilt archives are committed at:
 
 ```text
-libs/prebuilt/<abi>/libkeystone.a
-libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a
+libs/keystone/libs-android/<abi>/libkeystone.a
 ```
 
-The second archive ships with KittyMemoryEx, so the AIDE build has the assembler
-enabled out of the box. To force your own build, place it in `libs/prebuilt/`:
-
-```sh
-make KEYSTONE_FROM_SOURCE=1 JOBS=2
-cp build/arm64-v8a/keystone-build/llvm/lib/libkeystone.a \
-   libs/prebuilt/arm64-v8a/libkeystone.a
-```
-
-If neither archive exists, the build still succeeds with `-DkNO_KEYSTONE`, and
-`patchWithAsm()` returns `false`.
+Public Keystone headers live in `libs/keystone/include`. The generated
+`libs/libraries.mk` adds the archive for `$(TARGET_ARCH_ABI)` to
+`LOCAL_LDLIBS`, so the AIDE build has the assembler enabled out of the box for
+all four ABIs. There is no source-compile step and no `kNO_KEYSTONE` fallback
+in the build scripts.
 
 ## HTTPS
 
-`AIDE/jni/Android.mk` compiles the vendored mbedTLS sources through
-`$(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c)` and adds
-`libs/mbedtls/include`, so HTTPS works in AIDE builds as well.
+`libs/libraries.mk` adds the vendored mbedTLS sources
+(`$(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c)`) and
+`libs/mbedtls/include` to the AIDE module, so HTTPS works in AIDE builds as
+well.
 
 ## Troubleshooting
 

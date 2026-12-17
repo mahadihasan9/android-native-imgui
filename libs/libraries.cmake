@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Mahadi Bin Iqbal
+# islammdmahadi943@gmail.com
+# MIT License
+
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/include/ani")
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/imgui-notify")
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/imgui-toggle")
+set(ANI_LIB_IMGUI_TOGGLE_SOURCES "")
+file(GLOB ANI_LIB_IMGUI_TOGGLE_PART_0 CONFIGURE_DEPENDS "${ANI_ROOT}/libs/imgui-toggle/*.cpp")
+list(APPEND ANI_LIB_IMGUI_TOGGLE_SOURCES ${ANI_LIB_IMGUI_TOGGLE_PART_0})
+list(APPEND ANI_LIBRARY_SOURCES ${ANI_LIB_IMGUI_TOGGLE_SOURCES})
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/keystone/include")
+set(ANI_LIB_KEYSTONE_ARCHIVE "${ANI_ROOT}/libs/keystone/libs-android/${ANDROID_ABI}/libkeystone.a")
+if(NOT EXISTS "${ANI_LIB_KEYSTONE_ARCHIVE}")
+    message(FATAL_ERROR "Missing prebuilt library: ${ANI_LIB_KEYSTONE_ARCHIVE}")
+endif()
+add_library(ani_lib_keystone STATIC IMPORTED GLOBAL)
+set_target_properties(ani_lib_keystone PROPERTIES
+    IMPORTED_LOCATION "${ANI_LIB_KEYSTONE_ARCHIVE}"
+    INTERFACE_INCLUDE_DIRECTORIES "${ANI_ROOT}/libs/keystone/include"
+)
+list(APPEND ANI_LIBRARY_LINKS ani_lib_keystone)
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/kittymemoryex")
+set(ANI_LIB_KITTYMEMORYEX_SOURCES "")
+file(GLOB ANI_LIB_KITTYMEMORYEX_PART_0 CONFIGURE_DEPENDS "${ANI_ROOT}/libs/kittymemoryex/KittyMemoryEx/*.cpp")
+list(APPEND ANI_LIB_KITTYMEMORYEX_SOURCES ${ANI_LIB_KITTYMEMORYEX_PART_0})
+list(APPEND ANI_LIBRARY_SOURCES ${ANI_LIB_KITTYMEMORYEX_SOURCES})
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/mbedtls/include")
+set(ANI_LIB_MBEDTLS_SOURCES "")
+file(GLOB ANI_LIB_MBEDTLS_PART_0 CONFIGURE_DEPENDS "${ANI_ROOT}/libs/mbedtls/library/*.c")
+list(APPEND ANI_LIB_MBEDTLS_SOURCES ${ANI_LIB_MBEDTLS_PART_0})
+add_library(ani_lib_mbedtls STATIC ${ANI_LIB_MBEDTLS_SOURCES})
+target_include_directories(ani_lib_mbedtls PUBLIC "${ANI_ROOT}/libs/mbedtls/include")
+target_compile_options(ani_lib_mbedtls PRIVATE -O2 -w)
+list(APPEND ANI_LIBRARY_LINKS ani_lib_mbedtls)
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/nlohmann")
+list(APPEND ANI_LIBRARY_INCLUDES "${ANI_ROOT}/libs/simplemath/include")
+set(ANI_LIB_SIMPLEMATH_SOURCES "")
+list(APPEND ANI_LIB_SIMPLEMATH_SOURCES "${ANI_ROOT}/libs/simplemath/simplemath.cpp")
+list(APPEND ANI_LIBRARY_SOURCES ${ANI_LIB_SIMPLEMATH_SOURCES})

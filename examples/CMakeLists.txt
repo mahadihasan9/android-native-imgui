@@ -9,10 +9,6 @@ foreach(example IN LISTS ANI_EXAMPLE_SOURCES)
     get_filename_component(example_name "${example}" NAME_WE)
     add_executable("example_${example_name}" "${example}" "${ANI_ROOT}/src/entry.cpp")
 
-    if(TARGET keystone_project)
-        add_dependencies("example_${example_name}" keystone_project)
-    endif()
-
     target_link_libraries("example_${example_name}" PRIVATE ani_core)
     target_link_options("example_${example_name}" PRIVATE ${ANI_LINK_OPTIONS})
 

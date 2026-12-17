@@ -87,7 +87,7 @@ runtime, which is unavoidable for a normal app process.
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
 | CMake generator | Ninja or Unix Makefiles |
-| Linux, Termux, macOS or Windows | bash and GNU make are used; `git` is needed for `make update` |
+| Linux, Termux, macOS or Windows | bash and GNU make are used; `git` is needed to clone or pull the repository |
 | C++ standard | C++20 for CMake; C++17 is intentionally used by AIDE/ndk-build |
 
 The NDK is detected automatically. `scripts/find_ndk.sh` checks `ANI_NDK`,
@@ -180,10 +180,11 @@ make all         # both workspaces + all 18 examples, arm64-v8a
 make ABI=x86_64 main
 ```
 
-`make update` only refreshes vendored libraries marked `update=true` in their
-`.txt` metadata; it is not required for these changes. AIDE projects use the
-same `libgui` probing code, so build either the CMake binary or the AIDE
-executable.
+AIDE projects use the same `libgui` probing code, so build either the CMake
+binary or the AIDE executable. After changing the canonical AIDE module,
+examples or libraries, regenerate the per-example projects with
+`./scripts/sync_aide_examples.sh` (`libs/install.sh` and `libs/remove.sh`
+already do this).
 
 ### Get the binary
 
@@ -243,18 +244,14 @@ The same selection works non-interactively:
 | `make aide` | ndk-build executable under `build/aide/<abi>` |
 | `make check` | environment, NDK and library report |
 | `make ndk` | print the detected NDK path |
-| `make update` | refresh libraries with `update=true` |
 | `make clean` | remove build output |
 
 > [!NOTE]
-> If a prebuilt Keystone archive is present at
-> `libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`,
-> CMake links it for a fast build. Otherwise CMake automatically builds Keystone
-> from `libs/keystone`. No prebuilt archive is committed to this repository, so
-> the default CMake build compiles Keystone from source; that needs 2-4 GB of free
-> RAM, so use `JOBS=1` or `JOBS=2` on small machines.
-> `make KEYSTONE_FROM_SOURCE=1` forces the source build even when an archive is
-> present.
+> Keystone is always linked from the committed prebuilt archives in
+> `libs/keystone/libs-android/<abi>/libkeystone.a` (all four ABIs are included).
+> CMake and ndk-build do not compile Keystone from source. If the archive for
+> the selected ABI is missing, configure fails with a clear error; restore
+> `libs/keystone` from the repository.
 
 ---
 
@@ -535,9 +532,9 @@ KittyMemoryEx::patchWithAsm(address, code);
 `Restore()`, `get_PatchSize()`, `get_TargetAddress()`, `get_CurrBytes()`,
 `get_OrigBytes()` and `get_PatchBytes()` are available.
 
-Assembly helpers require Keystone. CMake builds Keystone from source when the
-prebuilt archive is missing; the AIDE fallback with `kNO_KEYSTONE` disables
-assembly patches and `patchWithAsm()` returns `false`.
+Assembly helpers use the prebuilt Keystone archive and headers in
+`libs/keystone`. Both CMake and AIDE link the archive for the target ABI, so
+`patchWithAsm()` works out of the box.
 
 ### Keyboard
 
@@ -674,29 +671,45 @@ the embedded samples. Run it from an interactive shell to see the terminal side.
 ## Libraries
 
 Vendored sources live in `libs/` and `third_party/`. Libraries have a `.txt`
-metadata file with their repository, pinned commit, build rule and whether
-`make update` may move it. `libs/simplemath/simplemath.txt` is the complete
-in-tree example; only `stb` and `native_surface` are wired directly without
-metadata. `make check` prints every metadata-tracked library's compile rule and
-status.
+metadata file with their path, build rule, include directories and dependencies.
+`libs/simplemath/simplemath.txt` is the complete in-tree example. Metadata has
+no Git repository, branch, commit or auto-update fields. `make check` prints
+every library's build rule and status, and fails when metadata or generated
+wiring no longer matches the files on disk (for example after a library folder
+was deleted without `libs/remove.sh`).
+
+Adding or removing a library does not require editing `CMakeLists.txt`,
+`AIDE/jni/Android.mk`, workspace or example build files. Add a metadata file
+and run the installer; it regenerates `libs/libraries.cmake` (used by CMake for
+workspaces and examples) and `libs/libraries.mk` (included by the canonical
+AIDE module for AIDE Plus, workspace and every AIDE example):
+
+```sh
+cd libs
+./install.sh mylib/mylib.txt   # register a library whose files are already in libs/mylib
+./remove.sh mylib              # unregister and delete it (also accepts mylib/mylib.txt)
+```
+
+`install.sh` and `remove.sh` regenerate the build wiring and copy the updated
+AIDE module into every example project through `scripts/sync_aide_examples.sh`.
+Removing a library that another library depends on is refused.
 
 | Library | Location | Build rule |
 | --- | --- | --- |
 | Dear ImGui | `third_party/imgui` | built into the engine |
 | stb_image | `third_party/stb` | header only |
 | native surface | `third_party/native_surface` | built into the engine |
-| KittyMemoryEx | `libs/kittymemoryex` | source glob |
-| Keystone | `libs/keystone` | prebuilt archive when present; otherwise CMake source build, or AIDE with `kNO_KEYSTONE` |
-| mbedTLS | `libs/mbedtls` | source glob (2.28.10) |
+| KittyMemoryEx | `libs/kittymemoryex` | source glob, depends on Keystone |
+| Keystone | `libs/keystone` | prebuilt archives + public headers |
+| mbedTLS | `libs/mbedtls` | static source build (2.28.10) |
 | ImGui Notify | `libs/imgui-notify` | header only |
 | ImGui Toggle | `libs/imgui-toggle` | source glob |
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
-| Keystone compat shim | `libs/keystone-compat` | header-only include shim for KittyMemoryEx's Keystone include path |
-| Simple Math (`simplemath`) | `libs/simplemath` | source + public header, metadata in `simplemath.txt`, demo for example 18 |
+| Simple Math (`simplemath`) | `libs/simplemath` | source glob + public header, demo for example 18 |
 
-The step-by-step library workflow (metadata, CMake, AIDE, update and verify) is
-in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
+The step-by-step library workflow (metadata, `install.sh`/`remove.sh` and
+verify) is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
 ---
 
@@ -754,22 +767,20 @@ was verified on rooted Android 17 (API 37): logcat reported
 The default AIDE `main.cpp` and `AIDE/jni/example/18_simple_library` both show
 `simplemath` linked through the shared module.
 
-Keystone is needed for assembly patches. Both CMake and ndk-build look for a
-prebuilt archive at
-`libs/kittymemoryex/KittyMemoryEx/Deps/Keystone/libs-android/<abi>/libkeystone.a`.
-If it exists, AIDE links it and `asmPatch()`/`patchWithAsm()` work. If it is
-absent (as in the default repository checkout), `AIDE/jni/Android.mk` defines
-`kNO_KEYSTONE`: the module still builds, `patchWithAsm()` returns `false`, and
-`asmPatch()` is not available (so the assembly-patch example does not link in
-that fallback). Use the CMake build when you need assembly patches, or place a
-`libkeystone.a` for the target ABI at that path before building in AIDE.
+Keystone is needed for assembly patches. Its public headers and prebuilt
+archives live in `libs/keystone/include` and
+`libs/keystone/libs-android/<abi>/libkeystone.a`, and both CMake and AIDE
+(ndk-build) link the archive for the target ABI. There is no source-compile or
+`kNO_KEYSTONE` fallback in the build scripts: `asmPatch()` and `patchWithAsm()`
+work out of the box on all four ABIs.
 
 AIDE also does not run the CMake embed steps. `showImage()` shows a
 "not embedded" window instead of the bundled samples, and HTTPS uses only the
 Android system CA store instead of the embedded Mozilla bundle.
 
-Adding a library (metadata, CMake and AIDE), Git pull/auto-update, per-example
-build steps and troubleshooting are covered in **[AIDE/README.md](AIDE/README.md)**.
+Adding a library with `libs/install.sh`, removing one with `libs/remove.sh`,
+per-example build steps and troubleshooting are covered in
+**[AIDE/README.md](AIDE/README.md)**.
 
 ---
 
@@ -835,9 +846,9 @@ or logcat.
 - **AIDE builds have no embedded assets.** They do not run the CMake embed steps,
   so images show "not embedded" and HTTPS relies only on the Android system CA
   store.
-- **Assembly patches need Keystone.** CMake builds Keystone from `libs/keystone`
-  when no prebuilt archive is present. The AIDE `kNO_KEYSTONE` fallback keeps
-  `patchWithAsm()` returning `false` and leaves `asmPatch()` unavailable.
+- **Assembly patches need Keystone.** The prebuilt archives and headers are in
+  `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;
+  there is no Keystone source build or `kNO_KEYSTONE` fallback.
 - **Screenshot blocking** replaces the surface, so ImGui state (positions,
   inputs) is re-created when it is toggled.
 - **Images** are compiled in; only PNG and JPEG are supported. There is no

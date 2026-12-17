@@ -1,8 +1,4 @@
 name=ani http
-repo=
-branch=
-commit=
-update=false
 compile=built-in
 kind=library
 path=src/ani

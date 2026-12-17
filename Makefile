@@ -9,14 +9,13 @@ ABIS := arm64-v8a armeabi-v7a x86 x86_64
 BUILD_DIR ?= build
 CMAKE ?= cmake
 JOBS ?= $(shell n=$$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2); if [ "$$n" -gt 4 ]; then echo 4; else echo $$n; fi)
-KEYSTONE_FROM_SOURCE ?= 0
 ROOT := $(CURDIR)
 NDK ?= $(shell bash "$(ROOT)/scripts/find_ndk.sh" 2>/dev/null)
 ITEM ?=
 TARGET ?=
 
 CMAKE_FLAGS ?=
-COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release -DANI_JOBS=$(JOBS) -DANI_KEYSTONE_FROM_SOURCE=$(KEYSTONE_FROM_SOURCE) $(CMAKE_FLAGS)
+COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release $(CMAKE_FLAGS)
 
 ifneq ($(strip $(NDK)),)
 export ANDROID_NDK_HOME := $(NDK)
@@ -25,75 +24,91 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide clean update check help ndk
+.PHONY: menu all main examples build allcpu aide clean check help ndk
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)"
 
 all:
-	@set -e; \
-	test -n "$(NDK)" || { echo "Android NDK not found. Set ANDROID_NDK_HOME or run make NDK=/path/to/ndk."; exit 1; }; \
+	@source "$(ROOT)/scripts/colors.sh"; \
+	set -e; \
+	if [ -z "$(NDK)" ]; then ani_error "Android NDK not found. Set ANDROID_NDK_HOME or run: make NDK=/path/to/ndk"; exit 1; fi; \
+	ani_banner "android-native-imgui" "CMake build · $(ABI) · workspaces + examples"; \
+	ani_heading "Configure" "ABI=$(ABI) · examples=ON"; \
 	"$(CMAKE)" -S "$(ROOT)" -B "$(BUILD_DIR)/$(ABI)" -DANDROID_ABI="$(ABI)" -DANI_BUILD_EXAMPLES=ON $(COMMON_FLAGS); \
+	ani_heading "Build" "jobs=$(JOBS)"; \
 	"$(CMAKE)" --build "$(BUILD_DIR)/$(ABI)" -j"$(JOBS)"; \
-	echo; \
-	echo "Built: $(BUILD_DIR)/$(ABI)/android-native-imgui"; \
-	echo "Built: $(BUILD_DIR)/$(ABI)/examples/"
+	ani_success "Build complete"; \
+	printf '  %sWorkspaces%s  %s/%s/\n' "$$C_DIM" "$$C_RESET" "$(BUILD_DIR)" "$(ABI)"; \
+	printf '  %sExamples%s    %s/%s/examples/\n' "$$C_DIM" "$$C_RESET" "$(BUILD_DIR)" "$(ABI)"
 
 main:
-	@set -e; \
-	test -n "$(NDK)" || { echo "Android NDK not found. Set ANDROID_NDK_HOME or run make NDK=/path/to/ndk."; exit 1; }; \
+	@source "$(ROOT)/scripts/colors.sh"; \
+	set -e; \
+	if [ -z "$(NDK)" ]; then ani_error "Android NDK not found. Set ANDROID_NDK_HOME or run: make NDK=/path/to/ndk"; exit 1; fi; \
+	ani_banner "android-native-imgui" "CMake build · $(ABI) · workspace binaries"; \
+	ani_heading "Configure" "ABI=$(ABI) · examples=OFF"; \
 	"$(CMAKE)" -S "$(ROOT)" -B "$(BUILD_DIR)/$(ABI)" -DANDROID_ABI="$(ABI)" -DANI_BUILD_EXAMPLES=OFF $(COMMON_FLAGS); \
+	ani_heading "Build" "target=ani_workspaces · jobs=$(JOBS)"; \
 	"$(CMAKE)" --build "$(BUILD_DIR)/$(ABI)" --target ani_workspaces -j"$(JOBS)"; \
-	echo; \
-	echo "Built workspace binaries: $(BUILD_DIR)/$(ABI)/"
+	ani_success "Workspace binaries built"; \
+	printf '  %sOutput%s  %s/%s/\n' "$$C_DIM" "$$C_RESET" "$(BUILD_DIR)" "$(ABI)"
 
 examples: all
 
 build:
-	@set -e; \
-	test -n "$(TARGET)" || { echo "TARGET is required. Use make build TARGET=example_01_hello_menu."; exit 1; }; \
-	test -n "$(NDK)" || { echo "Android NDK not found. Set ANDROID_NDK_HOME or run make NDK=/path/to/ndk."; exit 1; }; \
+	@source "$(ROOT)/scripts/colors.sh"; \
+	set -e; \
+	if [ -z "$(TARGET)" ]; then ani_error "TARGET is required. Use: make build TARGET=example_01_hello_menu"; exit 1; fi; \
+	if [ -z "$(NDK)" ]; then ani_error "Android NDK not found. Set ANDROID_NDK_HOME or run: make NDK=/path/to/ndk"; exit 1; fi; \
+	ani_banner "android-native-imgui" "CMake build · $(ABI) · target $(TARGET)"; \
+	ani_heading "Configure" "ABI=$(ABI) · examples=ON"; \
 	"$(CMAKE)" -S "$(ROOT)" -B "$(BUILD_DIR)/$(ABI)" -DANDROID_ABI="$(ABI)" -DANI_BUILD_EXAMPLES=ON $(COMMON_FLAGS); \
+	ani_heading "Build" "target=$(TARGET) · jobs=$(JOBS)"; \
 	"$(CMAKE)" --build "$(BUILD_DIR)/$(ABI)" --target "$(TARGET)" -j"$(JOBS)"; \
-	echo; \
-	echo "Built target: $(TARGET)"
+	ani_success "Target built: $(TARGET)"
 
 allcpu:
-	@set -e; \
+	@source "$(ROOT)/scripts/colors.sh"; \
+	set -e; \
+	ani_banner "android-native-imgui" "CMake build · every ABI"; \
 	for abi in $(ABIS); do \
-		echo; \
-		echo "=== $$abi ==="; \
+		ani_heading "ABI" "$$abi"; \
 		"$(MAKE)" --no-print-directory ABI=$$abi main; \
-	done
+	done; \
+	ani_success "All ABIs built"
 
 aide:
 	@bash "$(ROOT)/AIDE/build.sh" "$(ABI)"
 
 ndk:
-	@bash "$(ROOT)/scripts/find_ndk.sh"
-
-update:
-	@bash "$(ROOT)/scripts/update.sh"
+	@source "$(ROOT)/scripts/colors.sh"; \
+	ndk="$$(bash "$(ROOT)/scripts/find_ndk.sh" 2>/dev/null || true)"; \
+	if [ -n "$$ndk" ]; then ani_success "NDK: $$ndk"; else ani_error "Android NDK not found. Set ANDROID_NDK_HOME or run: make NDK=/path/to/ndk"; exit 1; fi
 
 check:
 	@bash "$(ROOT)/scripts/check.sh"
 
 clean:
-	@rm -rf "$(BUILD_DIR)" dist AIDE/libs AIDE/obj workspace/libs workspace/obj
-	@echo "Cleaned $(BUILD_DIR)"
+	@source "$(ROOT)/scripts/colors.sh"; \
+	rm -rf "$(BUILD_DIR)" dist AIDE/libs AIDE/obj workspace/libs workspace/obj; \
+	ani_success "Cleaned build outputs ($(BUILD_DIR), dist, AIDE, workspace)"
 
 help:
-	@echo "make            Interactive build menu (0 = all, 1..N = one item)"
-	@echo "make all        Build both workspaces and all examples for $(ABI)"
-	@echo "make main       Build both workspace binaries for $(ABI)"
-	@echo "make allcpu     Build both workspace binaries for every ABI"
-	@echo "make examples   Alias for make all"
-	@echo "make ITEM=n     Build menu item n without prompting (0 = all)"
-	@echo "make build TARGET=name   Build one CMake target"
-	@echo "make ABI=x86_64 Build a single ABI"
-	@echo "make aide       Build with ndk-build under build/aide/$(ABI)"
-	@echo "make ndk        Print the detected NDK path"
-	@echo "make KEYSTONE_FROM_SOURCE=1  Compile Keystone instead of using the bundled archive"
-	@echo "make update     Update vendored libraries"
-	@echo "make check      Report environment and library status"
-	@echo "make clean      Remove build outputs"
+	@source "$(ROOT)/scripts/colors.sh"; \
+	ani_banner "android-native-imgui" "Make targets"; \
+	ani_section "Build"; \
+	ani_help_item "make" "Interactive build menu (0 = all, 1..N = one item)"; \
+	ani_help_item "make all" "Build workspaces and all examples for $(ABI)"; \
+	ani_help_item "make main" "Build workspace binaries for $(ABI)"; \
+	ani_help_item "make allcpu" "Build workspace binaries for every ABI"; \
+	ani_help_item "make examples" "Alias for make all"; \
+	ani_help_item "make ITEM=n" "Build menu item n without prompting (0 = all)"; \
+	ani_help_item "make build TARGET=name" "Build one CMake target"; \
+	ani_help_item "make ABI=x86_64" "Select a single ABI"; \
+	ani_help_item "make aide" "Build with ndk-build under build/aide/$(ABI)"; \
+	ani_section "Utility"; \
+	ani_help_item "make check" "Validate environment, metadata and wiring"; \
+	ani_help_item "make ndk" "Print the detected NDK path"; \
+	ani_help_item "make clean" "Remove build outputs"; \
+	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"

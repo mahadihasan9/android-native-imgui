@@ -87,80 +87,15 @@ endif()
 
 set(ANI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 set(ANI_IMGUI "${ANI_ROOT}/third_party/imgui")
-set(ANI_KMEX "${ANI_ROOT}/libs/kittymemoryex")
-set(ANI_KEYSTONE "${ANI_ROOT}/libs/keystone")
-set(ANI_NOTIFY "${ANI_ROOT}/libs/imgui-notify")
-set(ANI_TOGGLE "${ANI_ROOT}/libs/imgui-toggle")
-set(ANI_NLOHMANN "${ANI_ROOT}/libs/nlohmann")
-set(ANI_MBEDTLS "${ANI_ROOT}/libs/mbedtls")
 
 if(NOT EXISTS "${ANI_IMGUI}/imgui.cpp")
-    message(FATAL_ERROR "Dear ImGui is missing. Run 'make update' or place sources in third_party/imgui.")
-endif()
-if(NOT EXISTS "${ANI_KMEX}/KittyMemoryEx/KittyMemoryMgr.hpp")
-    message(FATAL_ERROR "KittyMemoryEx is missing. Run 'make update'.")
-endif()
-if(NOT EXISTS "${ANI_KEYSTONE}/include/keystone/keystone.h")
-    message(FATAL_ERROR "Keystone is missing. Run 'make update'.")
-endif()
-if(NOT EXISTS "${ANI_MBEDTLS}/include/mbedtls/ssl.h")
-    message(FATAL_ERROR "mbedTLS is missing. Run 'make update'.")
+    message(FATAL_ERROR "Dear ImGui is missing. Restore third_party/imgui.")
 endif()
 
-option(ANI_KEYSTONE_FROM_SOURCE "Build Keystone from source instead of using the bundled archive" OFF)
-set(ANI_JOBS 4 CACHE STRING "Parallel jobs used for the Keystone build")
-
-set(ANI_KEYSTONE_PREBUILT
-    "${ANI_KMEX}/KittyMemoryEx/Deps/Keystone/libs-android/${ANDROID_ABI}/libkeystone.a")
-
-if(NOT ANI_KEYSTONE_FROM_SOURCE AND EXISTS "${ANI_KEYSTONE_PREBUILT}")
-    message(STATUS "Using bundled Keystone: ${ANI_KEYSTONE_PREBUILT}")
-    add_library(keystone STATIC IMPORTED GLOBAL)
-    set_target_properties(keystone PROPERTIES
-        IMPORTED_LOCATION "${ANI_KEYSTONE_PREBUILT}"
-        INTERFACE_INCLUDE_DIRECTORIES
-            "${ANI_KEYSTONE}/include;${ANI_KMEX}/KittyMemoryEx/Deps/Keystone/includes"
-    )
-else()
-    message(STATUS "Building Keystone from source (this is the heaviest step)")
-    include(ExternalProject)
-
-    get_filename_component(ANI_TOOLCHAIN "${CMAKE_TOOLCHAIN_FILE}" ABSOLUTE)
-    set(ANI_KEYSTONE_BUILD "${CMAKE_BINARY_DIR}/keystone-build")
-    file(MAKE_DIRECTORY "${ANI_KEYSTONE_BUILD}/NATIVE")
-
-    ExternalProject_Add(keystone_project
-        SOURCE_DIR "${ANI_KEYSTONE}"
-        BINARY_DIR "${ANI_KEYSTONE_BUILD}"
-        CMAKE_GENERATOR "${CMAKE_GENERATOR}"
-        CMAKE_ARGS
-            "-DCMAKE_TOOLCHAIN_FILE=${ANI_TOOLCHAIN}"
-            "-DANDROID_ABI=${ANDROID_ABI}"
-            "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
-            "-DANDROID_STL=c++_static"
-            "-DCMAKE_BUILD_TYPE=Release"
-            "-DBUILD_LIBS_ONLY=1"
-            "-DBUILD_SHARED_LIBS=OFF"
-            "-DKEYSTONE_BUILD_STATIC_RUNTIME=OFF"
-            "-DKEYSTONE_BUILD_TESTS=OFF"
-        BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target keystone --parallel ${ANI_JOBS}
-        INSTALL_COMMAND ""
-        UPDATE_COMMAND ""
-        BUILD_BYPRODUCTS "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
-        LOG_BUILD ON
-    )
-
-    add_library(keystone STATIC IMPORTED GLOBAL)
-    set_target_properties(keystone PROPERTIES
-        IMPORTED_LOCATION "${ANI_KEYSTONE_BUILD}/llvm/lib/libkeystone.a"
-        INTERFACE_INCLUDE_DIRECTORIES "${ANI_KEYSTONE}/include"
-    )
-endif()
-
-file(GLOB ANI_MBEDTLS_SOURCES "${ANI_MBEDTLS}/library/*.c")
-add_library(ani_mbedtls STATIC ${ANI_MBEDTLS_SOURCES})
-target_include_directories(ani_mbedtls PUBLIC "${ANI_MBEDTLS}/include")
-target_compile_options(ani_mbedtls PRIVATE -O2 -w)
+set(ANI_LIBRARY_SOURCES "")
+set(ANI_LIBRARY_INCLUDES "")
+set(ANI_LIBRARY_LINKS "")
+include("${ANI_ROOT}/libs/libraries.cmake")
 
 set(ANI_SOURCES
     src/ani/engine.cpp
@@ -174,7 +109,6 @@ set(ANI_SOURCES
     src/ani/log.cpp
     src/ani/terminal.cpp
     src/ani/images.cpp
-    libs/simplemath/simplemath.cpp
 )
 
 set(ANI_IMAGE_DIR "${ANI_ROOT}/assets/images")
@@ -224,21 +158,10 @@ set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/backends/imgui_impl_opengl3.cpp"
 )
 
-file(GLOB ANI_KMEX_SOURCES "${ANI_KMEX}/KittyMemoryEx/*.cpp")
-
-set(ANI_TOGGLE_SOURCES
-    "${ANI_TOGGLE}/imgui_toggle.cpp"
-    "${ANI_TOGGLE}/imgui_toggle_palette.cpp"
-    "${ANI_TOGGLE}/imgui_toggle_presets.cpp"
-    "${ANI_TOGGLE}/imgui_toggle_renderer.cpp"
-)
-
-
 add_library(ani_core OBJECT
     ${ANI_SOURCES}
     ${ANI_IMGUI_SOURCES}
-    ${ANI_KMEX_SOURCES}
-    ${ANI_TOGGLE_SOURCES}
+    ${ANI_LIBRARY_SOURCES}
 )
 
 target_include_directories(ani_core PUBLIC
@@ -248,13 +171,7 @@ target_include_directories(ani_core PUBLIC
     "${ANI_IMGUI}/backends"
     "${ANI_ROOT}/third_party/native_surface"
     "${ANI_ROOT}/third_party/stb"
-    "${ANI_KMEX}"
-    "${ANI_ROOT}/libs/keystone-compat"
-    "${ANI_KEYSTONE}/include"
-    "${ANI_NOTIFY}"
-    "${ANI_TOGGLE}"
-    "${ANI_NLOHMANN}"
-    "${ANI_ROOT}/libs/simplemath/include"
+    ${ANI_LIBRARY_INCLUDES}
 )
 
 target_compile_definitions(ani_core PUBLIC
@@ -274,8 +191,7 @@ target_compile_options(ani_core PRIVATE
 )
 
 target_link_libraries(ani_core PUBLIC
-    keystone
-    ani_mbedtls
+    ${ANI_LIBRARY_LINKS}
     android
     log
     EGL
@@ -306,9 +222,6 @@ foreach(workspace IN LISTS ANI_WORKSPACE_SOURCES)
     endif()
 
     add_executable("${workspace_target}" "${workspace}" src/entry.cpp)
-    if(TARGET keystone_project)
-        add_dependencies("${workspace_target}" keystone_project)
-    endif()
 
     target_link_libraries("${workspace_target}" PRIVATE ani_core)
     target_link_options("${workspace_target}" PRIVATE ${ANI_LINK_OPTIONS})
