@@ -194,6 +194,12 @@ if command -v make >/dev/null 2>&1; then
         name="$(basename "$(dirname "$(dirname "$file")")")"
         check_aide_module "AIDE example $name" "$file"
     done
+    for file in "$ROOT"/AIDE/jni/*/jni/Android.mk; do
+        [ -f "$file" ] || continue
+        name="$(basename "$(dirname "$(dirname "$file")")")"
+        [ "$name" = "example" ] && continue
+        check_aide_module "AIDE project $name" "$file"
+    done
 else
     warn "AIDE modules" "skipped (make missing)"
 fi

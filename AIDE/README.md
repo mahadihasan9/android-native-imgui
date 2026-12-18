@@ -14,9 +14,9 @@ AIDE/
   jni/Android.mk                        canonical executable module definition
   jni/Application.mk                    ABI, platform, STL and flags
   jni/main.cpp                          default UI for the plain AIDE/jni project
-  jni/<name>/<name>.cpp                 added UI project from make add-file
-  jni/<name>/Android.mk                 its own copied module definition
-  jni/<name>/Application.mk             its own copied ABI/flags file
+  jni/<name>/jni/<name>.cpp              added UI project from make add-file
+  jni/<name>/jni/Android.mk              its own copied module definition
+  jni/<name>/jni/Application.mk          its own copied ABI/flags file
   jni/example/01_hello_menu/jni/        complete AIDE project for example 01
   jni/example/02_button_toggle/jni/     complete AIDE project for example 02
   ...
@@ -26,11 +26,14 @@ AIDE/
 
 Every folder under `AIDE/jni/example/` is a standalone AIDE project. The folder
 itself is the project root because it contains `jni/`, exactly like AIDE's
-`CppHelloWorld` native template.
+`CppHelloWorld` native template. Every added project folder
+`AIDE/jni/<name>/` has the same `jni/` structure and is a standalone AIDE
+project too.
 
 The canonical project root is `AIDE/` itself (it contains `jni/`). Open `AIDE/`
-for the default UI; open `AIDE/jni/example/<name>` for an example. Opening
-`AIDE/jni` directly is wrong: AIDE looks for a `jni/` folder inside the project.
+for the default UI; open `AIDE/jni/example/<name>` for an example or
+`AIDE/jni/<name>` for an added project. Opening `AIDE/jni` directly is wrong:
+AIDE looks for a `jni/` folder inside the project.
 
 `AIDE/jni/example/<name>/jni/Android.mk` is a generated copy of the canonical
 module with only `PROJECT_ROOT` adjusted:
@@ -57,29 +60,31 @@ made AIDE create deeply nested `obj/.../storage/...` folders and fail. The
 canonical `AIDE/jni` project uses the same relative `main.cpp`, so it builds
 like the example projects.
 
-`make add-file` in AIDE mode creates a separate project folder
+`make add-file` in AIDE mode creates a separate standalone project folder
 `AIDE/jni/<name>/` containing:
 
 ```text
 AIDE/jni/<name>/
-  <name>.cpp
-  Android.mk
-  Application.mk
+  jni/
+    <name>.cpp
+    Android.mk
+    Application.mk
 ```
 
 The generated `Android.mk` is copied from the canonical module with
-`PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)` and the source changed from
-`$(ANI_PROJECT_DIR)/main.cpp` to `$(ANI_PROJECT_DIR)/<name>.cpp`.
+`PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../..)` and the source changed
+from `$(ANI_PROJECT_DIR)/main.cpp` to `$(ANI_PROJECT_DIR)/<name>.cpp`.
 `Application.mk` is copied from the canonical one like the example projects.
 `make aide` builds each added project from its own folder and keeps each output
 in `build/aide/<abi>/added/<name>/`, so added projects never replace the
 default `main.cpp` build. The AIDE example projects always use `main.cpp`.
 
-Added project folders keep their makefiles directly inside `AIDE/jni/<name>/`
-(no `jni/` subfolder), so build them from the command line with `make aide` or
-`AIDE/build.sh <abi> aide:<name>`. To open a project in the AIDE app itself,
-open `AIDE/` for the default UI or a folder under `AIDE/jni/example/` for an
-example.
+Added project folders are complete AIDE projects: open `AIDE/jni/<name>` in the
+AIDE app to build only its `jni/<name>.cpp`; AIDE writes `obj/` and
+`libs/<abi>/android-native-imgui` inside that project folder. Opening `AIDE/`
+builds the default UI, and opening a folder under `AIDE/jni/example/` builds
+that example. From the command line, use `make aide` or
+`AIDE/build.sh <abi> aide:<name>`.
 
 Never guard `LOCAL_PATH` with `ifndef`. AIDE's ndk-build already defines
 `LOCAL_PATH` (into its own `android-ndk-aide/sources` tree) before it reads the
@@ -114,7 +119,7 @@ the canonical module or adding an example. Library changes through
 Add a new AIDE project from the repository root with `make add-file`, choose
 AIDE, and enter a name. You can also run
 `make add-file KIND=aide NAME=<name>` without prompts. It creates
-`AIDE/jni/<name>/` with `<name>.cpp` (MIT header and Exit button),
+`AIDE/jni/<name>/jni/` with `<name>.cpp` (MIT header and Exit button),
 `Android.mk` and `Application.mk`; it never overwrites an existing folder.
 
 `$(PROJECT_ROOT)/libs/libraries.mk` is generated from `libs/*/*.txt` metadata
@@ -126,27 +131,32 @@ editing `Android.mk`.
 
 1. Copy the repository to the device. Use AIDE's Git clone, or Termux:
    `git clone <url> android-native-imgui`.
-2. For the default UI, open the project folder `.../AIDE`. For example 01, open
-   `.../AIDE/jni/example/01_hello_menu`. Select the folder that contains `jni/`,
-   not the `jni/` folder itself.
-3. AIDE lists `jni/main.cpp`, `jni/Android.mk` and `jni/Application.mk`.
-4. Press the native build/run action. AIDE runs ndk-build and writes the
+2. In AIDE's file browser, navigate to the project folder: `.../AIDE` for the
+   default UI, `.../AIDE/jni/example/01_hello_menu` for example 01, or
+   `.../AIDE/jni/<name>` for an added project. Select the folder that contains
+   `jni/`, not the `jni/` folder itself.
+3. AIDE shows `Open this Native Executable Project` in that folder. Tap it to
+   switch the active project. Browsing into `jni/` or opening a file from
+   another project does not switch the active project.
+4. AIDE lists `jni/main.cpp`, `jni/Android.mk` and `jni/Application.mk`.
+5. Press the native build/run action. AIDE runs ndk-build and writes the
    executable to:
 
    ```text
    AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
+   AIDE/jni/<name>/libs/arm64-v8a/android-native-imgui  # added project
    AIDE/libs/arm64-v8a/android-native-imgui            # default AIDE/ project
    ```
 
-5. Copy or run that binary as root. AIDE itself may not provide a root shell, so
+6. Copy or run that binary as root. AIDE itself may not provide a root shell, so
    use Termux, MT Manager or adb:
 
    ```sh
    su -c /sdcard/AideProjects/android-native-imgui/AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
    ```
 
-6. Repeat with any other example folder. All 18 projects use the same module and
-   differ only in `jni/main.cpp`.
+7. Repeat with any other example, added project or default `AIDE/` folder. All
+   projects use the same module and differ only in their source file.
 
 Use AIDE's native C++/NDK project type. The project matches AIDE's built-in
 `CppHelloWorld` template (`BUILD_EXECUTABLE`). If a version of AIDE only offers
@@ -324,8 +334,10 @@ build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui           added AI
 build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui       AIDE example
 ```
 
-All ndk-build output stays under `build/`; nothing is written into the source
-folders. AIDE targets also appear in the `make push` / `make run` file menu as
+All ndk-build output from `make aide` and `AIDE/build.sh` stays under
+`build/`; nothing is written into the source folders. Building inside the AIDE
+app writes `obj/` and `libs/<abi>/android-native-imgui` into the opened project
+folder. AIDE targets also appear in the `make push` / `make run` file menu as
 `AIDE main`, `AIDE - <name>` and `AIDE example <name>`; selecting an unbuilt one
 builds it first with `AIDE/build.sh`. Non-interactive selection accepts
 `BINARY=aide-main`, `BINARY=aide:<name>` or `BINARY=aide-example:<name>`.
@@ -371,12 +383,13 @@ well.
 
 | Symptom | Fix |
 | --- | --- |
-| AIDE shows no build action | Open the folder that contains `jni/`, not `jni/` itself |
+| AIDE shows no build action | In the file browser open the folder that contains `jni/` (not `jni/` itself), tap `Open this Native Executable Project`, then press build |
 | `No rule to make target '.../android-ndk-aide/sources/src/entry.cpp'` | Remove any `ifndef LOCAL_PATH` guard so the module starts with `LOCAL_PATH := $(call my-dir)`; AIDE defines `LOCAL_PATH` itself |
 | Same error after fixing the module | Delete the project's `obj/` and `libs/` folders, then rebuild |
 | `main.cpp` not found | Keep `ANI_PROJECT_DIR` relative to `jni/` (`.` for AIDE projects, `../../workspace` in `workspace/jni/Android.mk`) |
 | New engine source is missing | Add it to `AIDE/jni/Android.mk`, then rerun the sync script |
-| Added AIDE project is not shown in the AIDE app | Added projects live at `AIDE/jni/<name>/` without a `jni/` subfolder; build them with `make aide` and select `AIDE · <name>` |
+| Added AIDE project is not shown in the AIDE app | Browse to the project root `AIDE/jni/<name>/` (it contains `jni/`), tap `Open this Native Executable Project`; or build it with `make aide` and select `AIDE · <name>` |
+| AIDE build writes only `AIDE/jni/main.cpp` or outputs in the wrong folder | Browse to the intended project root (a folder containing `jni/`), tap `Open this Native Executable Project` before pressing build; browsing into `jni/` or opening a file does not switch the active project |
 | Added AIDE project is not in `make push` | Run `make push` or `make run`, select `AIDE - <name>` from the first file menu; it builds automatically before pushing |
 | Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
 | Images do not appear in example 16 | AIDE builds have no embedded assets; use the CMake build |

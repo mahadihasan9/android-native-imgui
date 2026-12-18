@@ -275,7 +275,7 @@ The same selection works non-interactively:
 | `make build TARGET=<target>` | build one CMake target |
 | `make add-file` | create a new `workspace/<name>.cpp` file or `AIDE/jni/<name>/` project |
 | `make add-file KIND=workspace NAME=x` | create `workspace/x.cpp` without prompting |
-| `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/` project (`x.cpp` + mk files) without prompting |
+| `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/` project (`jni/x.cpp` + mk files) without prompting |
 | `make aide` | show the AIDE target list and build with ndk-build |
 | `make aide ITEM=0` | build all AIDE projects (main, added projects, examples) |
 | `make aide ITEM=n` | build one AIDE list entry without prompting |
@@ -305,20 +305,23 @@ template with an **Exit** button (`ani::requestExit()`):
 | Location | Created | Build process | Where it appears |
 | --- | --- | --- | --- |
 | Workspace | `workspace/<name>.cpp` | CMake target `android-native-imgui-<name>` | `make` menu, `make main`, `make run` / `make push` binary list |
-| AIDE | `AIDE/jni/<name>/` containing `<name>.cpp`, `Android.mk`, `Application.mk` | its own AIDE project folder, ndk-build with copied makefiles | `make aide` list and `make run` / `make push` file list |
+| AIDE | `AIDE/jni/<name>/jni/` containing `<name>.cpp`, `Android.mk`, `Application.mk` | its own standalone AIDE project folder, ndk-build with copied makefiles | AIDE app (open `AIDE/jni/<name>`) and `make aide` list and `make run` / `make push` file list |
 
 Workspace files are compiled by CMake (`make`, `make main` or
 `make build TARGET=android-native-imgui-<name>`), and their binaries land in
-`build/<abi>/`. AIDE projects get a folder `AIDE/jni/<name>/` containing
-`<name>.cpp`, `Android.mk` and `Application.mk` copied from the canonical AIDE
-project with the relative root and source name adjusted. They compile with
-ndk-build (`make aide` and select the entry, or
-`AIDE/build.sh arm64-v8a aide:<name>`), and their binaries land in
-`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. AIDE
-outputs (main, added projects and AIDE examples) appear in the `make run` /
-`make push` file menu too and are built automatically if selected before they
-exist. Existing files and project folders are never overwritten;
-non-interactive use is `make add-file KIND=workspace|aide NAME=<name>`.
+`build/<abi>/`. AIDE projects get a complete project folder
+`AIDE/jni/<name>/` with `jni/<name>.cpp`, `jni/Android.mk` and
+`jni/Application.mk`, generated from the canonical AIDE files with the relative
+root and source name adjusted. They compile with ndk-build (`make aide` and
+select the entry, or `AIDE/build.sh arm64-v8a aide:<name>`), and their command
+line binaries land in
+`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. Building the
+project folder in the AIDE app writes `AIDE/jni/<name>/obj/` and
+`AIDE/jni/<name>/libs/<abi>/android-native-imgui`. AIDE outputs (main, added
+projects and AIDE examples) appear in the `make run` / `make push` file menu too
+and are built automatically if selected before they exist. Existing files and
+project folders are never overwritten; non-interactive use is
+`make add-file KIND=workspace|aide NAME=<name>`.
 
 ---
 
@@ -852,16 +855,27 @@ AIDE/jni/example/02_button_toggle/jni/
 AIDE/jni/example/18_simple_library/jni/
 ```
 
-In AIDE, open the folder that contains `jni/` (for example
-`AIDE/jni/example/01_hello_menu`), press the native build action, then run the
-binary as root:
+Added projects from `make add-file` use the same complete AIDE project layout:
+
+```text
+AIDE/jni/<name>/jni/{Android.mk,Application.mk,<name>.cpp}
+```
+
+In AIDE's file browser, navigate to the folder that contains `jni/` (for example
+`AIDE/jni/example/01_hello_menu`, `AIDE/jni/<name>` for an added project, or
+`AIDE/` for the default UI), tap `Open this Native Executable Project` in that
+folder, press the native build action, then run the binary as root:
 
 ```text
 AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
+AIDE/jni/<name>/libs/arm64-v8a/android-native-imgui
+AIDE/libs/arm64-v8a/android-native-imgui            # default AIDE/ project
 ```
 
-For the default UI, open the project root `AIDE/` (it contains `jni/`); its
-output is `AIDE/libs/arm64-v8a/android-native-imgui`.
+AIDE builds the currently opened project and writes its `obj/` and `libs/`
+inside that project folder. Browsing into `jni/` or opening a file from another
+project does not switch the active project; use `Open this Native Executable
+Project` in the project root folder.
 
 `scripts/sync_aide_examples.sh` regenerates every example project after the
 canonical module or an example changes. The command-line AIDE build uses the
@@ -880,14 +894,15 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every added project
 `AIDE/jni/<name>/` created with `make add-file`, and all 18 ready-to-open AIDE
 example projects. Each added project stores `<name>.cpp`, `Android.mk` and
-`Application.mk` directly inside `AIDE/jni/<name>/`, generated from the
-canonical files like the example projects with its own source name and relative
-root. It compiles with ndk-build (`make aide` or `AIDE/build.sh`) and lands in
-`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. The example
-projects (which have a `jni/` subfolder and open directly in the AIDE app) land
-in `build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui`. Added
-project folders keep their makefiles next to the source, so build them with
-`make aide` or `AIDE/build.sh` rather than opening them in the AIDE app.
+`Application.mk` in `AIDE/jni/<name>/jni/`, generated from the canonical files
+like the example projects with its own source name and relative root. It
+compiles with ndk-build (`make aide` or `AIDE/build.sh`) and lands in
+`build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. The command
+line example targets land in
+`build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui`. Added
+project folders are complete AIDE projects like the examples: open
+`AIDE/jni/<name>` in the AIDE app to build only its `jni/<name>.cpp`, writing
+`AIDE/jni/<name>/obj/` and `AIDE/jni/<name>/libs/<abi>/android-native-imgui`.
 AIDE targets are also listed in the `make run` and `make push` file menu; if the
 selected output is missing it is built first, then pushed. Pass `BINARY=aide-main`,
 `BINARY=aide:<name>` or `BINARY=aide-example:<name>` to select one without

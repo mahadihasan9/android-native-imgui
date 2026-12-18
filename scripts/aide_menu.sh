@@ -19,9 +19,10 @@ targets=()
 names+=("AIDE main (AIDE/jni/main.cpp)")
 targets+=("main")
 
-for mk in "$ROOT"/AIDE/jni/*/Android.mk; do
+for mk in "$ROOT"/AIDE/jni/*/jni/Android.mk; do
     [ -f "$mk" ] || continue
-    stem="$(basename "$(dirname "$mk")")"
+    stem="$(basename "$(dirname "$(dirname "$mk")")")"
+    [ "$stem" = "example" ] && continue
     names+=("AIDE · $stem")
     targets+=("aide:$stem")
 done

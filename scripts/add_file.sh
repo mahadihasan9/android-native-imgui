@@ -31,7 +31,7 @@ esac
 if [ -z "$KIND" ]; then
     ani_section "Location"
     printf '  %s1)%s %sWorkspace%s  %s\n' "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET" "workspace/<name>.cpp  · CMake build"
-    printf '  %s2)%s %sAIDE%s       %s\n' "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET" "AIDE/jni/<name>/  · separate AIDE project"
+    printf '  %s2)%s %sAIDE%s       %s\n' "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET" "AIDE/jni/<name>/jni/  · separate AIDE project"
     if [ ! -t 0 ]; then
         ani_error "No terminal detected. Use: make add-file KIND=workspace|aide NAME=<name>"
         exit 1
@@ -99,7 +99,7 @@ if [ "$KIND" = "workspace" ]; then
         exit 1
     fi
 else
-    label="AIDE/jni/$NAME/$NAME.cpp"
+    label="AIDE/jni/$NAME/jni/$NAME.cpp"
     target="aide:$NAME"
     path="$ROOT/AIDE/jni/$NAME"
     if [ -e "$path" ]; then
@@ -136,8 +136,8 @@ void ui_main() {
 }
 EOF
 else
-    mkdir -p "$path"
-    cat > "$path/$NAME.cpp" <<EOF
+    mkdir -p "$path/jni"
+    cat > "$path/jni/$NAME.cpp" <<EOF
 /*
  * Copyright (c) 2026 Mahadi Bin Iqbal
  * islammdmahadi943@gmail.com
@@ -159,14 +159,14 @@ void ui_main() {
     ImGui::End();
 }
 EOF
-    python3 - "$ROOT/AIDE/jni/Android.mk" "$path/Android.mk" "$NAME.cpp" <<'PY'
+    python3 - "$ROOT/AIDE/jni/Android.mk" "$path/jni/Android.mk" "$NAME.cpp" <<'PY'
 from pathlib import Path
 import sys
 
 source = Path(sys.argv[1]).read_text()
 source = source.replace(
     'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)',
-    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)',
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../..)',
 )
 source = source.replace(
     'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n',
@@ -178,7 +178,7 @@ source = source.replace(
 )
 Path(sys.argv[2]).write_text(source)
 PY
-    cp "$ROOT/AIDE/jni/Application.mk" "$path/Application.mk"
+    cp "$ROOT/AIDE/jni/Application.mk" "$path/jni/Application.mk"
 fi
 
 ani_success "Created $label"
@@ -189,8 +189,9 @@ if [ "$KIND" = "workspace" ]; then
     printf '  %sMenu%s    make   or   make main ABI=arm64-v8a\n' "$C_DIM" "$C_RESET"
     printf '  %sPush%s    make run ABI=arm64-v8a (builds automatically if needed)\n' "$C_DIM" "$C_RESET"
 else
-    printf '  %sProject%s AIDE/jni/%s/%s.cpp · Android.mk · Application.mk\n' "$C_DIM" "$C_RESET" "$NAME" "$NAME"
+    printf '  %sProject%s AIDE/jni/%s/jni/%s.cpp · Android.mk · Application.mk\n' "$C_DIM" "$C_RESET" "$NAME" "$NAME"
     printf '  %sBuild%s   make aide ABI=arm64-v8a  then select "AIDE · %s"\n' "$C_DIM" "$C_RESET" "$NAME"
     printf '  %sDirect%s  AIDE/build.sh arm64-v8a %s\n' "$C_DIM" "$C_RESET" "$target"
+    printf '  %sAIDE%s    open AIDE/jni/%s in the app, or run the build action\n' "$C_DIM" "$C_RESET" "$NAME"
     printf '  %sPush%s    make run ABI=arm64-v8a (builds automatically if needed)\n' "$C_DIM" "$C_RESET"
 fi

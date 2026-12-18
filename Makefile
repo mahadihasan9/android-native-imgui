@@ -104,7 +104,7 @@ check:
 
 clean:
 	@source "$(ROOT)/scripts/colors.sh"; \
-	rm -rf "$(BUILD_DIR)" dist AIDE/libs AIDE/obj AIDE/jni/libs AIDE/jni/obj AIDE/jni/example/*/libs AIDE/jni/example/*/obj workspace/libs workspace/obj; \
+	rm -rf "$(BUILD_DIR)" dist AIDE/libs AIDE/obj AIDE/jni/libs AIDE/jni/obj AIDE/jni/*/libs AIDE/jni/*/obj AIDE/jni/example/*/libs AIDE/jni/example/*/obj workspace/libs workspace/obj; \
 	ani_success "Cleaned build outputs ($(BUILD_DIR), dist, AIDE, workspace)"
 
 help:
@@ -124,7 +124,7 @@ help:
 	ani_section "Files"; \
 	ani_help_item "make add-file" "Create a new workspace file or AIDE project"; \
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
-	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/ project with cpp and mk files"; \
+	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/jni/ project with cpp and mk files"; \
 	ani_section "Device"; \
 	ani_help_item "make push" "Select file (build if needed) and device, push"; \
 	ani_help_item "make run" "Select file and device, push, chmod 755 and run"; \
