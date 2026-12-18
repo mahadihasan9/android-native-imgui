@@ -237,6 +237,17 @@ add_custom_target(ani_workspaces DEPENDS ${ANI_WORKSPACE_TARGETS})
 option(ANI_BUILD_EXAMPLES "Build every file in examples/" OFF)
 if(ANI_BUILD_EXAMPLES)
     add_subdirectory(examples "${CMAKE_BINARY_DIR}/examples-build")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/sniper_3d/jni/main.cpp")
+        add_executable(example_esp_example
+            "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/sniper_3d/jni/main.cpp"
+            "${ANI_ROOT}/src/entry.cpp"
+        )
+        target_link_libraries(example_esp_example PRIVATE ani_core)
+        target_link_options(example_esp_example PRIVATE ${ANI_LINK_OPTIONS})
+        set_target_properties(example_esp_example PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
+        )
+    endif()
     message(STATUS "Examples: ${CMAKE_BINARY_DIR}/examples")
 endif()
 

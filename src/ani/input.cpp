@@ -100,17 +100,42 @@ static bool hasKey(int fd, int code) {
     return (bits[code / 8] >> (code % 8)) & 1;
 }
 
+static int normalizeRotation(int value) {
+    return ((value % 360) + 360) % 360;
+}
+
+int touchRotation() {
+    if (const char *value = std::getenv("ANI_TOUCH_ROTATION")) {
+        return normalizeRotation(std::atoi(value));
+    }
+    // SurfaceFlinger reports the display rotation as 0/1/2/3 (x90 degrees).
+    // Use it automatically so rooted overlays do not require an env variable.
+    int rotation = g_display.rotation;
+    if (rotation > 3 && rotation % 90 == 0) {
+        return normalizeRotation(rotation);
+    }
+    if (rotation >= 0 && rotation <= 3) {
+        return normalizeRotation(rotation * 90);
+    }
+    return 0;
+}
+
 static ImVec2 mapTouch(const InputDevice &device, float raw_x, float raw_y) {
     float width = static_cast<float>(std::max(1, device.abs_max_x - device.abs_min_x));
     float height = static_cast<float>(std::max(1, device.abs_max_y - device.abs_min_y));
     float nx = std::clamp((raw_x - device.abs_min_x) / width, 0.0f, 1.0f);
     float ny = std::clamp((raw_y - device.abs_min_y) / height, 0.0f, 1.0f);
 
-    int rotation = 0;
-    if (const char *value = std::getenv("ANI_TOUCH_ROTATION")) {
-        rotation = std::atoi(value);
+    int rotation = touchRotation();
+    if (rotation == 0 && !std::getenv("ANI_TOUCH_ROTATION")) {
+        const bool raw_landscape = (device.abs_max_x - device.abs_min_x) >
+                                   (device.abs_max_y - device.abs_min_y);
+        const bool screen_landscape = g_display.width > g_display.height;
+        if (raw_landscape != screen_landscape) {
+            rotation = screen_landscape ? 90 : 270;
+        }
     }
-    rotation = ((rotation % 360) + 360) % 360;
+    rotation = normalizeRotation(rotation);
 
     switch (rotation) {
         case 90:

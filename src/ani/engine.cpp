@@ -251,6 +251,30 @@ void requestSurfaceRecreate() {
     g_force_recreate = true;
 }
 
+// Keep the overlay surface and touch mapping in sync with the current screen
+// orientation. Without this, starting the overlay in portrait and then opening
+// a landscape game leaves ImGui/drawing in portrait coordinates while touches
+// arrive for landscape, so dragging feels inverted and buttons miss.
+static bool refreshDisplayInfo() {
+    android::ANativeWindowCreator::DisplayInfo info =
+        android::ANativeWindowCreator::GetDisplayInfo();
+    if (info.width <= 0 || info.height <= 0) {
+        return false;
+    }
+    int next_rotation = info.orientation;
+    if (info.width == g_display.width && info.height == g_display.height &&
+        next_rotation == g_display.rotation) {
+        return false;
+    }
+    ANI_LOG("display changed %dx%d rotation=%d -> %dx%d rotation=%d",
+            g_display.width, g_display.height, g_display.rotation,
+            info.width, info.height, next_rotation);
+    g_display.width = info.width;
+    g_display.height = info.height;
+    g_display.rotation = next_rotation;
+    return true;
+}
+
 void run() {
     if (const char *flag = std::getenv("ANI_DEBUG")) {
         setDebugLogging(std::strcmp(flag, "1") == 0 || std::strcmp(flag, "true") == 0 ||
@@ -283,7 +307,15 @@ void run() {
     initInput();
 
     auto last = std::chrono::steady_clock::now();
+    auto last_display_check = last;
     while (g_running.load()) {
+        auto now = std::chrono::steady_clock::now();
+        if (now - last_display_check >= std::chrono::milliseconds(250)) {
+            last_display_check = now;
+            if (refreshDisplayInfo()) {
+                g_force_recreate = true;
+            }
+        }
         if (g_force_recreate.exchange(false)) {
             recreateSurface();
             if (!g_running.load()) {
@@ -305,7 +337,7 @@ void run() {
 
         android::ANativeWindowCreator::ProcessMirrorDisplay();
 
-        auto now = std::chrono::steady_clock::now();
+        now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
         if (elapsed < 16000) {
             std::this_thread::sleep_for(std::chrono::microseconds(16000 - elapsed));

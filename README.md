@@ -392,7 +392,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 18 small standalone menus, one per feature:
+`examples/` holds 18 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -414,6 +414,7 @@ with the same Exit button already included.
 | 16 | `16_image_terminal.cpp` | embedded PNG/JPG, terminal I/O, colored logs |
 | 17 | `17_password_terminal.cpp` | terminal password gate, `readTerminal`, `writeTerminal`, success window |
 | 18 | `18_simple_library.cpp` | link and call a local library (`libs/simplemath`) |
+| 19 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:

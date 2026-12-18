@@ -27,6 +27,7 @@ void requestExit();
 bool touchThrough();
 int screenWidth();
 int screenHeight();
+int touchRotation();
 }
 
 void ui_main();
