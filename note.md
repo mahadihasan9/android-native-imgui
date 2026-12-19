@@ -105,9 +105,10 @@ These behaviors are implemented and verified in the current tree:
 - `make aide` shows a menu with AIDE main, every added AIDE project, and all 18
   synced AIDE examples; `ITEM=n` or `ITEM=0` works non-interactively.
 - `make push` and `make run` first show the file menu (workspace files,
-  examples, AIDE main, added AIDE projects, AIDE examples), auto-build the
-  selected target if its binary is missing, then select a device, push to
-  `/data/local/tmp/<key>`, `chmod 755` and (for `run`) launch with `su -c`.
+  examples and the Sniper 3D mode-menu target; AIDE targets are intentionally
+  not listed), auto-build the selected target if its binary is missing, then
+  select a device, push to `/data/local/tmp/<key>`, `chmod 755` and (for `run`)
+  launch with `su -c`.
 - Every workspace, example, synced AIDE example, default AIDE UI and generated
   template has an **Exit** button calling `ani::requestExit()`.
 - Library wiring comes only from metadata via `libs/install.sh` /
@@ -224,10 +225,10 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
 - `make main` builds `android-native-imgui` and
   `android-native-imgui-tmp` (plus any added workspace files).
 - `make push` / `make run` first show a file menu like `make` (workspace,
-  examples, added workspace files, AIDE projects and AIDE targets), build the
-  selected target if it is not built yet, then select an adb device, push to
-  `/data/local/tmp/<key>` and `chmod 755`; `make run` launches with `su -c`.
-  Tested with workspace, AIDE added project and example targets, including
+  examples and the Sniper 3D mode-menu target; AIDE targets are not listed),
+  build the selected target if it is not built yet, then select an adb device,
+  push to `/data/local/tmp/<key>` and `chmod 755`; `make run` launches with
+  `su -c`. Tested with workspace, example and Sniper 3D targets, including
   auto-build of a missing output.
 - `make check` reports ready and prints the auto-detected NDK path; last run
   passed 82/82 checks.
@@ -480,15 +481,15 @@ project and every example. With no terminal, `make aide` selects item 1.
 
 1. Builds a file list in this order: workspace files (main = `android-native-imgui`,
    tmp = `android-native-imgui-tmp`, extras = `android-native-imgui-<stem>`),
-   CMake examples (`example_<stem>`), AIDE main (`aide-main`), added AIDE
-   projects (`aide-<stem>`), AIDE examples (`aide-example_<stem>`). Missing
+   CMake examples (`example_<stem>`), and the standalone Sniper 3D mode-menu
+   target (`example_esp_example`). AIDE targets are not included. Missing
    binaries are marked `[not built]`.
 2. Selects a target first: interactive number prompt, or `BINARY=` as a number,
-   key, relative path or friendly alias (`main`/`tmp`, `aide:<name>`,
-   `example:<name>`, `aide-example:<name>`, plus `aide-main`). With no terminal,
-   `BINARY=` is required.
-3. If the selected binary is missing, auto-builds it first: CMake targets via
-   `make build TARGET=...`, AIDE targets via `AIDE/build.sh <abi> <target>`.
+   key, relative path or friendly alias (`main`/`tmp`, `example:<name>`, plus
+   the example stem without `example_`). With no terminal, `BINARY=` is
+   required.
+3. If the selected binary is missing, auto-builds it first with
+   `make build TARGET=...`.
 4. Runs `adb devices -l` (adb resolved from `ADB=` override, `PATH`,
    `ANDROID_HOME/platform-tools`, `ANDROID_SDK_ROOT/platform-tools`,
    `~/Android/Sdk/platform-tools`, `~/android-sdk/platform-tools`,
@@ -502,9 +503,8 @@ project and every example. With no terminal, `make aide` selects item 1.
 
 Device/table labels in the selectors: workspace entries use
 `Workspace 1 - Toggle + notify design` / `Workspace 2 - tmp.cpp (pure ImGui
-scratch)` / `Workspace - <stem>`, examples `Example <stem>`, AIDE main
-`AIDE main (AIDE/jni/main.cpp)`, added projects `AIDE - <stem>`, AIDE examples
-`AIDE example <stem>`.
+scratch)` / `Workspace - <stem>`, examples `Example <stem>`, and the Sniper 3D
+mode-menu `Example - Sniper 3D mode-menu`.
 
 ### 4.3 Output layout
 
@@ -1028,8 +1028,8 @@ under `build/aide/<abi>/`; building in the AIDE app writes `obj/` and `libs/`
 inside the opened project folder. The generated
 `libs/libraries.mk` links `libs/keystone/libs-android/<abi>/libkeystone.a` for
 the target ABI, so assembly patches work in AIDE without extra setup. AIDE
-targets also appear in the `make push` / `make run` file menu and are built
-automatically if their output is missing.
+targets are not listed in the `make push` / `make run` file menu; build them
+with `make aide` or `AIDE/build.sh` and push the output manually if needed.
 
 ### 10.11 ImGui 1.93 dynamic fonts
 
@@ -1209,8 +1209,9 @@ Prefer `std::string`, `bool`, `int` and plain structs at the public boundary.
 
 - `scripts/push_run.sh` handles both modes (`push`, `run`): target list,
   `BINARY=` resolution, auto-build, adb/device discovery, push, chmod and run.
-  Keep target discovery in sync with `scripts/menu.sh`, `scripts/aide_menu.sh`
-  and `AIDE/build.sh`.
+  Keep target discovery in sync with `scripts/menu.sh`. AIDE targets are
+  intentionally excluded from push/run; build them with `scripts/aide_menu.sh`
+  or `AIDE/build.sh`.
 - Test without hardware by creating a fake executable adb in `/tmp/opencode`
   that answers `version`, `devices -l`, `-s <serial> shell ...` (getprop,
   chmod, su) and `push`, then run with `ADB=/path/to/fakeadb` and
@@ -1280,7 +1281,7 @@ names change.
 | Docs only | `git diff --check`; check links/anchors; `make check` if commands/wiring documented |
 | Workspace UI | `make main` or `make ITEM=n` |
 | Example | `make all`; `./scripts/sync_aide_examples.sh`; `make aide ITEM=0` |
-| Added AIDE project | `make add-file KIND=aide NAME=<tmp>`, `make aide` build it, fake/real `make push BINARY=aide:<tmp>`, then remove test project |
+| Added AIDE project | `make add-file KIND=aide NAME=<tmp>`, `make aide` build it, confirm it is not listed in `make push`/`make run`, then remove test project |
 | Built-in/engine source | `make main`, `make all`, `make aide ITEM=0`, `make check` |
 | Library metadata/wiring | `make check`, `make main`, `make all`, `make aide ITEM=0` |
 | Menu/push/run scripts | syntax check `bash -n`, fake adb flow, real device `make push`/`make run` if available |
@@ -1321,8 +1322,9 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 make push ABI=arm64-v8a
 make run ABI=arm64-v8a
 make push ABI=arm64-v8a DEVICE=<serial> BINARY=main
-make run ABI=arm64-v8a DEVICE=<serial> BINARY=aide:<name>
-make run ABI=arm64-v8a DEVICE=<serial> BINARY=aide-example:01_hello_menu
+make run ABI=arm64-v8a DEVICE=<serial> BINARY=main
+make run ABI=arm64-v8a DEVICE=<serial> BINARY=example:01_hello_menu
+make run ABI=arm64-v8a DEVICE=<serial> BINARY=example_esp_example
 
 cd libs && ./install.sh mylib/mylib.txt
 cd libs && ./remove.sh mylib

@@ -62,8 +62,17 @@ struct Snapshot {
     bool valid = false;
 };
 
-static inline bool isHeapPtr(uintptr_t v) {
-    return v >= 0x7000000000ULL && v < 0x8000000000ULL;
+static bool isPlausibleUserPtr(uintptr_t v) {
+    return v >= 0x10000ULL && v < 0x1000000000000ULL;
+}
+
+// Android changes where the linker and allocators place mappings between
+// releases (on Android 17 libil2cpp metadata and game heaps sit below
+// 0x7000000000). Probe the target process instead of assuming a fixed range.
+static bool isMappedPtr(KittyMemoryMgr &mgr, uintptr_t v) {
+    uint64_t probe = 0;
+    return isPlausibleUserPtr(v) &&
+           mgr.readMem(v, &probe, sizeof(probe)) == sizeof(probe);
 }
 
 std::unique_ptr<KittyMemoryMgr> g_mgr;
@@ -125,18 +134,18 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
     uintptr_t holder = 0;
     mgr.readMem(base + kRvaLevelControllerClass, &holder, sizeof(holder));
     uintptr_t klass = 0;
-    if (isHeapPtr(holder)) {
+    if (isMappedPtr(mgr, holder)) {
         mgr.readMem(holder, &klass, sizeof(klass));
     }
     uintptr_t statics = 0;
-    if (isHeapPtr(klass)) {
+    if (isMappedPtr(mgr, klass)) {
         mgr.readMem(klass + 0xB8, &statics, sizeof(statics));
     }
     uintptr_t inst = 0;
-    if (isHeapPtr(statics)) {
+    if (isMappedPtr(mgr, statics)) {
         mgr.readMem(statics + 0x10, &inst, sizeof(inst));
     }
-    if (!isHeapPtr(inst)) {
+    if (!isMappedPtr(mgr, inst)) {
         return true; // menu or mission not loaded yet
     }
 
@@ -149,13 +158,13 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
         return false;
     }
     const uintptr_t cam = camera.result.ptr;
-    if (!isHeapPtr(cam)) {
+    if (!isMappedPtr(mgr, cam)) {
         return true;
     }
 
     uintptr_t list = 0;
     mgr.readMem(inst + 0x188, &list, sizeof(list)); // _personList
-    if (!isHeapPtr(list)) {
+    if (!isMappedPtr(mgr, list)) {
         return true;
     }
     uintptr_t items = 0;
@@ -163,7 +172,7 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
     int32_t size32 = 0;
     mgr.readMem(list + 0x18, &size32, sizeof(size32)); // List<T>._size
     const int size = static_cast<int>(size32);
-    if (!isHeapPtr(items) || size <= 0 || size > 64) {
+    if (!isMappedPtr(mgr, items) || size <= 0 || size > 64) {
         return true;
     }
 
@@ -174,7 +183,7 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
     for (int i = 0; i < size; ++i) {
         uintptr_t person = 0;
         mgr.readMem(items + 0x20 + static_cast<uintptr_t>(i) * 8, &person, sizeof(person));
-        if (!isHeapPtr(person)) {
+        if (!isMappedPtr(mgr, person)) {
             continue;
         }
         uint8_t alive = 0;
@@ -184,14 +193,14 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
         }
         uintptr_t model = 0;
         mgr.readMem(person + 0x178, &model, sizeof(model)); // _model
-        if (!isHeapPtr(model)) {
+        if (!isMappedPtr(mgr, model)) {
             continue;
         }
         uintptr_t head_t = 0;
         uintptr_t body_t = 0;
         mgr.readMem(model + 0x20, &head_t, sizeof(head_t)); // PersonModel._head
         mgr.readMem(model + 0x28, &body_t, sizeof(body_t)); // PersonModel._body
-        if (!isHeapPtr(head_t) || !isHeapPtr(body_t)) {
+        if (!isMappedPtr(mgr, head_t) || !isMappedPtr(mgr, body_t)) {
             continue;
         }
 

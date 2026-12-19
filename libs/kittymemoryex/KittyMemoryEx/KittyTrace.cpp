@@ -373,19 +373,23 @@ pid_t KittyTraceMgr::wait(int *status, int options, int timeout_ms) const
     if (timeout_ms <= 0)
         return KT_EINTR_RETRY(waitpid(_pid, status, options));
 
-    int elapsed = 0;
-    pid_t res;
+    long long elapsed_us = 0;
+    const long long timeout_us = static_cast<long long>(timeout_ms) * 1000;
+    pid_t res = 0;
     if (!(options & WNOHANG))
         options |= WNOHANG;
 
-    while (elapsed < timeout_ms)
+    while (elapsed_us < timeout_us)
     {
         res = KT_EINTR_RETRY(waitpid(_pid, status, options));
         if (res != 0)
             return res;
 
-        usleep(25000);
-        elapsed += 25;
+        // Poll finely: a remote call usually finishes well within 1 ms, so a
+        // coarse sleep here would be paid on every single call and stall the
+        // traced thread (and therefore the game) for tens of milliseconds.
+        usleep(200);
+        elapsed_us += 200;
     }
 
     return res;

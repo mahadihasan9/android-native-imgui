@@ -125,8 +125,8 @@ make all        # or build every workspace and example directly
 make push ABI=arm64-v8a
 ```
 
-`make push` first shows a file list just like `make` (workspaces, examples,
-added workspace files, AIDE projects and AIDE targets), builds the selected
+`make push` first shows a file list just like `make` (workspaces, examples
+and the standalone Sniper 3D mode-menu target), builds the selected
 target automatically if it is not built yet, then checks adb, lists connected
 devices with their name, Android version and ABI and prompts when more than one
 device is attached. It copies the selected binary to `/data/local/tmp/` and sets
@@ -305,7 +305,7 @@ template with an **Exit** button (`ani::requestExit()`):
 | Location | Created | Build process | Where it appears |
 | --- | --- | --- | --- |
 | Workspace | `workspace/<name>.cpp` | CMake target `android-native-imgui-<name>` | `make` menu, `make main`, `make run` / `make push` binary list |
-| AIDE | `AIDE/jni/<name>/jni/` containing `<name>.cpp`, `Android.mk`, `Application.mk` | its own standalone AIDE project folder, ndk-build with copied makefiles | AIDE app (open `AIDE/jni/<name>`) and `make aide` list and `make run` / `make push` file list |
+| AIDE | `AIDE/jni/<name>/jni/` containing `<name>.cpp`, `Android.mk`, `Application.mk` | its own standalone AIDE project folder, ndk-build with copied makefiles | AIDE app (open `AIDE/jni/<name>`) and `make aide` list |
 
 Workspace files are compiled by CMake (`make`, `make main` or
 `make build TARGET=android-native-imgui-<name>`), and their binaries land in
@@ -317,10 +317,10 @@ select the entry, or `AIDE/build.sh arm64-v8a aide:<name>`), and their command
 line binaries land in
 `build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui`. Building the
 project folder in the AIDE app writes `AIDE/jni/<name>/obj/` and
-`AIDE/jni/<name>/libs/<abi>/android-native-imgui`. AIDE outputs (main, added
-projects and AIDE examples) appear in the `make run` / `make push` file menu too
-and are built automatically if selected before they exist. Existing files and
-project folders are never overwritten; non-interactive use is
+`AIDE/jni/<name>/libs/<abi>/android-native-imgui`. AIDE targets are not listed
+in the `make run` / `make push` file menu; build them with `make aide` or
+`AIDE/build.sh`, then push or run the output manually if needed. Existing files
+and project folders are never overwritten; non-interactive use is
 `make add-file KIND=workspace|aide NAME=<name>`.
 
 ---
@@ -904,11 +904,11 @@ line example targets land in
 project folders are complete AIDE projects like the examples: open
 `AIDE/jni/<name>` in the AIDE app to build only its `jni/<name>.cpp`, writing
 `AIDE/jni/<name>/obj/` and `AIDE/jni/<name>/libs/<abi>/android-native-imgui`.
-AIDE targets are also listed in the `make run` and `make push` file menu; if the
-selected output is missing it is built first, then pushed. Pass `BINARY=aide-main`,
-`BINARY=aide:<name>` or `BINARY=aide-example:<name>` to select one without
-prompting. With no terminal, `make aide` selects item 1
-(AIDE main); `make aide ITEM=0` builds every AIDE project.
+AIDE targets are not listed in the `make run` and `make push` file menu, which
+only lists CMake workspaces, examples and the Sniper 3D mode-menu target. Build
+AIDE targets with `make aide` or `AIDE/build.sh`, then push the binary manually
+if needed. With no terminal, `make aide` selects item 1 (AIDE main);
+`make aide ITEM=0` builds every AIDE project.
 
 The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
 CMake uses C++20. Shared sources are kept compatible with both standards.

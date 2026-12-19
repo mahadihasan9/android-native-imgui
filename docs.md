@@ -115,13 +115,13 @@ make push ABI=arm64-v8a
 make run ABI=arm64-v8a
 ```
 
-`make push` first shows a file menu like `make`: workspaces, examples, added
-files and AIDE targets. Pick the file first; if it has not been built yet it is
-built automatically with CMake or ndk-build. Then it checks adb, lists connected
-devices with their name, Android version, ABI and serial, and asks you to pick a
-device when several are attached. `make run` does the same, then pushes,
-`chmod 755` and launches with `su -c` in one step. Pass `DEVICE=<serial>` and
-`BINARY=<number|name>` to skip the prompts.
+`make push` first shows a file menu like `make`: workspaces, examples and the
+standalone Sniper 3D mode-menu target. Pick the file first; if it has not been
+built yet it is built automatically with CMake. Then it checks adb, lists
+connected devices with their name, Android version, ABI and serial, and asks
+you to pick a device when several are attached. `make run` does the same, then
+pushes, `chmod 755` and launches with `su -c` in one step. Pass `DEVICE=<serial>`
+and `BINARY=<number|name>` to skip the prompts.
 
 Manual equivalent:
 
@@ -1132,8 +1132,10 @@ AIDE/jni/<name>/
 The generated `Android.mk` changes `PROJECT_ROOT` to
 `$(abspath $(LOCAL_PATH)/../../../..)` and its source entry to
 `$(ANI_PROJECT_DIR)/<name>.cpp`. It compiles with ndk-build (`make aide`, or
-`AIDE/build.sh <abi> aide:<name>`) and appears in the `make aide` menu and the
-`make push` / `make run` file menu. In the AIDE app's file browser, navigate to
+`AIDE/build.sh <abi> aide:<name>`) and appears in the `make aide` menu. AIDE
+targets are not listed in the `make push` / `make run` file menu; build them
+with `make aide` or `AIDE/build.sh` and push the output manually if needed. In
+the AIDE app's file browser, navigate to
 `AIDE/jni/<name>` and tap `Open this Native Executable Project` to build only
 its `jni/<name>.cpp`; AIDE writes `obj/` and
 `libs/<abi>/android-native-imgui` inside that project folder. Browsing into
@@ -1497,8 +1499,9 @@ build/aide/<abi>/examples/<name>/libs/<abi>/              make aide example outp
 ```
 
 `make push` and `make run` show a file menu first, including workspace files,
-examples and AIDE targets (`AIDE main`, `AIDE - <name>`, `AIDE example <name>`).
-The selected target is built automatically if its binary does not exist yet.
+examples and the Sniper 3D mode-menu target. AIDE targets are not included;
+build them with `make aide` or `AIDE/build.sh`. The selected target is built
+automatically if its binary does not exist yet.
 
 ### NDK detection
 

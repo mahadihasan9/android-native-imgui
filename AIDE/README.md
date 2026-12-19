@@ -337,10 +337,9 @@ build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui       AIDE exam
 All ndk-build output from `make aide` and `AIDE/build.sh` stays under
 `build/`; nothing is written into the source folders. Building inside the AIDE
 app writes `obj/` and `libs/<abi>/android-native-imgui` into the opened project
-folder. AIDE targets also appear in the `make push` / `make run` file menu as
-`AIDE main`, `AIDE - <name>` and `AIDE example <name>`; selecting an unbuilt one
-builds it first with `AIDE/build.sh`. Non-interactive selection accepts
-`BINARY=aide-main`, `BINARY=aide:<name>` or `BINARY=aide-example:<name>`.
+folder. AIDE targets are not listed in the `make push` / `make run` file menu;
+build them with `make aide` or `AIDE/build.sh`, then push or run the output
+manually if needed.
 
 To build one example project with the same ndk-build that AIDE uses:
 
@@ -390,7 +389,7 @@ well.
 | New engine source is missing | Add it to `AIDE/jni/Android.mk`, then rerun the sync script |
 | Added AIDE project is not shown in the AIDE app | Browse to the project root `AIDE/jni/<name>/` (it contains `jni/`), tap `Open this Native Executable Project`; or build it with `make aide` and select `AIDE · <name>` |
 | AIDE build writes only `AIDE/jni/main.cpp` or outputs in the wrong folder | Browse to the intended project root (a folder containing `jni/`), tap `Open this Native Executable Project` before pressing build; browsing into `jni/` or opening a file does not switch the active project |
-| Added AIDE project is not in `make push` | Run `make push` or `make run`, select `AIDE - <name>` from the first file menu; it builds automatically before pushing |
+| Added AIDE project is not in `make push` / `make run` | Expected: the push/run file menu lists only CMake workspace, example and Sniper 3D mode-menu targets. Build AIDE projects with `make aide` (select `AIDE · <name>`) or the AIDE app, then push the binary manually if needed |
 | Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
 | Images do not appear in example 16 | AIDE builds have no embedded assets; use the CMake build |
 | Example 17 shows nothing | It needs stdin; run it from a terminal or pipe `admin` |

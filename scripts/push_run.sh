@@ -97,20 +97,17 @@ bin_keys=()
 bin_labels=()
 bin_paths=()
 bin_rels=()
-bin_kinds=()
 bin_targets=()
 
 add_target() {
     local key="$1"
     local label="$2"
     local path="$3"
-    local kind="$4"
-    local target="$5"
+    local target="$4"
     bin_keys+=("$key")
     bin_labels+=("$label")
     bin_paths+=("$path")
     bin_rels+=("$(display_path "$path")")
-    bin_kinds+=("$kind")
     bin_targets+=("$target")
 }
 
@@ -147,7 +144,7 @@ for file in "${workspace_files[@]}"; do
             label="Workspace - ${stem//_/ }"
             ;;
     esac
-    add_target "$key" "$label" "$BUILD_ABS/$key" "cmake" "$key"
+    add_target "$key" "$label" "$BUILD_ABS/$key" "$key"
 done
 
 for path in "$ROOT"/examples/*.cpp; do
@@ -157,37 +154,14 @@ for path in "$ROOT"/examples/*.cpp; do
     stem="$(basename "$path" .cpp)"
     key="example_$stem"
     label="Example ${stem//_/ }"
-    add_target "$key" "$label" "$BUILD_ABS/examples/$key" "cmake" "$key"
+    add_target "$key" "$label" "$BUILD_ABS/examples/$key" "$key"
 done
 
 # Also register standalone mode-menu targets, which CMake places in examples/.
 if [ -f "$ROOT/example-mode-menu/sniper_3d/jni/main.cpp" ]; then
     add_target "example_esp_example" "Example - Sniper 3D mode-menu" \
-        "$BUILD_ABS/examples/example_esp_example" "cmake" "example_esp_example"
+        "$BUILD_ABS/examples/example_esp_example" "example_esp_example"
 fi
-
-AIDE_ABS="$ROOT/build/aide/$ABI"
-
-if [ -f "$ROOT/AIDE/jni/main.cpp" ]; then
-    add_target "aide-main" "AIDE main (AIDE/jni/main.cpp)" "$AIDE_ABS/libs/$ABI/android-native-imgui" "aide" "main"
-fi
-
-for mk in "$ROOT"/AIDE/jni/*/jni/Android.mk; do
-    if [ ! -f "$mk" ]; then
-        continue
-    fi
-    stem="$(basename "$(dirname "$(dirname "$mk")")")"
-    [ "$stem" = "example" ] && continue
-    add_target "aide-$stem" "AIDE - ${stem//_/ }" "$AIDE_ABS/added/$stem/libs/$ABI/android-native-imgui" "aide" "aide:$stem"
-done
-
-for path in "$ROOT"/AIDE/jni/example/*/jni/Android.mk; do
-    if [ ! -f "$path" ]; then
-        continue
-    fi
-    stem="$(basename "$(dirname "$(dirname "$path")")")"
-    add_target "aide-example_$stem" "AIDE example ${stem//_/ }" "$AIDE_ABS/examples/$stem/libs/$ABI/android-native-imgui" "aide" "example:$stem"
-done
 
 count=${#bin_keys[@]}
 
@@ -215,17 +189,8 @@ if [ -n "$SELECT_BINARY" ]; then
             tmp|workspace/tmp|workspace/tmp.cpp)
                 wanted="android-native-imgui-tmp"
                 ;;
-            aide:main)
-                wanted="aide-main"
-                ;;
-            aide:*)
-                wanted="aide-${wanted#aide:}"
-                ;;
             example:*)
                 wanted="example_${wanted#example:}"
-                ;;
-            aide-example:*)
-                wanted="aide-example_${wanted#aide-example:}"
                 ;;
         esac
         for i in "${!bin_keys[@]}"; do
@@ -239,18 +204,6 @@ if [ -n "$SELECT_BINARY" ]; then
                 case "${bin_keys[$i]}" in
                     example_*)
                         if [ "$wanted" = "${bin_keys[$i]#example_}" ]; then
-                            selected_bin="$i"
-                            break
-                        fi
-                        ;;
-                    aide-example_*)
-                        if [ "$wanted" = "${bin_keys[$i]#aide-example_}" ]; then
-                            selected_bin="$i"
-                            break
-                        fi
-                        ;;
-                    aide-*)
-                        if [ "$wanted" = "${bin_keys[$i]#aide-}" ]; then
                             selected_bin="$i"
                             break
                         fi
@@ -288,17 +241,12 @@ sel_key="${bin_keys[$selected_bin]}"
 sel_label="${bin_labels[$selected_bin]}"
 sel_bin_path="${bin_paths[$selected_bin]}"
 sel_bin_rel="${bin_rels[$selected_bin]}"
-sel_kind="${bin_kinds[$selected_bin]}"
 sel_target="${bin_targets[$selected_bin]}"
 remote_path="/data/local/tmp/$sel_key"
 
 if [ ! -f "$sel_bin_path" ]; then
     ani_heading "Build" "$sel_label is not built yet · ABI=$ABI"
-    if [ "$sel_kind" = "cmake" ]; then
-        make --no-print-directory -C "$ROOT" build TARGET="$sel_target" ABI="$ABI" BUILD_DIR="$BUILD_DIR" JOBS="$BUILD_JOBS"
-    else
-        bash "$ROOT/AIDE/build.sh" "$ABI" "$sel_target" "$BUILD_JOBS"
-    fi
+    make --no-print-directory -C "$ROOT" build TARGET="$sel_target" ABI="$ABI" BUILD_DIR="$BUILD_DIR" JOBS="$BUILD_JOBS"
     if [ ! -f "$sel_bin_path" ]; then
         ani_error "Build finished but binary was not found: $sel_bin_rel"
         exit 1
