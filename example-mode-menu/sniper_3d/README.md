@@ -58,18 +58,21 @@ dependency is required.
 
 ## How it works (plain overview)
 
-1. The overlay scans `/proc` for `com.fungames.sniper3d`.
-2. When you press **Attach**, KittyMemoryEx opens the process externally
-   (`EK_MEM_OP_SYSCALL`, no injection) and finds `libil2cpp.so`.
-3. A background worker briefly stops the game's main thread with `ptrace`,
-   makes a few read-only IL2CPP calls (`WorldToScreenPoint`,
-   `Transform.get_position`), restores every register/instruction, and
-   detaches. The game is left untouched between scans.
+1. The overlay finds `com.fungames.sniper3d` with
+   `KittyMemoryEx::getProcessID()`.
+2. When you press **Attach**, `KittyMemoryMgr` opens the process externally
+   (`EK_MEM_OP_SYSCALL`, no injection), reads game fields with `readMem()`,
+   and finds `libil2cpp.so` with `elfScanner.findElf()`.
+3. A background worker briefly attaches to the game's main thread with
+   `trace.attach()`, calls IL2CPP methods with `trace.callFunction()` /
+   `trace.callFunctionSimd()` (`Transform.get_position`,
+   `Camera.WorldToScreenPoint`), restores every integer/FP/SIMD register, and
+   detaches with `trace.detach()`. The game is left untouched between scans.
 4. Real enemy head/body positions are converted to screen coordinates and
    stored in a small snapshot that the ImGui overlay draws.
-5. Aimbot writes small swipe gestures through a private `/dev/uinput` virtual
-   touch device, so the game sees normal touch look movement. It does **not**
-   touch fire/shoot buttons.
+5. Aimbot calls the built-in `ani::swipe()` helper, which sends small swipe
+   gestures through a private `/dev/uinput` virtual touch device, so the game
+   sees normal touch look movement. It does **not** touch fire/shoot buttons.
 
 Display size and touch rotation follow the Android display rotation
 automatically, including when the screen rotates while the overlay is open

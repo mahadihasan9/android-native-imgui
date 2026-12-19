@@ -1,5 +1,32 @@
 #include "KittyTrace.hpp"
 
+#if defined(__aarch64__)
+#include <sys/uio.h>
+#ifndef NT_FPREGSET
+#define NT_FPREGSET 2
+#endif
+
+struct KittyFpsimdState
+{
+    uint64_t vregs[64]; // 32 x 128-bit SIMD registers (low word at vregs[i * 2])
+    uint32_t fpsr;
+    uint32_t fpcr;
+    uint32_t reserved[2];
+};
+
+static bool getFpRegs(pid_t pid, KittyFpsimdState &state)
+{
+    struct iovec iov = {&state, sizeof(state)};
+    return ptrace(PTRACE_GETREGSET, pid, reinterpret_cast<void *>(NT_FPREGSET), &iov) != -1;
+}
+
+static bool setFpRegs(pid_t pid, const KittyFpsimdState &state)
+{
+    struct iovec iov = {const_cast<KittyFpsimdState *>(&state), sizeof(state)};
+    return ptrace(PTRACE_SETREGSET, pid, reinterpret_cast<void *>(NT_FPREGSET), &iov) != -1;
+}
+#endif
+
 static const char *rpCallStatusStr(KT_RP_CALL_STATUS status)
 {
     switch (status)
@@ -575,11 +602,24 @@ size_t KittyTraceMgr::pokeMem(uintptr_t addr, const void *buf, size_t size) cons
 // https://github.com/shunix/TinyInjector
 // https://github.com/topjohnwu/Magisk/blob/master/native/src/zygisk/ptrace.cpp
 
-kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintptr_t functionAddress, int nargs, ...)
+kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintptr_t functionAddress,
+                                                 const std::vector<uintptr_t> &args,
+                                                 const float *floatArgs, int nfloatArgs,
+                                                 float *floatResult, int nfloatResult)
 {
     if (!_attached || _pid <= 0 || functionAddress == 0)
         return {KT_RP_CALL_FAILED, {0}};
 
+    if (nfloatArgs < 0 || nfloatArgs > 4 || nfloatResult < 0 || nfloatResult > 4 ||
+        (nfloatArgs > 0 && !floatArgs) || (nfloatResult > 0 && !floatResult))
+        return {KT_RP_CALL_INVALID_NARGS, {0}};
+
+#if !defined(__aarch64__)
+    if (nfloatArgs > 0 || nfloatResult > 0)
+        return {KT_RP_CALL_INVALID_NARGS, {0}};
+#endif
+
+    const int nargs = static_cast<int>(args.size());
     std::string ctx = KittyUtils::String::fmt("callFunction(pid(%d), addr(%p))", _pid, (void *)functionAddress);
 
     user_regs_struct backup_regs, return_regs, tmp_regs;
@@ -594,29 +634,40 @@ kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintpt
         return {KT_RP_CALL_REGS_FAILED, {0}};
     }
 
+#if defined(__aarch64__)
+    KittyFpsimdState backup_fp = {}, tmp_fp = {};
+    if (!getFpRegs(_pid, backup_fp))
+    {
+        KITTY_LOGE("%s: Failed, couldn't get FP/SIMD regs.", ctx.c_str());
+        return {KT_RP_CALL_REGS_FAILED, {0}};
+    }
+    tmp_fp = backup_fp;
+    for (int i = 0; i < nfloatArgs; ++i)
+    {
+        uint32_t bits = 0;
+        memcpy(&bits, &floatArgs[i], sizeof(bits));
+        tmp_fp.vregs[i * 2] = (tmp_fp.vregs[i * 2] & ~0xffffffffULL) | bits;
+    }
+#endif
+
     memcpy(&tmp_regs, &backup_regs, sizeof(backup_regs));
 
     KT_REGS_ALIGN_STACK(tmp_regs);
 
-    KITTY_LOGD("%s: Calling with %d args.", ctx.c_str(), nargs);
+    KITTY_LOGD("%s: Calling with %d args and %d float args.", ctx.c_str(), nargs, nfloatArgs);
 
-    std::vector<uintptr_t> vargs(nargs, 0);
-    if (nargs > 0)
-    {
-        va_list vl;
-        va_start(vl, nargs);
-        for (int i = 0; i < nargs; i++)
-        {
-            vargs[i] = va_arg(vl, uintptr_t);
-        }
-        va_end(vl);
-    }
+    const std::vector<uintptr_t> &vargs = args;
 
     // cleanup failure return
     auto failure_return = [&](KT_RP_CALL_STATUS s = KT_RP_CALL_FAILED) -> kitty_rp_call_t {
         KITTY_LOGE("%s: Failed (%s).", ctx.c_str(), rpCallStatusStr(s));
         if (_autoRestoreRegs)
+        {
             setRegs(&backup_regs);
+#if defined(__aarch64__)
+            setFpRegs(_pid, backup_fp);
+#endif
+        }
         return {s, {0}};
     };
 
@@ -654,7 +705,7 @@ kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintpt
     if (nargs > KT_REG_ARGS_NUM)
     {
         KT_REGS_ALIGN_STACK_N(tmp_regs, sizeof(uintptr_t) * (nargs - KT_REG_ARGS_NUM));
-        if (!pokeMem(tmp_regs.KT_REG_SP, &vargs[KT_REG_ARGS_NUM], sizeof(uintptr_t) * (nargs - KT_REG_ARGS_NUM)))
+        if (!pokeMem(tmp_regs.KT_REG_SP, vargs.data() + KT_REG_ARGS_NUM, sizeof(uintptr_t) * (nargs - KT_REG_ARGS_NUM)))
             return failure_return(KT_RP_CALL_MEM_FAILED);
     }
 
@@ -692,7 +743,7 @@ kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintpt
     if (nargs > 0)
     {
         KT_REGS_ALIGN_STACK_N(tmp_regs, sizeof(uintptr_t) * nargs);
-        if (!pokeMem(tmp_regs.KT_REG_SP, &vargs[0], nargs * sizeof(uintptr_t)))
+        if (!pokeMem(tmp_regs.KT_REG_SP, vargs.data(), nargs * sizeof(uintptr_t)))
             return failure_return(KT_RP_CALL_MEM_FAILED);
     }
 
@@ -736,7 +787,7 @@ kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintpt
     if (nargs > KT_REG_ARGS_NUM)
     {
         KT_REGS_ALIGN_STACK_N(tmp_regs, sizeof(uintptr_t) * (nargs - KT_REG_ARGS_NUM));
-        if (!pokeMem(tmp_regs.KT_REG_SP, &vargs[KT_REG_ARGS_NUM], sizeof(uintptr_t) * (nargs - KT_REG_ARGS_NUM)))
+        if (!pokeMem(tmp_regs.KT_REG_SP, vargs.data() + KT_REG_ARGS_NUM, sizeof(uintptr_t) * (nargs - KT_REG_ARGS_NUM)))
             return failure_return(KT_RP_CALL_MEM_FAILED);
     }
 
@@ -759,6 +810,10 @@ kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintpt
     // Set new registers
     if (!setRegs(&tmp_regs))
         return failure_return(KT_RP_CALL_REGS_FAILED);
+#if defined(__aarch64__)
+    if (!setFpRegs(_pid, tmp_fp))
+        return failure_return(KT_RP_CALL_REGS_FAILED);
+#endif
 
     // Resume execution
     if (!cont())
@@ -846,9 +901,28 @@ kitty_rp_call_t KittyTraceMgr::_callFunctionFrom(uintptr_t callerAddress, uintpt
 
     kitty_rp_call_t result = {KT_RP_CALL_SUCCESS, {static_cast<intptr_t>(return_regs.KT_REG_RET)}};
 
-    // Restore regs
+#if defined(__aarch64__)
+    if (nfloatResult > 0)
+    {
+        KittyFpsimdState return_fp = {};
+        if (!getFpRegs(_pid, return_fp))
+            return failure_return(KT_RP_CALL_REGS_FAILED);
+        for (int i = 0; i < nfloatResult; ++i)
+        {
+            const uint32_t bits = static_cast<uint32_t>(return_fp.vregs[i * 2] & 0xffffffffULL);
+            memcpy(&floatResult[i], &bits, sizeof(float));
+        }
+    }
+#endif
+
+    // Restore regs (including FP/SIMD registers on arm64)
     if (_autoRestoreRegs)
+    {
         setRegs(&backup_regs);
+#if defined(__aarch64__)
+        setFpRegs(_pid, backup_fp);
+#endif
+    }
 
     KITTY_LOGD("callFunction: Calling function %p returned %p.", (void *)functionAddress, (void *)result.result.ptr);
 

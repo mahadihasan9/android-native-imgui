@@ -9,8 +9,8 @@
 #include <sys/ptrace.h>
 #include <sys/wait.h>
 #include <sys/user.h>
-#include <csignal>
-#include <cstring>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <cerrno>
 #include <functional>
 #include <type_traits>
@@ -233,7 +233,10 @@ private:
         return static_cast<uintptr_t>(v);
     }
 
-    kitty_rp_call_t _callFunctionFrom(uintptr_t callerAddress, uintptr_t functionAddress, int nargs, ...);
+    kitty_rp_call_t _callFunctionFrom(uintptr_t callerAddress, uintptr_t functionAddress,
+                                      const std::vector<uintptr_t> &args,
+                                      const float *floatArgs = nullptr, int nfloatArgs = 0,
+                                      float *floatResult = nullptr, int nfloatResult = 0);
     kitty_rp_call_t _callSyscall(long sysnr, int nargs, ...);
 
 public:
@@ -285,7 +288,10 @@ public:
         KittyMemoryEx::ProcStatus pstatus{};
         KittyMemoryEx::ProcStatus::parse(_pid, &pstatus);
         int tracerPID = pstatus.getInt("TracerPid");
-        return _pid >= 0 && getpid() == tracerPID;
+        // TracerPid is the TID of the tracing thread, not the TGID. Compare it
+        // with the calling thread's TID so attach/detach work from worker threads.
+        pid_t currentTid = static_cast<pid_t>(syscall(SYS_gettid));
+        return _pid >= 0 && (currentTid == tracerPID || getpid() == tracerPID);
     }
 
     /**
@@ -572,7 +578,8 @@ public:
     template <class... Args>
     kitty_rp_call_t callFunctionFrom(uintptr_t callerAddress, uintptr_t functionAddress, Args &&...a)
     {
-        return _callFunctionFrom(callerAddress, functionAddress, sizeof...(a), _toRemoteArg(std::forward<Args>(a))...);
+        return _callFunctionFrom(callerAddress, functionAddress,
+                                 std::vector<uintptr_t>{_toRemoteArg(std::forward<Args>(a))...});
     }
 
     /**
@@ -584,7 +591,50 @@ public:
     template <class... Args>
     kitty_rp_call_t callFunction(uintptr_t functionAddress, Args &&...a)
     {
-        return _callFunctionFrom(_defaultCaller, functionAddress, sizeof...(a), _toRemoteArg(std::forward<Args>(a))...);
+        return _callFunctionFrom(_defaultCaller, functionAddress,
+                                 std::vector<uintptr_t>{_toRemoteArg(std::forward<Args>(a))...});
+    }
+
+    /**
+     * @brief Call a remote function with float arguments and/or float return values.
+     *
+     * On aarch64, up to 4 floats are placed in the SIMD argument registers (v0-v3)
+     * and up to 4 floats are read back from the SIMD return registers (v0-v3) after
+     * the call. This covers homogeneous aggregates such as a Vector3 passed or
+     * returned by value. Integer/pointer arguments are also supported.
+     *
+     * @param functionAddress The address of the function to call.
+     * @param floatArgs Up to 4 float arguments (may be null when nfloatArgs is 0).
+     * @param nfloatArgs Number of float arguments (0-4).
+     * @param floatResult Receives up to 4 returned floats (may be null when nfloatResult is 0).
+     * @param nfloatResult Number of returned floats to read (0-4).
+     * @param ... Integer/pointer arguments to pass in order in x0-x7.
+     * @return The call status and integer/pointer return value.
+     */
+    template <class... Args>
+    kitty_rp_call_t callFunctionSimd(uintptr_t functionAddress,
+                                     const float *floatArgs, int nfloatArgs,
+                                     float *floatResult, int nfloatResult,
+                                     Args &&...a)
+    {
+        return _callFunctionFrom(_defaultCaller, functionAddress,
+                                 std::vector<uintptr_t>{_toRemoteArg(std::forward<Args>(a))...},
+                                 floatArgs, nfloatArgs, floatResult, nfloatResult);
+    }
+
+    /**
+     * @brief Call a remote function with an explicit caller address plus SIMD floats.
+     * @see callFunctionSimd
+     */
+    template <class... Args>
+    kitty_rp_call_t callFunctionFromSimd(uintptr_t callerAddress, uintptr_t functionAddress,
+                                         const float *floatArgs, int nfloatArgs,
+                                         float *floatResult, int nfloatResult,
+                                         Args &&...a)
+    {
+        return _callFunctionFrom(callerAddress, functionAddress,
+                                 std::vector<uintptr_t>{_toRemoteArg(std::forward<Args>(a))...},
+                                 floatArgs, nfloatArgs, floatResult, nfloatResult);
     }
 
     /**

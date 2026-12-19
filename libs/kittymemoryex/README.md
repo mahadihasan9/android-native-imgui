@@ -17,7 +17,7 @@ KittyMemoryEx is the external implementation of [KittyMemory](https://github.com
   - Segment discovery exposes the module's main segment (`baseSegment()`), all mapped segments (`segments()`), and its BSS segments (`bssSegments()`), each as a `KittyMemory::ProcMap`.
 - **ptrace utilities (`KittyTraceMgr`)**
   - `attach` (`PTRACE_ATTACH`) or `seize` (`PTRACE_SEIZE`), stop/continue/single-step, read or write registers.
-  - Remote function/syscall calls — `callFunction`, `callFunctionFrom`, `callSyscall`, ABI-aware per architecture (arm/arm64/x86/x86_64).
+  - Remote function/syscall calls — `callFunction`, `callFunctionFrom`, `callFunctionSimd`, `callFunctionFromSimd`, `callSyscall`, ABI-aware per architecture (arm/arm64/x86/x86_64); the SIMD variants pass/return float HFA values (e.g. Vector3) on arm64.
   - **Hardware & software breakpoints** — `setHardBreakpointAndWait` (debug registers — execute/read/write/access, no code patching) and `setSoftBreakpointAndWait` (trap-instruction patching), both blocking-with-callback and re-armable.
 - **Hardware watchpoints** - `KittyPerfWatch` / `KittyPerfTrap` are `perf_event_open`based hardware watchpoints as a pollable/signal-driven alternative to ptrace single-stepping.
 - **Android Linker & NativeBridge scanners** — enumerate every natively-loaded via (`LinkerScannerMgr`) or emulated (`NativeBridgeScannerMgr`) library by walking the linker's internal `solist`.

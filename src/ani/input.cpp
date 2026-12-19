@@ -76,6 +76,34 @@ struct InputDevice {
 
 static std::vector<InputDevice> s_devices;
 
+// Virtual touch device used by ani::swipe() to send gestures to the foreground app.
+// Created lazily on first swipe and kept open until shutdownInput().
+struct SwipeDevice {
+    std::mutex mutex;
+    int fd = -1;
+    bool failed = false;
+    int min_x = 0;
+    int max_x = 719;
+    int min_y = 0;
+    int max_y = 1611;
+    int rotation = 0;
+    int tracking_id = 100;
+};
+static SwipeDevice s_swipe;
+
+static void destroySwipeLocked() {
+    if (s_swipe.fd >= 0) {
+        ioctl(s_swipe.fd, UI_DEV_DESTROY);
+        close(s_swipe.fd);
+        s_swipe.fd = -1;
+    }
+}
+
+static void shutdownSwipe() {
+    std::lock_guard<std::mutex> lock(s_swipe.mutex);
+    destroySwipeLocked();
+}
+
 static void push(const QueuedInput &event) {
     std::lock_guard<std::mutex> lock(s_queue_mutex);
     if (s_queue.size() > 4096) {
@@ -118,6 +146,207 @@ int touchRotation() {
         return normalizeRotation(rotation * 90);
     }
     return 0;
+}
+
+static int swipeRotationLocked() {
+    int rotation = touchRotation();
+    if (rotation == 0 && !std::getenv("ANI_TOUCH_ROTATION")) {
+        // Some ROMs report display rotation as 0 even in landscape. Fall back
+        // to the ratio of the touchscreen's raw axis range versus the screen.
+        const bool raw_landscape =
+            (s_swipe.max_x - s_swipe.min_x) > (s_swipe.max_y - s_swipe.min_y);
+        const bool screen_landscape = g_display.width > g_display.height;
+        if (raw_landscape != screen_landscape) {
+            rotation = screen_landscape ? 90 : 270;
+        }
+    }
+    return normalizeRotation(rotation);
+}
+
+static void swipeEmitEvent(int fd, int type, int code, int value) {
+    struct input_event ev{};
+    ev.type = static_cast<uint16_t>(type);
+    ev.code = static_cast<uint16_t>(code);
+    ev.value = value;
+    ssize_t unused = write(fd, &ev, sizeof(ev));
+    (void)unused;
+}
+
+static void swipeSync(int fd) {
+    swipeEmitEvent(fd, EV_SYN, SYN_REPORT, 0);
+}
+
+static int swipeNextTracking() {
+    if (++s_swipe.tracking_id > 60000) {
+        s_swipe.tracking_id = 100;
+    }
+    return s_swipe.tracking_id;
+}
+
+static void swipeToRaw(float sx, float sy, int *rx, int *ry) {
+    const float nx = std::clamp(sx / static_cast<float>(std::max(1, g_display.width)), 0.0f, 1.0f);
+    const float ny = std::clamp(sy / static_cast<float>(std::max(1, g_display.height)), 0.0f, 1.0f);
+    float rnx = nx;
+    float rny = ny;
+    switch (s_swipe.rotation) {
+        case 90:
+            rnx = 1.0f - ny;
+            rny = nx;
+            break;
+        case 180:
+            rnx = 1.0f - nx;
+            rny = 1.0f - ny;
+            break;
+        case 270:
+            rnx = ny;
+            rny = 1.0f - nx;
+            break;
+        default:
+            break;
+    }
+    *rx = static_cast<int>(std::lround(s_swipe.min_x + rnx * (s_swipe.max_x - s_swipe.min_x)));
+    *ry = static_cast<int>(std::lround(s_swipe.min_y + rny * (s_swipe.max_y - s_swipe.min_y)));
+}
+
+static bool createSwipeDeviceLocked() {
+    if (s_swipe.fd >= 0) {
+        return true;
+    }
+    if (s_swipe.failed) {
+        return false;
+    }
+
+    s_swipe.rotation = touchRotation();
+    for (int i = 0; i < 24; ++i) {
+        char path[64];
+        std::snprintf(path, sizeof(path), "/dev/input/event%d", i);
+        int fd = open(path, O_RDONLY | O_NONBLOCK);
+        if (fd < 0) {
+            continue;
+        }
+        bool usable = hasAbs(fd, ABS_MT_POSITION_X) && hasAbs(fd, ABS_MT_POSITION_Y);
+        char name[128] = {0};
+        if (usable) {
+            ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+            if (std::strstr(name, "imgui") || std::strstr(name, "swipe") ||
+                std::strstr(name, "aim")) {
+                usable = false;
+            }
+        }
+        if (usable) {
+            struct input_absinfo xi{};
+            struct input_absinfo yi{};
+            if (ioctl(fd, EVIOCGABS(ABS_MT_POSITION_X), &xi) == 0 &&
+                ioctl(fd, EVIOCGABS(ABS_MT_POSITION_Y), &yi) == 0 &&
+                xi.maximum > xi.minimum && yi.maximum > yi.minimum) {
+                s_swipe.min_x = xi.minimum;
+                s_swipe.max_x = xi.maximum;
+                s_swipe.min_y = yi.minimum;
+                s_swipe.max_y = yi.maximum;
+                close(fd);
+                s_swipe.rotation = swipeRotationLocked();
+                break;
+            }
+        }
+        close(fd);
+    }
+
+    int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) {
+        s_swipe.failed = true;
+        ANI_LOG("swipe touch: cannot open /dev/uinput: %s", std::strerror(errno));
+        return false;
+    }
+    ioctl(fd, UI_SET_EVBIT, EV_SYN);
+    ioctl(fd, UI_SET_EVBIT, EV_ABS);
+    ioctl(fd, UI_SET_EVBIT, EV_KEY);
+    ioctl(fd, UI_SET_ABSBIT, ABS_X);
+    ioctl(fd, UI_SET_ABSBIT, ABS_Y);
+    ioctl(fd, UI_SET_ABSBIT, ABS_MT_POSITION_X);
+    ioctl(fd, UI_SET_ABSBIT, ABS_MT_POSITION_Y);
+    ioctl(fd, UI_SET_ABSBIT, ABS_MT_SLOT);
+    ioctl(fd, UI_SET_ABSBIT, ABS_MT_TRACKING_ID);
+    ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH);
+    ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_FINGER);
+    ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT);
+
+    struct uinput_user_dev dev{};
+    std::snprintf(dev.name, UINPUT_MAX_NAME_SIZE, "android-native-imgui-swipe");
+    dev.id.bustype = BUS_VIRTUAL;
+    dev.id.vendor = 0x1209;
+    dev.id.product = 0x0003;
+    dev.id.version = 1;
+    dev.absmin[ABS_X] = s_swipe.min_x;
+    dev.absmax[ABS_X] = s_swipe.max_x;
+    dev.absmin[ABS_Y] = s_swipe.min_y;
+    dev.absmax[ABS_Y] = s_swipe.max_y;
+    dev.absmin[ABS_MT_POSITION_X] = s_swipe.min_x;
+    dev.absmax[ABS_MT_POSITION_X] = s_swipe.max_x;
+    dev.absmin[ABS_MT_POSITION_Y] = s_swipe.min_y;
+    dev.absmax[ABS_MT_POSITION_Y] = s_swipe.max_y;
+    dev.absmin[ABS_MT_SLOT] = 0;
+    dev.absmax[ABS_MT_SLOT] = 9;
+    dev.absmin[ABS_MT_TRACKING_ID] = 0;
+    dev.absmax[ABS_MT_TRACKING_ID] = 65535;
+
+    if (write(fd, &dev, sizeof(dev)) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) {
+        ANI_LOG("swipe touch: create failed: %s", std::strerror(errno));
+        close(fd);
+        s_swipe.failed = true;
+        return false;
+    }
+    s_swipe.fd = fd;
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    ANI_LOG("swipe touch ready: raw %d..%d x %d..%d rotation=%d",
+            s_swipe.min_x, s_swipe.max_x, s_swipe.min_y, s_swipe.max_y, s_swipe.rotation);
+    return true;
+}
+
+bool swipe(float start_x, float start_y, float end_x, float end_y) {
+    std::lock_guard<std::mutex> lock(s_swipe.mutex);
+    if (!createSwipeDeviceLocked()) {
+        return false;
+    }
+    // Re-evaluate every gesture so touch mapping follows display rotation
+    // changes while the virtual device stays open.
+    s_swipe.rotation = swipeRotationLocked();
+
+    int rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
+    swipeToRaw(start_x, start_y, &rx0, &ry0);
+    swipeToRaw(end_x, end_y, &rx1, &ry1);
+    const int fd = s_swipe.fd;
+    const int id = swipeNextTracking();
+
+    swipeEmitEvent(fd, EV_ABS, ABS_MT_SLOT, 0);
+    swipeEmitEvent(fd, EV_ABS, ABS_MT_TRACKING_ID, id);
+    swipeEmitEvent(fd, EV_ABS, ABS_MT_POSITION_X, rx0);
+    swipeEmitEvent(fd, EV_ABS, ABS_MT_POSITION_Y, ry0);
+    swipeEmitEvent(fd, EV_ABS, ABS_X, rx0);
+    swipeEmitEvent(fd, EV_ABS, ABS_Y, ry0);
+    swipeEmitEvent(fd, EV_KEY, BTN_TOUCH, 1);
+    swipeEmitEvent(fd, EV_KEY, BTN_TOOL_FINGER, 1);
+    swipeSync(fd);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    constexpr int kSteps = 8;
+    for (int i = 1; i <= kSteps; ++i) {
+        const float t = static_cast<float>(i) / kSteps;
+        const int rx = static_cast<int>(std::lround(rx0 + (rx1 - rx0) * t));
+        const int ry = static_cast<int>(std::lround(ry0 + (ry1 - ry0) * t));
+        swipeEmitEvent(fd, EV_ABS, ABS_MT_POSITION_X, rx);
+        swipeEmitEvent(fd, EV_ABS, ABS_MT_POSITION_Y, ry);
+        swipeEmitEvent(fd, EV_ABS, ABS_X, rx);
+        swipeEmitEvent(fd, EV_ABS, ABS_Y, ry);
+        swipeSync(fd);
+        std::this_thread::sleep_for(std::chrono::milliseconds(7));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(6));
+    swipeEmitEvent(fd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    swipeEmitEvent(fd, EV_KEY, BTN_TOUCH, 0);
+    swipeEmitEvent(fd, EV_KEY, BTN_TOOL_FINGER, 0);
+    swipeSync(fd);
+    std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    return true;
 }
 
 static ImVec2 mapTouch(const InputDevice &device, float raw_x, float raw_y) {
@@ -594,6 +823,7 @@ void initInput() {
 }
 
 void shutdownInput() {
+    shutdownSwipe();
     if (!s_input_running.exchange(false)) {
         return;
     }

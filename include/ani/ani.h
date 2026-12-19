@@ -28,6 +28,7 @@ bool touchThrough();
 int screenWidth();
 int screenHeight();
 int touchRotation();
+bool swipe(float start_x, float start_y, float end_x, float end_y);
 }
 
 void ui_main();
