@@ -160,6 +160,12 @@ for path in "$ROOT"/examples/*.cpp; do
     add_target "$key" "$label" "$BUILD_ABS/examples/$key" "cmake" "$key"
 done
 
+# Also register standalone mode-menu targets, which CMake places in examples/.
+if [ -f "$ROOT/example-mode-menu/sniper_3d/jni/main.cpp" ]; then
+    add_target "example_esp_example" "Example - Sniper 3D mode-menu" \
+        "$BUILD_ABS/examples/example_esp_example" "cmake" "example_esp_example"
+fi
+
 AIDE_ABS="$ROOT/build/aide/$ABI"
 
 if [ -f "$ROOT/AIDE/jni/main.cpp" ]; then
