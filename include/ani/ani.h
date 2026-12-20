@@ -18,45 +18,11 @@
 
 #include "KittyMemoryEx/KittyMemoryMgr.hpp"
 
-#include "ani/net.h"
+#include "ani/ui.h"
 #include "ani/keyboard.h"
-
-namespace ani {
-void run();
-void requestExit();
-bool touchThrough();
-int screenWidth();
-int screenHeight();
-int touchRotation();
-bool swipe(float start_x, float start_y, float end_x, float end_y);
-}
-
-void ui_main();
-
-namespace KittyMemoryEx {
-KittyMemoryMgr &mem();
-MemoryPatch asmPatch(uintptr_t address, const std::string &code);
-MemoryPatch hexPatch(uintptr_t address, const std::string &hex);
-MemoryPatch bytesPatch(uintptr_t address, const void *data, size_t size);
-bool patchWithAsm(uintptr_t address, const std::string &code);
-}
-
-void blockSS(bool enable);
-void setTouchThrough(bool enable);
-void debug(bool enable);
-void saveConfig(const nlohmann::json &data, bool encrypted = false);
-nlohmann::json loadConfig();
-std::string configPath();
-void notify(const char *message, int type = 0, int duration_ms = 3000);
-
-void LOGI(const char *format, ...) __attribute__((format(printf, 1, 2)));
-void LOGW(const char *format, ...) __attribute__((format(printf, 1, 2)));
-void LOGE(const char *format, ...) __attribute__((format(printf, 1, 2)));
-void LOGD(const char *format, ...) __attribute__((format(printf, 1, 2)));
-
-std::string readTerminal();
-bool readTerminal(std::string &line);
-void writeTerminal(const std::string &text);
-void writeTerminal(const char *text);
-
-void showImage(const char *path, float height = 0.0f, float width = 0.0f);
+#include "ani/log.h"
+#include "ani/config.h"
+#include "ani/http.h"
+#include "ani/memory.h"
+#include "ani/terminal.h"
+#include "ani/images.h"

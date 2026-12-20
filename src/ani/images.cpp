@@ -4,12 +4,15 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/images.h"
 #include "ani/internal.h"
+#include "imgui.h"
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include <GLES3/gl3.h>
 
@@ -33,6 +36,24 @@ std::unordered_map<std::string, Texture> &textures() {
     return cache;
 }
 
+#if !defined(ANI_HAS_EMBEDDED_IMAGES)
+std::vector<std::string> &runtimeOrder() {
+    static std::vector<std::string> order;
+    return order;
+}
+
+size_t runtimeIndex(const std::string &path) {
+    auto &order = runtimeOrder();
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (order[i] == path) {
+            return i;
+        }
+    }
+    order.push_back(path);
+    return order.size() - 1;
+}
+#endif
+
 const char *baseName(const char *path) {
     if (!path) {
         return "";
@@ -41,24 +62,7 @@ const char *baseName(const char *path) {
     return slash ? slash + 1 : path;
 }
 
-Texture *loadTexture(const embedded::Image &image) {
-    auto &cache = textures();
-    auto found = cache.find(image.path);
-    if (found != cache.end()) {
-        return &found->second;
-    }
-
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    unsigned char *pixels =
-        stbi_load_from_memory(image.data, static_cast<int>(image.size), &width, &height,
-                              &channels, 4);
-    if (!pixels || width <= 0 || height <= 0) {
-        stbi_image_free(pixels);
-        return nullptr;
-    }
-
+Texture *storeTexture(const std::string &key, unsigned char *pixels, int width, int height) {
     GLuint id = 0;
     glGenTextures(1, &id);
     if (id == 0) {
@@ -79,8 +83,56 @@ Texture *loadTexture(const embedded::Image &image) {
     texture.id = id;
     texture.width = width;
     texture.height = height;
-    cache[image.path] = texture;
-    return &cache[image.path];
+    auto &cache = textures();
+    cache[key] = texture;
+    return &cache[key];
+}
+
+Texture *loadTexture(const embedded::Image &image) {
+    auto &cache = textures();
+    auto found = cache.find(image.path);
+    if (found != cache.end()) {
+        return &found->second;
+    }
+
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    unsigned char *pixels =
+        stbi_load_from_memory(image.data, static_cast<int>(image.size), &width, &height,
+                              &channels, 4);
+    if (!pixels || width <= 0 || height <= 0) {
+        stbi_image_free(pixels);
+        return nullptr;
+    }
+    return storeTexture(image.path, pixels, width, height);
+}
+
+#if !defined(ANI_HAS_EMBEDDED_IMAGES)
+Texture *loadFileTexture(const std::string &path) {
+    auto &cache = textures();
+    auto found = cache.find(path);
+    if (found != cache.end()) {
+        return &found->second;
+    }
+
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    unsigned char *pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    if (!pixels || width <= 0 || height <= 0) {
+        stbi_image_free(pixels);
+        return nullptr;
+    }
+    return storeTexture(path, pixels, width, height);
+}
+#endif
+
+void showMessage(const char *prefix, const char *name) {
+    ImGui::SetNextWindowPos(ImVec2(60.0f, 120.0f), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Image", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::TextDisabled("%s: %s", prefix, name ? name : "");
+    ImGui::End();
 }
 
 }
@@ -93,6 +145,9 @@ void resetImages() {
         }
     }
     textures().clear();
+#if !defined(ANI_HAS_EMBEDDED_IMAGES)
+    runtimeOrder().clear();
+#endif
 }
 
 }
@@ -110,23 +165,53 @@ const Image *imageList(size_t &count) {
 #endif
 
 void showImage(const char *path, float height, float width) {
+    const char *name = ani::baseName(path);
+    std::string title = "Image ";
+    title += name;
+    size_t index = 0;
+    bool embedded = false;
+    ani::Texture *texture = nullptr;
+
+#if defined(ANI_HAS_EMBEDDED_IMAGES)
     const ani::embedded::Image *image = ani::embedded::findImage(path);
     if (!image) {
-        ImGui::SetNextWindowPos(ImVec2(60.0f, 120.0f), ImGuiCond_FirstUseEver);
-        ImGui::Begin("Image", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-        ImGui::TextDisabled("not embedded: %s", path ? path : "");
-        ImGui::End();
+        ani::showMessage("not embedded", path ? path : "");
         return;
     }
-
-    ani::Texture *texture = ani::loadTexture(*image);
+    texture = ani::loadTexture(*image);
     if (!texture) {
-        ImGui::SetNextWindowPos(ImVec2(60.0f, 120.0f), ImGuiCond_FirstUseEver);
-        ImGui::Begin("Image", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-        ImGui::TextDisabled("cannot decode: %s", ani::baseName(image->path));
-        ImGui::End();
+        ani::showMessage("cannot decode", ani::baseName(image->path));
         return;
     }
+    title = "Image ";
+    title += ani::baseName(image->path);
+    size_t count = 0;
+    const ani::embedded::Image *list = ani::embedded::imageList(count);
+    for (size_t i = 0; i < count; ++i) {
+        if (&list[i] == image) {
+            index = i;
+            break;
+        }
+    }
+    embedded = true;
+#else
+    if (!path || !*path) {
+        ani::showMessage("not found", name);
+        return;
+    }
+    std::FILE *file = std::fopen(path, "rb");
+    if (!file) {
+        ani::showMessage("not found", name);
+        return;
+    }
+    std::fclose(file);
+    texture = ani::loadFileTexture(path);
+    if (!texture) {
+        ani::showMessage("cannot decode", name);
+        return;
+    }
+    index = ani::runtimeIndex(path);
+#endif
 
     float draw_width = width;
     float draw_height = height;
@@ -147,17 +232,6 @@ void showImage(const char *path, float height, float width) {
         draw_height = 1.0f;
     }
 
-    std::string title = "Image ";
-    title += ani::baseName(image->path);
-    size_t count = 0;
-    const ani::embedded::Image *list = ani::embedded::imageList(count);
-    size_t index = 0;
-    for (size_t i = 0; i < count; ++i) {
-        if (&list[i] == image) {
-            index = i;
-            break;
-        }
-    }
     ImGuiIO &io = ImGui::GetIO();
     float cell_width = draw_width + 16.0f;
     float cell_height = draw_height + 72.0f;
@@ -179,6 +253,7 @@ void showImage(const char *path, float height, float width) {
     ImGui::Begin(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture->id)),
                  ImVec2(draw_width, draw_height));
-    ImGui::TextDisabled("%dx%d embedded", texture->width, texture->height);
+    ImGui::TextDisabled("%dx%d %s", texture->width, texture->height,
+                        embedded ? "embedded" : "file");
     ImGui::End();
 }

@@ -24,7 +24,7 @@
 #include <GLES3/gl3.h>
 
 #include "ANativeWindowCreator.h"
-#include "ani/ani.h"
+#include "ani/ui.h"
 #include "imgui_impl_opengl3.h"
 
 #define ANI_LOG(...) ::ani::logMessage(__VA_ARGS__)

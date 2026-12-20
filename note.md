@@ -47,6 +47,10 @@ patching and terminal helpers.
   `libs/install.sh` / `libs/remove.sh` regenerate both build systems and resync
   AIDE examples. Never wire a library by hand into `CMakeLists.txt` or
   `AIDE/jni/Android.mk`.
+- **Public headers are split by feature.** `include/ani/ani.h` stays the
+  compatibility umbrella header; `ui.h`, `keyboard.h`, `log.h`, `config.h`,
+  `http.h` (with `net.h` as compatibility alias), `memory.h`, `terminal.h` and
+  `images.h` are lightweight per-feature headers.
 - **Keystone is prebuilt only.** Archives live at
   `libs/keystone/libs-android/<abi>/libkeystone.a` for all four ABIs.
 
@@ -82,7 +86,7 @@ compile code. After changes, run the relevant real builds from
 | Add a workspace UI | `make add-file` (choose Workspace) or create `workspace/<name>.cpp` | `make` menu picks it up automatically |
 | Add an AIDE project | `make add-file` (choose AIDE) or `KIND=aide NAME=<name>` | `make aide`, then select `AIDE · <name>` |
 | Add or edit an example | `examples/NN_name.cpp` | `make all`; run `./scripts/sync_aide_examples.sh` for AIDE copies |
-| Add a built-in function | `include/ani/ani.h`, `src/ani/*.cpp`, `CMakeLists.txt`, `AIDE/jni/Android.mk` | `make main`, `make aide`, docs |
+| Add a built-in function | `include/ani/<feature>.h` (and `ani/ani.h` umbrella if needed), `src/ani/*.cpp`, `CMakeLists.txt`, `AIDE/jni/Android.mk` | `make main`, `make aide`, docs |
 | Add/remove a library | `libs/<name>/<name>.txt` and sources | `cd libs && ./install.sh <name>/<name>.txt` (or `./remove.sh <name>`) |
 | Change AIDE project wiring | `AIDE/jni/Android.mk` / `AIDE/jni/Application.mk` | `./scripts/sync_aide_examples.sh`, then `make aide` |
 | Change build menus or push/run flow | `Makefile`, `scripts/menu.sh`, `scripts/aide_menu.sh`, `scripts/add_file.sh`, `scripts/push_run.sh`, `AIDE/build.sh` | test with fake adb or real device |
@@ -111,6 +115,11 @@ These behaviors are implemented and verified in the current tree:
   launch with `su -c`.
 - Every workspace, example, synced AIDE example, default AIDE UI and generated
   template has an **Exit** button calling `ani::requestExit()`.
+- Public headers are split into lightweight feature headers (`ui.h`, `keyboard.h`,
+  `log.h`, `config.h`, `http.h`, `memory.h`, `terminal.h`, `images.h`) while
+  `ani/ani.h` remains the umbrella and `ani/net.h` aliases `ani/http.h`.
+  `showImage()` keeps its signature: CMake resolves embedded bytes; AIDE loads
+  runtime PNG/JPEG files via stb_image.
 - Library wiring comes only from metadata via `libs/install.sh` /
   `libs/remove.sh`; Keystone is linked from prebuilt archives only.
 
@@ -163,6 +172,11 @@ Do not break these without a deliberate, documented design change:
 14. **Do not hard-code `/data/local/tmp` inside the binary.** Config and asset
     paths come from the executable location; `/data/local/tmp` is only the
     build-script push destination.
+15. **Keep the header split backward-compatible.** `include/ani/ani.h` must keep
+    including all feature headers so existing `#include "ani/ani.h"` code still
+    compiles; `ani/net.h` stays an alias for `ani/http.h`; existing function
+    signatures (including `showImage()`) do not change. Keep `ui.h` lightweight
+    (no `nlohmann/json.hpp`, `KittyMemoryMgr.hpp` or `imgui_internal.h`).
 
 ### 0.7 Definition of done
 
@@ -209,7 +223,7 @@ libraries.
 Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
 
 - `make` opens the interactive build menu; `0` builds everything, `1..N` builds
-  one item.
+  one item, then it asks for the ABI (`1..4`, `0` = all ABIs, Enter = `1`).
 - `make add-file` creates `workspace/<name>.cpp` or a separate standalone AIDE
   project folder `AIDE/jni/<name>/` with `jni/<name>.cpp`, `jni/Android.mk`
   and `jni/Application.mk` (copied like the example projects with relative
@@ -244,6 +258,10 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   projects, all AIDE examples); selected builds land under `build/aide/<abi>/`.
 - `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts.
 - `readelf -d` shows only Android system libraries as runtime dependencies.
+- Public headers are split into `include/ani/{ui,keyboard,log,config,http,net,memory,terminal,images,ani}.h`
+  with source files including the lightest feature header they need; both CMake
+  and AIDE paths compile the shared sources. `showImage()` handles embedded
+  CMake assets and AIDE runtime PNG/JPEG files.
 - `docs.md` is the beginner guide; `README.md` links every support section;
   `AIDE/README.md` covers the AIDE app workflow.
 
@@ -282,8 +300,10 @@ binary.
 - Android 16 QPR and Android 17 `libgui` symbol paths are implemented against
   AOSP `android16-qpr*` and `android17-release` and covered by host tests for
   the version helpers.
-- AIDE builds do not run the CMake embed steps, so embedded images and the
-  bundled CA fall back at runtime there.
+- AIDE builds do not run the CMake embed steps: `showImage()` loads runtime
+  PNG/JPEG files (compiled with `stb_image`, device verification pending) and
+  HTTPS uses only the Android system CA store instead of the embedded Mozilla
+  bundle.
 - AIDE app was tested with a specific AIDE Plus version; other versions may
   differ in project type or UI wording.
 - On-screen keyboard limitations: no long-press repeat (except backspace), no
@@ -313,9 +333,16 @@ android-native-imgui/
     embed_certs.cmake         assets/certs -> generated/embedded_certs.cpp
 
   include/ani/
-    ani.h                     umbrella public header and built-ins
-    net.h                     HTTP/HTTPS client API
-    keyboard.h                keyboard API
+    ani.h                     compatibility umbrella header (includes all below)
+    ui.h                      lifecycle, display, touch, exit, notify, debug API
+    keyboard.h                on-screen keyboard API
+    log.h                     LOGI/LOGW/LOGE/LOGD declarations
+    config.h                  JSON config save/load/path API
+    http.h                    HTTP/HTTPS client API
+    net.h                     compatibility wrapper including http.h
+    memory.h                  KittyMemoryEx helper API
+    terminal.h                stdin/stdout helpers API
+    images.h                  showImage() declaration
 
   src/
     entry.cpp                 main(), calls ani::run()
@@ -331,7 +358,7 @@ android-native-imgui/
       net.cpp                 HTTP/1.1 client with mbedTLS HTTPS
       memory.cpp              KittyMemoryEx init and patch helpers
       terminal.cpp            non-blocking stdin and stdout helpers
-      images.cpp              embedded PNG/JPG decoding and GL textures
+      images.cpp              embedded/runtime PNG/JPG decoding and GL textures
       log.cpp                 LOGI/LOGW/LOGE/LOGD terminal and logcat output
 
   workspace/
@@ -427,18 +454,24 @@ Defaults: `ANDROID_PLATFORM=android-21`, `ANDROID_STL=c++_static`,
 
 ### 4.2 Menus and helper scripts
 
-`make` (no target) runs `scripts/menu.sh` (ABI, jobs, optional `ITEM`). It globs
-`workspace/*.cpp` (fixed order `main.cpp`, `tmp.cpp`, then extra files sorted)
-and `examples/*.cpp` sorted, prints a numbered list, and reads `0..N`:
+`make` (no target) runs `scripts/menu.sh` (ABI, jobs, optional `ITEM`,
+whether `ABI` was explicitly supplied). It globs `workspace/*.cpp` (fixed order
+`main.cpp`, `tmp.cpp`, then extra files sorted) and `examples/*.cpp` sorted,
+prints a numbered list, and reads `0..N`:
 
 - 0 builds every workspace and every example through `make all`
 - 1 builds only `workspace/main.cpp`
 - 2 builds only `workspace/tmp.cpp`
 - 3..N build one entry each through `make build TARGET=...`
 
-`make ITEM=n` does the same without prompting. When stdin is not a terminal,
-the menu selects 0. Adding a workspace or example file automatically adds a
-menu entry and a CMake target; no list needs editing.
+When `ABI=` was not supplied and stdin is a terminal, it then prints the ABI
+menu (`1` arm64-v8a, `2` armeabi-v7a, `3` x86, `4` x86_64, `0` all four; Enter
+defaults to `1`) and runs the selected build once per chosen ABI. `ITEM=n`
+skips the target prompt but still asks for the ABI interactively unless `ABI=`
+is supplied. With `ABI=` on the command line or environment, the ABI prompt is
+skipped. When stdin is not a terminal, the target defaults to 0 and the ABI to
+`$(ABI)` (usually `arm64-v8a`). Adding a workspace or example file
+automatically adds a menu entry and a CMake target; no list needs editing.
 
 `make add-file` runs `scripts/add_file.sh` (or non-interactively
 `make add-file KIND=workspace|aide NAME=<name>`):
@@ -648,9 +681,14 @@ the workflow (`r27d`, `r28c`, ...). Keep the local note/README version in sync.
 8. Shutdown input, ImGui backend, context, EGL, surface; `Cleanup()`.
 
 `ani::requestExit()` clears the running flag, so the loop exits after the current
-frame and the process terminates normally. `blockSS(bool)` sets an atomic and
-requests a surface recreate. Recreation destroys and rebuilds ImGui state, so
-window positions and active input do not survive the toggle.
+frame and the process terminates normally. The current `ui_main()` call still
+finishes and the frame still renders; code after `requestExit()` in that frame
+runs, and repeated calls are harmless. On exit the engine shuts down input,
+`shutdownRenderer()` (which calls `resetImages()`), and the surface.
+`blockSS(bool)` sets an atomic and requests a surface recreate. Recreation
+destroys and rebuilds ImGui state, so window positions and active input do not
+survive the toggle; display size/rotation changes also trigger recreation.
+`resetImages()` releases GL textures and clears the AIDE runtime image order.
 
 ## 6. Input path
 
@@ -697,34 +735,61 @@ thread, so access is guarded.
 ### 6.3 Physical keyboard
 
 Linux key codes map to `ImGuiKey` values, plus a shifted character for
-`AddInputCharacter`. Shift state is tracked per device. Function keys and
+`AddInputCharacter`. Shift (left/right) state is tracked per device and affects
+physical key characters only, including shifted symbols. Function keys and
 international layouts are not mapped.
 
 ### 6.4 On-screen keyboard
 
 `src/ani/keyboard.cpp`:
 
-- Visible while `io.WantTextInput`.
-- Four rows: letters or symbols, shift/layout, arrows, space, backspace, enter.
-- The backspace key is labelled with `ICON_FA_BACKSPACE` and queues
-  `ImGuiKey_Backspace`. Holding it repeats deletion after a 450 ms delay, then
-  every 35 ms until release or finger movement off the key.
-- Layout is rebuilt every frame from a 3x10 table, scaled from
+- Visible while `io.WantTextInput`, which opens when a text widget is focused by
+  tapping directly inside it (not the label).
+- Four rows: three rows of letters (`qwerty...`) or the `?123` symbol/number
+  page, plus a bottom row with `?123`, `<`, `>`, `space`, `ICON_FA_BACKSPACE`
+  and `Enter`. There is no on-screen Shift key; on-screen letter keys insert
+  lowercase characters. `KeyShift`/`kLettersUpper`/`kSymbolsShifted` exist in
+  the layout code but no current row emits a `KeyShift` key.
+- The backspace key queues `ImGuiKey_Backspace`. Holding it deletes immediately,
+  repeats after a 450 ms delay, then every 35 ms until release or finger
+  movement off the key.
+- Layout is rebuilt every frame from 3x10 tables, scaled from
   `min(display width, height) / 1080`.
-- Drawn into the foreground draw list, so it covers menus.
+- Drawn into the foreground draw list, so it covers menus and is added after
+  `ui_main()`'s foreground drawing.
 - `keyboardTap(x, y)` stores a pending press. `virtualKeyboard()` resolves it to
-  a key and applies an action.
+  a key and applies an action; `keyboardMove()`/`keyboardRelease()` update hold
+  state.
 - Characters go through `ImGuiIO::AddInputCharactersUTF8`; special keys are
   queued as key events. Input reaches the active `InputText` on the next frame.
 - `isPointOnKeyboard()` is used by the input thread to capture the gesture. The
   keyboard rectangle is mutex-protected.
 
-Known limitations: no cursor-drag selection, only ASCII plus the symbol table,
-no IME composition, no clipboard.
+Known limitations: no on-screen Shift, no cursor-drag selection, only lowercase
+ASCII letters plus the symbol table, no IME composition, no clipboard.
 
 ## 7. Public API
 
-Everything is available from `#include "ani/ani.h"`.
+Everything is available from `#include "ani/ani.h"`, which includes the
+lightweight feature headers in `include/ani/`:
+
+```text
+ui.h        imgui.h, imgui_notify.h, imgui_toggle.h
+keyboard.h  imgui.h
+log.h       (no extra includes)
+config.h    <string>, nlohmann/json.hpp
+http.h      <map>, <string>, nlohmann/json.hpp
+net.h       includes http.h (compatibility alias)
+memory.h    <cstdint>, <string>, KittyMemoryMgr.hpp
+terminal.h  <string>
+images.h    (no extra includes)
+```
+
+`ui.h` intentionally does not include `imgui_internal.h`, `nlohmann/json.hpp`
+or `KittyMemoryMgr.hpp`. Existing `#include "ani/ani.h"` code keeps working
+because the umbrella includes `imgui.h`, `imgui_internal.h`, `imgui_notify.h`,
+`imgui_toggle.h`, `KittyMemoryMgr.hpp`, `<cstdint>`, `<string>`,
+`<nlohmann/json.hpp>` and every feature header.
 
 ```cpp
 void ui_main();                       // implemented by the user
@@ -747,6 +812,8 @@ namespace ani {
   bool touchThrough();
   int screenWidth();
   int screenHeight();
+  int touchRotation();
+  bool swipe(float start_x, float start_y, float end_x, float end_y);
 }
 
 void notify(const char *message, int type = 0, int duration_ms = 3000);
@@ -756,6 +823,17 @@ void LOGW(const char *format, ...);
 void LOGE(const char *format, ...);
 void LOGD(const char *format, ...);
 ```
+
+`ani::requestExit()` only sets `g_running=false`; the current frame completes,
+then `run()` shuts down input, renderer, EGL and surface. It can be called from
+any UI code and repeated safely. `ani::touchRotation()` returns the normalized
+rotation (0/90/180/270) from `ANI_TOUCH_ROTATION` or `g_display.rotation` (0..3
+is multiplied by 90; multiples of 90 are accepted). `ani::swipe()` lazily opens
+a `/dev/uinput` virtual touchscreen (logs `swipe touch ready`), maps overlay
+pixel coordinates through `swipeRotationLocked()`/`touchRotation()` with a
+fallback comparing raw touchscreen axis ratio against screen orientation, emits
+a down, 8 interpolated moves and up, and returns false if device creation fails.
+The device is reused across calls and destroyed in `shutdownInput()`.
 
 KittyMemoryEx helpers:
 
@@ -769,6 +847,10 @@ namespace KittyMemoryEx {
 }
 ```
 
+`KittyMemoryEx::mem()` returns a function-local singleton `KittyMemoryMgr&`,
+initialized once via `std::call_once` with
+`initialize(getpid(), EK_MEM_OP_SYSCALL, true)` and logged as
+`KittyMemoryEx initialized for pid <pid>`. The patch helpers call it internally.
 `MemoryPatch` itself is a global class from KittyMemoryEx, not namespaced.
 
 Terminal: `readTerminal()` uses `poll()` on stdin and only returns a complete
@@ -778,11 +860,20 @@ demonstrates both.
 
 Images: `assets/images/*.png|jpg|jpeg` are converted by
 `cmake/embed_images.cmake` into `generated/embedded_images.cpp`, which is linked
-into `ani_core`. `showImage()` looks up the generated registry by full path,
-suffix or file name, decodes the bytes with stb_image, uploads one GL texture per
-image and caches it. No file is opened after the build. `resetImages()` releases
-the textures when the surface is re-created. AIDE builds do not run the embed
-step and therefore show the fallback "not embedded" message.
+into `ani_core` for CMake builds. `showImage()` looks up the generated registry
+by full path, suffix at a directory boundary or file name, decodes the bytes
+with stb_image, uploads one GL texture per image and caches it under the image
+path. No image file is opened after the build; the info line ends in `embedded`
+and a miss shows `not embedded: <path>`.
+
+When `ANI_HAS_EMBEDDED_IMAGES` is undefined (AIDE/ndk-build), the same
+`showImage()` treats `path` as a runtime PNG/JPEG file, opens it with
+`stbi_load()`, caches textures by runtime path, and assigns placement order by
+first successful path via `runtimeIndex()`. Missing/unreadable/empty paths show
+`not found: <name>`; decode failures show `cannot decode: <name>`; successes
+show `%dx%d file` in the info line. The title is `Image <basename>` in both
+modes. `resetImages()` releases textures on surface recreation and clears the
+runtime order list. Relative runtime paths use the process working directory.
 
 Logging: `debug(true)` mirrors `logMessage()` output to stderr, so a binary
 launched from a terminal shows engine logs live. `debug(false)` stops the
@@ -978,7 +1069,11 @@ not for pinch gestures.
 ### 10.10 AIDE
 
 `AIDE/jni/Android.mk` is the canonical `BUILD_EXECUTABLE` module;
-`AIDE/jni/Application.mk` sets the ABI, platform, STL and flags.
+`AIDE/jni/Application.mk` sets the ABI, platform, STL and flags. In the AIDE
+app, building another ABI requires editing `APP_ABI` in that project's own
+`jni/Application.mk`; the root `Makefile` does not edit AIDE
+`Application.mk` files. `make aide ABI=...` / `AIDE/build.sh <abi>` override
+`APP_ABI` on the ndk-build command line for that invocation.
 `AIDE/jni/main.cpp` is the default source AIDE Plus users edit directly. AIDE
 here means AIDE Plus (https://t.me/aideplus), the on-device Android app for
 building Android apps, Kotlin apps, Xposed modules and mod menus. The AIDE
@@ -1009,7 +1104,10 @@ opening a file from another project does not switch the active project.
 module or an example changes; `libs/install.sh` and `libs/remove.sh` call it
 automatically after updating library wiring. The AIDE module compiles the same
 `native_surface` sources, so Android 16 QPR/17 runtime `libgui` probing works
-there too. See `AIDE/README.md` for in-app steps, Git pull and troubleshooting.
+there too. AIDE builds define neither `ANI_HAS_EMBEDDED_IMAGES` nor
+`ANI_HAS_EMBEDDED_CERTS`, so `showImage()` loads runtime image files and HTTPS
+uses the system CA store only. See `AIDE/README.md` for in-app steps, Git pull
+and troubleshooting.
 
 Added AIDE projects created by `make add-file` use the same complete project
 layout as the examples: `AIDE/jni/<name>/` holds `jni/<name>.cpp`,
@@ -1156,9 +1254,13 @@ Rules when changing the generator (`scripts/add_file.sh`):
 
 ### 11.4 Add an engine source or built-in
 
-1. Declare public functions in `include/ani/ani.h` (or `net.h`/`keyboard.h` for
-   their namespaces) and implement in `src/ani/engine.cpp` or a new
-   `src/ani/myhelper.cpp` (include `ani/ani.h` and MIT header; no comments).
+1. Declare public functions in the matching lightweight header under
+   `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
+   `memory.h`, `terminal.h`, `images.h`) and, if adding a new feature header,
+   include it from the umbrella `include/ani/ani.h`. Implement in
+   `src/ani/engine.cpp` or a new `src/ani/myhelper.cpp` (include the specific
+   feature header you need plus `ani/internal.h` and the MIT header; no
+   comments). Keep shared code C++17-compatible for AIDE.
 2. Add the source file to `ANI_SOURCES` in `CMakeLists.txt`.
 3. Add the source file to `LOCAL_SRC_FILES` in `AIDE/jni/Android.mk` (AIDE
    does **not** glob engine sources).
@@ -1169,7 +1271,10 @@ Rules when changing the generator (`scripts/add_file.sh`):
    `README.md`; update this note if internals change.
 
 Engine-private helpers go in `src/ani/internal.h` inside `namespace ani`.
-Prefer `std::string`, `bool`, `int` and plain structs at the public boundary.
+Preserve existing public signatures and umbrella-header compatibility; keep
+`ui.h` free of `nlohmann/json.hpp`, `KittyMemoryMgr.hpp` and
+`imgui_internal.h`. Prefer `std::string`, `bool`, `int` and plain structs at
+the public boundary.
 
 ### 11.5 Add or remove a library
 
@@ -1251,7 +1356,10 @@ names change.
 11. Rotate the device; verify touch alignment or set `ANI_TOUCH_ROTATION`.
 12. Run `16_image_terminal` from an interactive shell; verify
     `LOGI`/`LOGW`/`LOGE`/`LOGD` colors, `readTerminal()` input and
-    `writeTerminal()` output, and embedded images (CMake build only).
+    `writeTerminal()` output. In CMake, verify embedded images and the
+    `WxH embedded` line; in AIDE, place `sample.png`/`sample.jpg` in the working
+    directory (or use absolute paths) and verify the `WxH file` line, plus the
+    `not found` and `cannot decode` fallback windows.
 13. Check every menu has a working Exit button that closes the menu cleanly
     (`ani::requestExit()`) without killing another app.
 14. Check the Exit button on added workspace/AIDE templates and at least one

@@ -166,13 +166,50 @@ an app/APK project, that version cannot build this layout; use `make aide` or
 AIDE Plus builds the module as `android-native-imgui`; the AIDE project name
 shown in the UI is just the folder name.
 
+### ABI selection in the AIDE app
+
+Each AIDE project has its own `jni/Application.mk`, and the AIDE app reads its
+`APP_ABI` line when building that project. The default is
+`APP_ABI := arm64-v8a`, so the app produces
+`libs/arm64-v8a/android-native-imgui`. To build for a different ABI inside
+AIDE, edit `APP_ABI` in that project's `jni/Application.mk` before building:
+
+```make
+APP_ABI := armeabi-v7a
+```
+
+Use `x86`, `x86_64`, a space-separated list such as
+`APP_ABI := arm64-v8a armeabi-v7a`, or `APP_ABI := all` for every ABI. The
+output then lands in `libs/<abi>/android-native-imgui`. Leave
+`APP_PLATFORM`, `APP_STL` and `APP_CPPFLAGS` unchanged.
+
+The canonical default is `AIDE/jni/Application.mk`. Edit it and run
+`./scripts/sync_aide_examples.sh` to copy the change into every example
+project; added `AIDE/jni/<name>/jni/Application.mk` files keep their own copy
+and must be edited separately. The root `Makefile` does not modify AIDE
+`Application.mk` files. Command-line `make aide ABI=...` and
+`AIDE/build.sh <abi>` pass `APP_ABI` directly to ndk-build for that run, so
+they do not need an edit.
+
 ### AIDE output versus the CMake build
 
 AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES` and
-`ANI_HAS_EMBEDDED_CERTS` stay undefined, so `showImage()` has no embedded bytes
-and the HTTP client uses the Android system CA store. Example 16 therefore shows
-its windows without the PNG/JPG logos in an AIDE build. Use the CMake build when
-you need embedded images or the portable CA bundle.
+`ANI_HAS_EMBEDDED_CERTS` stay undefined:
+
+- **Images:** `showImage(path, height, width)` treats `path` as a runtime PNG or
+  JPEG file instead of an embedded asset. `path` is absolute or relative to the
+  process working directory; missing files show `not found: <name>`, invalid
+  files show `cannot decode: <name>`, and successful images show a `WxH file`
+  info line. Textures are cached by path and cleared on surface recreation.
+  Example 16 calls `showImage("sample.png", ...)` and `showImage("sample.jpg",
+  ...)`, so in AIDE either launch from a folder containing those files or edit
+  the paths to absolute locations. The CMake build embeds `assets/images/` into
+  the binary and needs no files at runtime.
+- **HTTPS:** AIDE uses only the Android system CA store instead of the embedded
+  Mozilla bundle.
+
+Use the CMake build when you need embedded image bytes or the portable CA
+bundle.
 
 Example 17 waits for terminal input before it opens its window. Run it from an
 interactive shell, or feed the password:
@@ -391,6 +428,6 @@ well.
 | AIDE build writes only `AIDE/jni/main.cpp` or outputs in the wrong folder | Browse to the intended project root (a folder containing `jni/`), tap `Open this Native Executable Project` before pressing build; browsing into `jni/` or opening a file does not switch the active project |
 | Added AIDE project is not in `make push` / `make run` | Expected: the push/run file menu lists only CMake workspace, example and Sniper 3D mode-menu targets. Build AIDE projects with `make aide` (select `AIDE · <name>`) or the AIDE app, then push the binary manually if needed |
 | Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
-| Images do not appear in example 16 | AIDE builds have no embedded assets; use the CMake build |
+| Images do not appear in example 16 | AIDE builds load runtime files: place `sample.png` and `sample.jpg` in the process working directory or pass absolute paths in the example; `not found` / `cannot decode` windows show the reason. Use CMake for embedded images |
 | Example 17 shows nothing | It needs stdin; run it from a terminal or pipe `admin` |
 | AIDE only offers APK projects | Use `make aide` or `AIDE/build.sh` on that AIDE version |

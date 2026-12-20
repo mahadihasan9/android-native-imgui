@@ -72,7 +72,7 @@ your frame.
 |  |  |  |
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
-| **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG embedded at build time and decoded from memory |
+| **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG embedded at build time (CMake) or loaded from runtime file paths (AIDE) |
 | **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx and the Keystone assembler | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 The executable is PIE with a static C++ runtime and static third-party code.
@@ -115,7 +115,7 @@ make ndk     # print the detected path
 ```sh
 git clone https://github.com/mahadihasan9/android-native-imgui.git
 cd android-native-imgui
-make            # interactive menu; 0 builds everything
+make            # interactive menu: choose target, then ABI (0 = all ABIs)
 make all        # or build every workspace and example directly
 ```
 
@@ -259,18 +259,32 @@ artifact, and use `android-native-imgui-arm64-v8a` (or
  20) Example 18 simple library
 ```
 
-The same selection works non-interactively:
+After you choose a target it asks for the ABI:
+
+```text
+  1) arm64-v8a
+  2) armeabi-v7a
+  3) x86
+  4) x86_64
+  0) All ABIs
+```
+
+Press Enter for the default `1` (`arm64-v8a`), or `0` to build the selected
+target for all four ABIs. Pass `ABI=x86_64` on the command line to skip the ABI
+prompt, and `ITEM=n` to skip the target prompt. The same selection works
+non-interactively:
 
 | Command | Result |
 | --- | --- |
-| `make` | interactive menu, `0` builds everything |
-| `make ITEM=0` | everything for the selected ABI |
-| `make ITEM=18` | build one menu entry |
-| `make all` | both workspaces and all examples |
+| `make` | interactive menu: choose target, then ABI (`0` = all ABIs) |
+| `make ITEM=0` | everything; skips target prompt (ABI prompt still shows unless `ABI=` is set) |
+| `make ITEM=18` | build one menu entry (ABI prompt still shows unless `ABI=` is set) |
+| `make ITEM=18 ABI=arm64-v8a` | build one menu entry with no prompts |
+| `make all` | both workspaces and all examples for `ABI` |
 | `make main` | both workspace binaries only |
 | `make examples` | alias for `make all` |
 | `make allcpu` | workspace binaries for all four ABIs |
-| `make ABI=x86_64` | build for another ABI |
+| `make ABI=x86_64` | skip the ABI prompt and build for another ABI |
 | `make JOBS=2` | limit parallel jobs |
 | `make build TARGET=<target>` | build one CMake target |
 | `make add-file` | create a new `workspace/<name>.cpp` file or `AIDE/jni/<name>/` project |
@@ -423,9 +437,15 @@ Build one with `make ITEM=<n>` or all with `make all`; they land in
 void ui_main();
 ```
 
-`ani/ani.h` already includes ImGui, `imgui_internal.h`, notifications, toggles,
-nlohmann/json, KittyMemoryEx, the HTTP client, the keyboard, terminal helpers and
-logging, so no extra includes are required:
+`ani/ani.h` is the compatibility umbrella header: it already includes ImGui,
+`imgui_internal.h`, notifications, toggles, nlohmann/json, KittyMemoryEx, and
+the feature headers for the UI, keyboard, logging, config, HTTP, memory,
+terminal and image helpers. New code can include a lighter feature header
+instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` — `ani/net.h`
+remains as its compatibility alias — `ani/memory.h`, `ani/terminal.h`,
+`ani/images.h`, `ani/keyboard.h`). See
+[docs.md, section 4.1](docs.md#41-the-imgui-namespace) for the full header
+table.
 
 ```cpp
 ImGui::Text("hello");
@@ -487,8 +507,9 @@ binaries. Every example is also available as a separate AIDE project under
 Full signatures, argument tables and return values are in
 **[docs.md, section 5](docs.md#5-built-in-functions)**. This is the quick
 reference. Everything is reachable through `#include "ani/ani.h"`; the public
-declarations live in `include/ani/ani.h`, `include/ani/net.h` and
-`include/ani/keyboard.h`.
+declarations live in the lightweight feature headers under `include/ani/`
+(`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`, `memory.h`, `terminal.h`,
+`images.h`), with `net.h` kept as a compatibility wrapper for `http.h`.
 
 ### Display and lifecycle
 
@@ -498,11 +519,41 @@ void ani::requestExit();
 bool ani::touchThrough();
 int  ani::screenWidth();
 int  ani::screenHeight();
+int  ani::touchRotation();
+bool ani::swipe(float start_x, float start_y, float end_x, float end_y);
 ```
 
-`ui_main()` is your frame callback. `ani::requestExit()` stops the loop after the
-current frame. `ani::screenWidth()` and `ani::screenHeight()` return the surface
-size in pixels.
+`ui_main()` is your frame callback. `ani::screenWidth()` and
+`ani::screenHeight()` return the surface size in pixels.
+
+`ani::requestExit()` sets the engine's running flag to false: the current
+`ui_main()` finishes and the current frame is presented, then the loop stops,
+input/ImGui/EGL/surface resources are shut down and the process exits normally
+without affecting other apps. It is idempotent; code after the call in the same
+frame still runs.
+
+```cpp
+if (ImGui::Button("Exit")) {
+    ani::requestExit();
+}
+```
+
+`ani::touchRotation()` returns the current normalized touch rotation in degrees
+(`0`, `90`, `180`, `270`). It follows `ANI_TOUCH_ROTATION` when set, otherwise
+the display orientation reported by the compositor.
+
+`ani::swipe()` injects a synthetic single-finger swipe from `(start_x, start_y)`
+to `(end_x, end_y)` in overlay surface pixels using a lazily created
+`/dev/uinput` virtual touch device. It returns `false` when the device cannot be
+created. The first call can wait about 200 ms for device creation; each call
+emits touch-down, eight interpolated steps and touch-up with short sleeps, so
+call it sparingly rather than every frame. The virtual device stays open until
+shutdown and needs root.
+
+```cpp
+ani::swipe(ani::screenWidth() * 0.5f, ani::screenHeight() * 0.8f,
+           ani::screenWidth() * 0.5f, ani::screenHeight() * 0.2f);
+```
 
 ### Touch, display and debug
 
@@ -590,11 +641,20 @@ stdout immediately. See
 void showImage(const char *path, float height = 0.0f, float width = 0.0f);
 ```
 
-Draws an embedded PNG or JPEG in its own auto-sized window. Both dimensions zero
-uses the native size; one zero dimension preserves the aspect ratio. Lookup
-accepts a full path, a path suffix aligned to a directory boundary, or just the
-file name. Embedded bytes exist only in CMake builds. See
-[Embedded images](#embedded-images).
+Draws a PNG or JPEG in its own auto-sized window (`Image <file name>`). Call it
+every frame while the window should stay visible. Both dimensions zero uses the
+native size; one zero dimension preserves the aspect ratio; two nonzero
+dimensions draw at that exact size.
+
+- **CMake build:** decodes bytes embedded from `assets/images/` at build time.
+  `path` can be a full path, a suffix at a directory boundary, or the file name.
+  No image file is opened at runtime; a miss shows `not embedded: <path>`.
+- **AIDE build:** decodes a runtime file. `path` is absolute or relative to the
+  process working directory; a missing file shows `not found: <name>` and an
+  invalid/unsupported file shows `cannot decode: <name>`.
+
+The window info line reads `WxH embedded` in CMake builds or `WxH file` in AIDE
+builds. See [Image behavior](#embedded-images) for the full details.
 
 ### Memory
 
@@ -606,8 +666,12 @@ KittyMemoryEx::bytesPatch(address, data, size);
 KittyMemoryEx::patchWithAsm(address, code);
 ```
 
-`patchWithAsm()` assembles with Keystone and applies the patch in one call.
-`MemoryPatch` is the KittyMemoryEx class, so `isValid()`, `Modify()`,
+`KittyMemoryEx::mem()` returns the shared `KittyMemoryMgr&` for the current
+process. It is initialized lazily once with `getpid()`, `EK_MEM_OP_SYSCALL` and
+memory-patch support enabled, logging `KittyMemoryEx initialized for pid <pid>`.
+The patch helpers call it internally; use it directly for custom reads or ELF
+scanning. `patchWithAsm()` assembles with Keystone and applies the patch in one
+call. `MemoryPatch` is the KittyMemoryEx class, so `isValid()`, `Modify()`,
 `Restore()`, `get_PatchSize()`, `get_TargetAddress()`, `get_CurrBytes()`,
 `get_OrigBytes()` and `get_PatchBytes()` are available.
 
@@ -617,22 +681,61 @@ Assembly helpers use the prebuilt Keystone archive and headers in
 
 ### Keyboard
 
-Tapping a text field opens the on-screen keyboard at the bottom of the screen.
-It sends characters through `ImGuiIO::AddInputCharactersUTF8` and special keys
-through ImGui key events. A physical keyboard is mapped from evdev as well. On
-the on-screen keyboard `?123` switches to symbols, `space` inserts a space,
-`<`/`>` move the cursor, backspace deletes and `Enter` confirms (Shift on a
-physical keyboard produces uppercase letters and shifted symbols).
+Tapping directly inside a text field opens the on-screen keyboard at the bottom
+of the screen while `io.WantTextInput` is active; tapping only its label does not
+focus it. `ani::virtualKeyboard()` is called by the engine after `ui_main()` and
+draws on the foreground list, so you do not call it yourself.
 
-Holding the on-screen backspace key repeats deletion after a 450 ms delay, then
-repeats every 35 ms until the finger is released or moved away.
+The keyboard has four rows: three rows of lowercase letters or symbols/numbers,
+plus a bottom row with `?123`, `<`, `>`, `space`, backspace and `Enter`. `?123`
+toggles between the letter page and the symbol/number page; `<`/`>` move the
+cursor, `space` inserts a space, backspace deletes and `Enter` confirms. There is
+no on-screen Shift key.
+
+Characters are sent through `ImGuiIO::AddInputCharactersUTF8`; special keys go
+through ImGui key events. A physical keyboard is mapped independently from evdev
+(Linux key codes to ImGui keys/characters), with left/right Shift producing
+uppercase letters and shifted symbols such as `!@#$%^&*()`. Function keys and
+arbitrary international layouts are not mapped.
+
+Holding the on-screen backspace key deletes immediately, waits 450 ms, then
+deletes again every 35 ms until the finger is released or moves away. Moving off
+the key cancels the repeat immediately.
+
+### Overlay and ESP drawing
+
+Draw directly over the app with `ImGui::GetForegroundDrawList()` (above windows)
+or `ImGui::GetBackgroundDrawList()` (behind windows). Coordinates are surface
+pixels from the top-left of the overlay; use `ani::screenWidth()` /
+`ani::screenHeight()` instead of hard-coding a resolution.
+
+```cpp
+ImDrawList *draw = ImGui::GetForegroundDrawList();
+draw->AddRect(ImVec2(120, 300), ImVec2(260, 520), IM_COL32(0, 255, 120, 255), 0, 0, 2);
+draw->AddLine(ImVec2(190, 520), ImVec2(190, 410), IM_COL32(255, 220, 0, 255), 2);
+draw->AddCircle(ImVec2(190, 410), 8.0f, IM_COL32(255, 220, 0, 255), 16, 2.0f);
+draw->AddText(ImVec2(120, 276), IM_COL32_WHITE, "target 42 m");
+```
+
+`AddLine`, `AddRect`, `AddRectFilled`, `AddCircle`, `AddCircleFilled`,
+`AddTriangleFilled`, `AddPolyline` and `AddText` all draw immediately for the
+current frame. See
+[docs.md, section 4.9](docs.md#49-drawing-overlays-and-esp) for the API table.
+
+> [!WARNING]
+> Do not use `ImGui::GetIO().MouseDown[0]` as a raw "finger is down" or "player
+> is firing" signal. The engine maps multi-touch evdev input to ImGui's single
+> logical mouse: touches on the keyboard are consumed as keyboard gestures,
+> passthrough touches are still visible to ImGui, and menu clicks set the button.
+> Use the target app's state or your own touch state for overlay logic.
 
 ---
 
 ## HTTP and HTTPS
 
-`ani/net.h` provides a cpr-like HTTP/1.1 client. `http://` and `https://` URLs
-use the same calls, and redirects are followed automatically (up to five hops):
+`ani/http.h` provides a cpr-like HTTP/1.1 client (`ani/net.h` is a compatibility
+wrapper that includes it). `http://` and `https://` URLs use the same calls, and
+redirects are followed automatically (up to five hops):
 
 ```cpp
 ani::http::Response r = ani::http::get(url, headers);
@@ -690,6 +793,11 @@ features and troubleshooting are in
 
 ## Embedded images
 
+The image helper is location-aware while keeping the same signature:
+`showImage(path, height, width)`.
+
+### CMake builds: bytes embedded at build time
+
 Put PNG or JPEG files in `assets/images/` and rebuild. The CMake step
 `cmake/embed_images.cmake` converts them into C++ byte arrays in
 `build/<abi>/generated/embedded_images.cpp`, which is linked into the binary.
@@ -698,10 +806,29 @@ Put PNG or JPEG files in `assets/images/` and rebuild. The CMake step
 assets/images/*.png|jpg|jpeg  ->  embedded_images.cpp  ->  showImage("sample.png", h, w)
 ```
 
-At runtime `showImage()` finds the image, decodes the embedded bytes with
-stb_image, uploads one cached OpenGL texture and draws it. No file is opened
-after the build, so the binary keeps working even if the original files are
-deleted or moved.
+At runtime `showImage()` finds the image by full path, directory-boundary path
+suffix or file name, decodes the embedded bytes with stb_image, uploads one
+cached OpenGL texture and draws it in its own auto-sized window. No image file
+is opened after the build, so the binary keeps working even if the original
+files are deleted or moved. A miss shows `not embedded: <path>`; the info line
+reads `WxH embedded`.
+
+### AIDE builds: runtime image files
+
+AIDE/ndk-build does not run the embed step (`ANI_HAS_EMBEDDED_IMAGES` stays
+undefined). The same `showImage(path, height, width)` call loads a PNG or JPEG
+file from disk with stb_image:
+
+- `path` is an absolute path or a path relative to the process working
+  directory. Use an absolute path or launch from the image folder.
+- A missing/unreadable file shows `not found: <file name>`; an invalid or
+  unsupported file shows `cannot decode: <file name>`.
+- Successful textures are cached by path, and the first successfully loaded
+  paths get the same right-aligned placement slots as embedded images. The
+  info line reads `WxH file`.
+- The process needs read access to the file (run as root as usual). The cache
+  and placement list are cleared on surface recreation, so the file must exist
+  again when the image is next drawn.
 
 | `height` | `width` | Result |
 | :---: | :---: | --- |
@@ -710,9 +837,11 @@ deleted or moved.
 | `0` | `> 0` | width fixed, aspect ratio kept |
 | `> 0` | `> 0` | exact size |
 
-Only `.png`, `.jpg` and `.jpeg` are indexed. Textures are released when the
-surface is re-created by `blockSS()`. AIDE does not run the embed step, so use
-the CMake build for embedded images.
+Only `.png`, `.jpg` and `.jpeg` are indexed by CMake, and only PNG/JPEG are
+supported by stb_image at runtime. Call `showImage()` every frame while you want
+its window visible. Textures are released when the surface is re-created by
+`blockSS()` or a display size/rotation change. See
+[docs.md, section 8](docs.md#8-images-embedded-at-build-time) for both flows.
 
 ---
 
@@ -878,6 +1007,15 @@ inside that project folder. Browsing into `jni/` or opening a file from another
 project does not switch the active project; use `Open this Native Executable
 Project` in the project root folder.
 
+Each AIDE project's `jni/Application.mk` sets `APP_ABI := arm64-v8a`, and the
+AIDE app reads that file when you build. To build for another ABI inside AIDE,
+edit `APP_ABI` in that project's `jni/Application.mk` (for example
+`APP_ABI := armeabi-v7a` or `APP_ABI := all`) and rebuild; the binary appears
+under `libs/<abi>/android-native-imgui`. AIDE projects are standalone Android
+projects, so the root `Makefile` does not edit their `Application.mk` files.
+From the command line, `make aide ABI=...` and `AIDE/build.sh <abi>` override
+`APP_ABI` for that ndk-build run without editing the file.
+
 `scripts/sync_aide_examples.sh` regenerates every example project after the
 canonical module or an example changes. The command-line AIDE build uses the
 same ndk-build module and shows a list just like `make`:
@@ -930,9 +1068,12 @@ archives live in `libs/keystone/include` and
 `kNO_KEYSTONE` fallback in the build scripts: `asmPatch()` and `patchWithAsm()`
 work out of the box on all four ABIs.
 
-AIDE also does not run the CMake embed steps. `showImage()` shows a
-"not embedded" window instead of the bundled samples, and HTTPS uses only the
-Android system CA store instead of the embedded Mozilla bundle.
+AIDE also does not run the CMake embed steps. HTTPS uses only the Android system
+CA store instead of the embedded Mozilla bundle. Images are not embedded:
+`showImage()` loads runtime PNG/JPEG files from the given absolute path or a
+path relative to the process working directory, so example 16 needs
+`sample.png` and `sample.jpg` accessible on the device (or edited paths). See
+[Embedded images](#embedded-images).
 
 Adding a library with `libs/install.sh`, removing one with `libs/remove.sh`,
 per-example build steps and troubleshooting are covered in
@@ -972,7 +1113,7 @@ git push origin v1.0.0
 | Learn ImGui and the built-ins | **[docs.md](docs.md)** |
 | Every function's arguments and returns | [docs.md, section 5](docs.md#5-built-in-functions) |
 | HTTPS and certificate errors | [docs.md, section 7](docs.md#7-https-and-certificates) |
-| Embedded image problems | [docs.md, section 8](docs.md#8-images-embedded-at-build-time) |
+| Image / overlay problems | [docs.md, section 8](docs.md#8-images-embedded-at-build-time) and [section 4.9](docs.md#49-drawing-overlays-and-esp) |
 | Add a window, example or library | [docs.md, sections 10-12](docs.md#10-create-a-new-window) |
 | FAQ and troubleshooting | [docs.md, section 15](docs.md#15-troubleshooting-and-faq) |
 | Platform limits | [Notes and limits](#notes-and-limits) |
@@ -996,20 +1137,27 @@ or logcat.
 
 - **Root is required.** `/dev/input`, `/dev/uinput` and the surface composer are
   not available to normal apps.
-- **Touch rotation.** If the device reports raw coordinates in a rotated frame,
-  set `ANI_TOUCH_ROTATION` to `90`, `180` or `270` before launching.
+- **Touch rotation.** `ani::touchRotation()` follows the display orientation
+  automatically; set `ANI_TOUCH_ROTATION=90`, `180` or `270` only if a device
+  reports raw touch axes in a different rotated frame. `ani::swipe()` reuses the
+  same mapping.
 - **HTTPS** uses mbedTLS 2.28.10 with TLS 1.2 as the maximum; TLS 1.3, HTTP/2,
   cookies, proxies and streaming are not implemented.
 - **AIDE builds have no embedded assets.** They do not run the CMake embed steps,
-  so images show "not embedded" and HTTPS relies only on the Android system CA
-  store.
+  so `showImage()` loads PNG/JPEG files from runtime paths (absolute or relative
+  to the process working directory) and HTTPS relies only on the Android system
+  CA store. Use the CMake build for embedded image bytes and the portable Mozilla
+  bundle.
+- **Images** are decoded with stb_image; only PNG and JPEG are supported. CMake
+  compiles bytes from `assets/images/` into the binary; AIDE reads runtime files
+  through the same `showImage()` call.
 - **Assembly patches need Keystone.** The prebuilt archives and headers are in
   `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;
   there is no Keystone source build or `kNO_KEYSTONE` fallback.
 - **Screenshot blocking** replaces the surface, so ImGui state (positions,
   inputs) is re-created when it is toggled.
-- **Images** are compiled in; only PNG and JPEG are supported. There is no
-  runtime image loader.
+- **Images** are compiled in by CMake; AIDE builds read runtime files. Only PNG
+  and JPEG are supported.
 - **Standard library / ABI.** CMake compiles with C++20, while AIDE/ndk-build
   intentionally uses C++17 (`-std=c++17`); keep new code compatible with both.
 - **Static linking.** The binary is not fully static in the ELF sense:

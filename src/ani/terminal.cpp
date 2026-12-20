@@ -4,7 +4,7 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/terminal.h"
 
 #include <cerrno>
 #include <cstdio>

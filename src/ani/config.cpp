@@ -5,7 +5,7 @@
  */
 
 #include "ani/internal.h"
-#include "ani/ani.h"
+#include "ani/config.h"
 #include "ani/crypto.h"
 
 #include <cstdio>

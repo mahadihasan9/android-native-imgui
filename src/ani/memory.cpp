@@ -4,7 +4,7 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/memory.h"
 #include "ani/internal.h"
 
 #include <mutex>

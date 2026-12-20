@@ -12,6 +12,8 @@ source "$ROOT/scripts/colors.sh"
 ABI="${1:-arm64-v8a}"
 JOBS="${2:-4}"
 CHOICE="${3:-}"
+ABI_FIXED="${4:-0}"
+ALL_ABIS=(arm64-v8a armeabi-v7a x86 x86_64)
 
 names=()
 targets=()
@@ -88,11 +90,43 @@ if ! [[ "$CHOICE" =~ ^[0-9]+$ ]] || [ "$CHOICE" -gt "$count" ]; then
     exit 1
 fi
 
-if [ "$CHOICE" -eq 0 ]; then
-    ani_heading "Building" "all workspaces + examples · ABI=$ABI · jobs=$JOBS"
-    exec make -C "$ROOT" --no-print-directory all ABI="$ABI" JOBS="$JOBS"
+selected_abis=()
+if [ "$ABI_FIXED" = "1" ]; then
+    selected_abis=("$ABI")
+elif [ ! -t 0 ]; then
+    selected_abis=("$ABI")
+else
+    printf '\n  %sSelect ABI:%s\n' "$C_BOLD" "$C_RESET"
+    printf '   %s 1)%s %s\n' "$C_GREEN" "$C_RESET" "${ALL_ABIS[0]}"
+    printf '   %s 2)%s %s\n' "$C_GREEN" "$C_RESET" "${ALL_ABIS[1]}"
+    printf '   %s 3)%s %s\n' "$C_GREEN" "$C_RESET" "${ALL_ABIS[2]}"
+    printf '   %s 4)%s %s\n' "$C_GREEN" "$C_RESET" "${ALL_ABIS[3]}"
+    printf '   %s%2d)%s %sAll ABIs%s\n' "$C_BOLD$C_CYAN" 0 "$C_RESET" "$C_BOLD" "$C_RESET"
+    printf '\n  %sSelect [0-4] (default 1):%s ' "$C_BOLD" "$C_RESET"
+    read -r abi_choice
+    if [ -z "$abi_choice" ]; then
+        abi_choice=1
+    fi
+    if ! [[ "$abi_choice" =~ ^[0-4]$ ]]; then
+        ani_error "Invalid ABI selection: $abi_choice"
+        exit 1
+    fi
+    if [ "$abi_choice" -eq 0 ]; then
+        selected_abis=("${ALL_ABIS[@]}")
+    else
+        selected_abis=("${ALL_ABIS[$((abi_choice - 1))]}")
+    fi
 fi
 
-index=$((CHOICE - 1))
-ani_heading "Building" "${names[$index]} · ABI=$ABI · jobs=$JOBS"
-exec make -C "$ROOT" --no-print-directory build TARGET="${targets[$index]}" ABI="$ABI" JOBS="$JOBS"
+if [ "$CHOICE" -eq 0 ]; then
+    for abi in "${selected_abis[@]}"; do
+        ani_heading "Building" "all workspaces + examples · ABI=$abi · jobs=$JOBS"
+        make -C "$ROOT" --no-print-directory all ABI="$abi" JOBS="$JOBS"
+    done
+else
+    index=$((CHOICE - 1))
+    for abi in "${selected_abis[@]}"; do
+        ani_heading "Building" "${names[$index]} · ABI=$abi · jobs=$JOBS"
+        make -C "$ROOT" --no-print-directory build TARGET="${targets[$index]}" ABI="$abi" JOBS="$JOBS"
+    done
+fi

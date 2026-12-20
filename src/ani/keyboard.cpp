@@ -6,8 +6,6 @@
 
 #include "ani/keyboard.h"
 #include "ani/internal.h"
-#include "ani/ani.h"
-#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cctype>

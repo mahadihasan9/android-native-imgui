@@ -4,7 +4,7 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 int main(int, char **) {
     ani::run();

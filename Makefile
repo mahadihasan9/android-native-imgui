@@ -4,6 +4,7 @@
 
 SHELL := /bin/bash
 
+ABI_WAS_SET := $(if $(filter command line environment,$(origin ABI)),1,0)
 ABI ?= arm64-v8a
 ABIS := arm64-v8a armeabi-v7a x86 x86_64
 BUILD_DIR ?= build
@@ -31,7 +32,7 @@ endif
 .PHONY: menu all main examples build allcpu aide push run add-file clean check help ndk
 
 menu:
-	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)"
+	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)" "$(ABI_WAS_SET)"
 
 all:
 	@source "$(ROOT)/scripts/colors.sh"; \
@@ -111,7 +112,7 @@ help:
 	@source "$(ROOT)/scripts/colors.sh"; \
 	ani_banner "android-native-imgui" "Make targets"; \
 	ani_section "Build"; \
-	ani_help_item "make" "Interactive build menu (0 = all, 1..N = one item)"; \
+	ani_help_item "make" "Interactive build menu (target, then ABI; 0 = all)"; \
 	ani_help_item "make all" "Build workspaces and all examples for $(ABI)"; \
 	ani_help_item "make main" "Build workspace binaries for $(ABI)"; \
 	ani_help_item "make allcpu" "Build workspace binaries for every ABI"; \
