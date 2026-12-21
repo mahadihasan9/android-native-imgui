@@ -6,7 +6,7 @@
 
 #include <cstdio>
 
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 static bool s_demo = false;
 static bool s_enabled = true;

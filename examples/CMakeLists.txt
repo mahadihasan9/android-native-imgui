@@ -7,10 +7,7 @@ list(SORT ANI_EXAMPLE_SOURCES)
 
 foreach(example IN LISTS ANI_EXAMPLE_SOURCES)
     get_filename_component(example_name "${example}" NAME_WE)
-    add_executable("example_${example_name}" "${example}" "${ANI_ROOT}/src/entry.cpp")
-
-    target_link_libraries("example_${example_name}" PRIVATE ani_core)
-    target_link_options("example_${example_name}" PRIVATE ${ANI_LINK_OPTIONS})
+    ani_add_ui_executable("example_${example_name}" "${example}")
 
     set_target_properties("example_${example_name}" PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"

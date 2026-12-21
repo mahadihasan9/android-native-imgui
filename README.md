@@ -75,7 +75,9 @@ your frame.
 | **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG embedded at build time (CMake) or loaded from runtime file paths (AIDE) |
 | **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx and the Keystone assembler | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
-The executable is PIE with a static C++ runtime and static third-party code.
+Feature selection follows each source's include graph (see
+[Libraries](#libraries)). The executable is PIE with a static C++ runtime and
+static third-party code.
 Android platform graphics and `libgui` are still reached through the system at
 runtime, which is unavoidable for a normal app process.
 
@@ -88,6 +90,7 @@ runtime, which is unavoidable for a normal app process.
 | Rooted Android device | Android 5.0–17 (API 21–37, tested on Android 12 and Android 17); `libgui` symbols are probed at runtime; `arm64-v8a` by default, `armeabi-v7a`, `x86` and `x86_64` are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
+| Python 3 | required by `scripts/features.py` to scan each source's include graph and select only the features/libraries it uses |
 | CMake generator | Ninja or Unix Makefiles |
 | Linux, Termux, macOS or Windows | bash and GNU make are used; `git` is needed to clone or pull the repository |
 | C++ standard | C++20 for CMake; C++17 is intentionally used by AIDE/ndk-build |
@@ -171,7 +174,45 @@ cd /data/local/tmp
 ./android-native-imgui
 ```
 
-Termux and MT Manager work the same way with `su -c ./android-native-imgui`.
+### 4. Run directly on the phone (Termux or MT Manager)
+
+If you already have the binary on the phone at
+`/data/local/tmp/android-native-imgui`, you can run it without a computer.
+
+#### Termux
+
+Open Termux and get a root shell with `su` (or `tsu` if you use `tsu`), then:
+
+```sh
+su
+# or: tsu
+cd /data/local/tmp
+chmod 755 android-native-imgui
+./android-native-imgui
+```
+
+`chmod 777` also works if you prefer, but `755` is enough. Keep this Termux
+session open while the overlay is running. If the binary is not in
+`/data/local/tmp` yet, copy it there first with `adb push`, MT Manager, or
+`cp` from your download folder.
+
+#### MT Manager (no terminal needed)
+
+1. Copy `android-native-imgui` into `/data/local/tmp/` using MT Manager
+   (or push it with `make push` / `adb push`).
+2. Open `/data/local/tmp` in MT Manager, long-press `android-native-imgui`,
+   open **Properties / Permissions**, and set the permissions to `755` (or
+   `777`). Make sure MT Manager has root permission enabled.
+3. Rename `android-native-imgui` to `android-native-imgui.sh`. The file is
+   still the same executable binary; the `.sh` ending only makes MT Manager
+   show its execute option.
+4. Tap `android-native-imgui.sh` and choose **Execute** (or **Run**). When
+   Android asks for root/superuser access, allow it. The overlay should start
+   immediately.
+
+For terminal input, live logs, or examples that use `readTerminal()` /
+`writeTerminal()`, use the Termux method or `make run` so you have an
+interactive terminal.
 
 ---
 
@@ -443,7 +484,12 @@ the feature headers for the UI, keyboard, logging, config, HTTP, memory,
 terminal and image helpers. New code can include a lighter feature header
 instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` — `ani/net.h`
 remains as its compatibility alias — `ani/memory.h`, `ani/terminal.h`,
-`ani/images.h`, `ani/keyboard.h`). See
+`ani/images.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build run
+`scripts/features.py` on each executable's source plus `src/entry.cpp`, follow
+the local `#include` graph and compile only the selected engine feature files
+and libraries. A `ui.h`-only workspace therefore builds the base engine and
+ImGui/toggle/notify without compiling config, HTTP/mbedTLS, KittyMemoryEx,
+Keystone, memory, terminal, logs or images. See
 [docs.md, section 4.1](docs.md#41-the-imgui-namespace) for the full header
 table.
 
@@ -762,10 +808,10 @@ nlohmann::json j = r.json(); // parsed body, or {} if the body is not JSON
 > **HTTPS is real TLS, not a placeholder.** It uses mbedTLS 2.28.10 (TLS 1.2 is
 > the maximum; TLS 1.3 is not supported) with X.509 chain verification, SNI and
 > host-name matching. The client loads the Android system CA store and also a
-> Mozilla CA bundle embedded into the binary at build time by CMake, so
-> verification works even when the system store is unreadable. AIDE builds do not
-> embed the bundle and use the system store only. A failed certificate check fills
-> `r.error` and returns no body.
+> Mozilla CA bundle embedded into the binary at build time by CMake when the
+> target's include graph selects HTTP, so verification works even when the system
+> store is unreadable. AIDE builds do not embed the bundle and use the system
+> store only. A failed certificate check fills `r.error` and returns no body.
 
 The transport is synchronous and runs on the calling thread. It supports chunked
 responses, `Content-Length` and redirects, but not HTTP/2, cookies, proxies,
@@ -800,7 +846,9 @@ The image helper is location-aware while keeping the same signature:
 
 Put PNG or JPEG files in `assets/images/` and rebuild. The CMake step
 `cmake/embed_images.cmake` converts them into C++ byte arrays in
-`build/<abi>/generated/embedded_images.cpp`, which is linked into the binary.
+`build/<abi>/generated/embedded_images.cpp`, which is compiled and linked only
+into executables whose include graph includes `ani/images.h` or `ani/ani.h`.
+A UI-only workspace does not run the embed step or compile `images.cpp`.
 
 ```text
 assets/images/*.png|jpg|jpeg  ->  embedded_images.cpp  ->  showImage("sample.png", h, w)
@@ -816,8 +864,10 @@ reads `WxH embedded`.
 ### AIDE builds: runtime image files
 
 AIDE/ndk-build does not run the embed step (`ANI_HAS_EMBEDDED_IMAGES` stays
-undefined). The same `showImage(path, height, width)` call loads a PNG or JPEG
-file from disk with stb_image:
+undefined). Its feature scan still selects `images.cpp` only when the source
+includes `ani/images.h` (or the umbrella header). The same
+`showImage(path, height, width)` call loads a PNG or JPEG file from disk with
+stb_image:
 
 - `path` is an absolute path or a path relative to the process working
   directory. Use an absolute path or launch from the image folder.
@@ -890,7 +940,10 @@ Adding or removing a library does not require editing `CMakeLists.txt`,
 `AIDE/jni/Android.mk`, workspace or example build files. Add a metadata file
 and run the installer; it regenerates `libs/libraries.cmake` (used by CMake for
 workspaces and examples) and `libs/libraries.mk` (included by the canonical
-AIDE module for AIDE Plus, workspace and every AIDE example):
+AIDE module for AIDE Plus, workspace and every AIDE example). Both build
+systems then scan each executable's include graph with `scripts/features.py`
+and compile/link only libraries reached by that source, including their
+`depends=` chain; header-only libraries add an include directory only:
 
 ```sh
 cd libs
@@ -916,8 +969,13 @@ Removing a library that another library depends on is refused.
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | Simple Math (`simplemath`) | `libs/simplemath` | source glob + public header, demo for example 18 |
 
-The step-by-step library workflow (metadata, `install.sh`/`remove.sh` and
-verify) is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
+A source that includes `nlohmann/json.hpp` directly gets only the header-only
+nlohmann include root; including `ani/config.h` selects nlohmann plus
+`config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
+and nlohmann; including `ani/memory.h` selects KittyMemoryEx and Keystone;
+including `simplemath/simplemath.h` selects `simplemath.cpp`. The step-by-step
+library workflow (metadata, `install.sh`/`remove.sh` and verify) is in
+**[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
 ### Common library mistakes
 
@@ -1068,12 +1126,13 @@ archives live in `libs/keystone/include` and
 `kNO_KEYSTONE` fallback in the build scripts: `asmPatch()` and `patchWithAsm()`
 work out of the box on all four ABIs.
 
-AIDE also does not run the CMake embed steps. HTTPS uses only the Android system
-CA store instead of the embedded Mozilla bundle. Images are not embedded:
-`showImage()` loads runtime PNG/JPEG files from the given absolute path or a
-path relative to the process working directory, so example 16 needs
-`sample.png` and `sample.jpg` accessible on the device (or edited paths). See
-[Embedded images](#embedded-images).
+AIDE also does not run the CMake embed steps. Its ndk-build module runs the same
+`scripts/features.py` include scan, so feature token selection matches CMake
+but HTTPS uses only the Android system CA store instead of the embedded Mozilla
+bundle. Images are not embedded: `showImage()` loads runtime PNG/JPEG files
+from the given absolute path or a path relative to the process working
+directory, so example 16 needs `sample.png` and `sample.jpg` accessible on the
+device (or edited paths). See [Embedded images](#embedded-images).
 
 Adding a library with `libs/install.sh`, removing one with `libs/remove.sh`,
 per-example build steps and troubleshooting are covered in

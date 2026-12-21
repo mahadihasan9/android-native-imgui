@@ -105,6 +105,7 @@ check_file() {
 }
 
 check_file "library metadata tool" "scripts/libraries.py"
+check_file "feature scanner" "scripts/features.py"
 check_file "colors and output helpers" "scripts/colors.sh"
 check_file "generated CMake wiring" "libs/libraries.cmake"
 check_file "generated AIDE wiring" "libs/libraries.mk"
@@ -152,6 +153,33 @@ check_file "sample jpg" "assets/images/sample.jpg"
 check_file "docs" "docs.md"
 check_file "readme" "README.md"
 check_file "note" "note.md"
+
+ani_section "Selective features"
+probe_features() {
+    local label="$1"
+    local expected="$2"
+    local header="$3"
+    local dir probe got
+    dir="$(mktemp -d)"
+    probe="$dir/probe.cpp"
+    printf '#include "%s"\nvoid ui_main() {}\n' "$header" > "$probe"
+    got="$(python3 "$ROOT/scripts/features.py" "$ROOT" "$probe" "$ROOT/src/entry.cpp" 2>/dev/null || true)"
+    rm -rf "$dir"
+    if [ "$got" = "$expected" ]; then
+        pass "$label" "$got"
+    else
+        fail "$label" "got: ${got:-nothing}"
+    fi
+}
+
+probe_features "ui.h selection" "imgui_notify imgui_toggle" "ani/ui.h"
+probe_features "log.h selection" "imgui_notify imgui_toggle log" "ani/log.h"
+probe_features "config.h selection" "config imgui_notify imgui_toggle nlohmann" "ani/config.h"
+probe_features "http.h selection" "http imgui_notify imgui_toggle mbedtls nlohmann" "ani/http.h"
+probe_features "memory.h selection" "imgui_notify imgui_toggle keystone kittymemoryex memory" "ani/memory.h"
+probe_features "terminal.h selection" "imgui_notify imgui_toggle terminal" "ani/terminal.h"
+probe_features "images.h selection" "images imgui_notify imgui_toggle" "ani/images.h"
+probe_features "json header selection" "imgui_notify imgui_toggle nlohmann" "nlohmann/json.hpp"
 
 ani_section "AIDE modules"
 aide_root_probe() {

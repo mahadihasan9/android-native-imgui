@@ -35,12 +35,16 @@ patching and terminal helpers.
 - **CMake build** (desktop host cross-compiling for Android): entry
   `CMakeLists.txt`, library wiring from `libs/libraries.cmake`, UI sources
   globbed from `workspace/*.cpp` and `examples/*.cpp`, binaries under
-  `build/<abi>/`.
+  `build/<abi>/`. `scripts/features.py` scans each target's source plus
+  `src/entry.cpp` and selects feature sources/macros/libraries from the include
+  graph; one object core is cached per unique feature-token signature.
 - **AIDE Plus / ndk-build** (on-device native build): canonical module
   `AIDE/jni/Android.mk` + `AIDE/jni/Application.mk`, library wiring from
   `libs/libraries.mk`, default UI `AIDE/jni/main.cpp`, synced example projects
   under `AIDE/jni/example/<name>/jni/`, added projects under
-  `AIDE/jni/<name>/jni/`, command-line output under `build/aide/<abi>/`.
+  `AIDE/jni/<name>/jni/`, command-line output under `build/aide/<abi>/`. The
+  same `scripts/features.py` call computes `ANI_FEATURES` and filters engine
+  sources, library sources/includes/link flags.
 - **No APK, no Java/Kotlin layer, no Gradle.** AIDE is used only as a native
   C++/ndk-build front-end for `BUILD_EXECUTABLE`.
 - **Libraries are metadata-driven.** `libs/*/*.txt` plus
@@ -53,6 +57,10 @@ patching and terminal helpers.
   `images.h` are lightweight per-feature headers.
 - **Keystone is prebuilt only.** Archives live at
   `libs/keystone/libs-android/<abi>/libkeystone.a` for all four ABIs.
+- **Feature compilation is selective.** `ui.h`-only code builds base engine,
+  ImGui, toggle and notify; `config`, `http`, `memory`, `log`, `terminal` and
+  `images` sources plus selected libs are added only when reached from the
+  include graph. `ani/ani.h` remains the all-features compatibility umbrella.
 
 ### 0.2 Documentation map
 
@@ -74,8 +82,8 @@ make check
 ```
 
 `make check` is fast and validates the environment, NDK detection, metadata,
-paths and generated wiring (82 checks at the last update). It does **not**
-compile code. After changes, run the relevant real builds from
+paths, feature-token selection and generated wiring (91 checks at the last
+update). It does **not** compile code. After changes, run the relevant real builds from
 [section 14](#14-verification-matrix-and-quick-commands).
 
 ### 0.4 Where to go for a change
@@ -245,10 +253,16 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   `su -c`. Tested with workspace, example and Sniper 3D targets, including
   auto-build of a missing output.
 - `make check` reports ready and prints the auto-detected NDK path; last run
-  passed 82/82 checks.
+  passed 91/91 checks.
+- Selective feature compilation works in CMake and AIDE/ndk-build:
+  `scripts/features.py` tokenizes the include graph, a UI-only build compiles
+  base engine + ImGui + toggle/notify without config/HTTP/mbedTLS/memory/log/
+  terminal/images or embedded assets, and umbrella `ani/ani.h` targets still
+  select everything. `CMakeLists.txt` caches one core per token signature;
+  `AIDE/jni/Android.mk` filters the same tokens into ndk-build variables.
 - Prebuilt Keystone archives for all four ABIs and public headers live in
-  `libs/keystone`; both CMake and AIDE link them directly with no Keystone
-  source compile.
+  `libs/keystone`; both CMake and AIDE link them directly (only for targets
+  selecting memory/Keystone) with no Keystone source compile.
 - `libs/install.sh <lib>/<lib>.txt` and `libs/remove.sh <lib>` update
   `libs/libraries.cmake` and `libs/libraries.mk` automatically for main,
   workspace, CMake examples and AIDE examples.
@@ -264,6 +278,11 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   CMake assets and AIDE runtime PNG/JPEG files.
 - `docs.md` is the beginner guide; `README.md` links every support section;
   `AIDE/README.md` covers the AIDE app workflow.
+- Verified builds on the host with the selective scanner: CMake full
+  workspaces + all examples, minimal `ani/ui.h` workspace (no feature sources
+  or generated embed outputs), memory/http/config/images variants, default AIDE
+  main and UI-only ndk-build, and full AIDE example 16 (config, HTTP, mbedTLS,
+  KittyMemoryEx, Keystone link, terminal, log, images, toggle).
 
 ### 2.2 Verified on real hardware
 
@@ -395,8 +414,8 @@ android-native-imgui/
     stb/                      stb_image.h
 
   libs/
-    libraries.cmake           generated CMake wiring for metadata libraries
-    libraries.mk              generated AIDE wiring for metadata libraries
+    libraries.cmake           generated per-library CMake wiring, selected per feature tokens
+    libraries.mk              generated per-library AIDE wiring, selected per feature tokens
     install.sh                register a library, regenerate wiring, sync AIDE
     remove.sh                 remove a library, regenerate wiring, sync AIDE
     kittymemoryex/            KittyMemoryEx source + metadata (depends=keystone)
@@ -484,8 +503,8 @@ automatically adds a menu entry and a CMake target; no list needs editing.
   `Android.mk` and `Application.mk`. `Android.mk` is generated from the
   canonical `AIDE/jni/Android.mk` with `PROJECT_ROOT` changed to
   `$(abspath $(LOCAL_PATH)/../../../..)`, the `ANI_PROJECT_DIR` guard replaced
-  by plain `ANI_PROJECT_DIR := .`, and `$(ANI_PROJECT_DIR)/main.cpp` replaced
-  by `$(ANI_PROJECT_DIR)/<name>.cpp`. `Application.mk` is copied from
+  by plain `ANI_PROJECT_DIR := .`, and `ANI_UI_SOURCE ?= main.cpp` replaced by
+  `ANI_UI_SOURCE := <name>.cpp`. `Application.mk` is copied from
   `AIDE/jni/Application.mk`.
 - Refuses to overwrite an existing workspace file or AIDE project folder.
 - Prints the created path, target and next build/push command.
@@ -549,8 +568,8 @@ build/<abi>/android-native-imgui                          workspace/main.cpp
 build/<abi>/android-native-imgui-tmp                      workspace/tmp.cpp
 build/<abi>/android-native-imgui-<name>                   workspace/<name>.cpp
 build/<abi>/examples/example_<name>                       examples/<name>.cpp
-build/<abi>/generated/embedded_images.cpp                 generated image registry
-build/<abi>/generated/embedded_certs.cpp                  generated CA bundle
+build/<abi>/generated/embedded_images.cpp                 generated image registry (only when images selected)
+build/<abi>/generated/embedded_certs.cpp                  generated CA bundle (only when http selected)
 build/<abi>/examples-build/                               CMake internals for examples subproject
 build/aide/<abi>/obj/                                     AIDE main objects
 build/aide/<abi>/libs/<abi>/android-native-imgui          AIDE main output
@@ -586,11 +605,12 @@ archive for the selected ABI directly and takes about a minute with low RAM
 usage.
 
 CMake imports `libs/keystone/libs-android/${ANDROID_ABI}/libkeystone.a` as an
-`IMPORTED` static target through the generated `libs/libraries.cmake`; AIDE's
-generated `libs/libraries.mk` adds the same archive path for
-`$(TARGET_ARCH_ABI)` to `LOCAL_LDLIBS`. Both paths require the archive to
-exist; configure fails with `Missing prebuilt library` if the ABI archive is
-missing. There is no `KEYSTONE_FROM_SOURCE` option, no `ExternalProject` build,
+`IMPORTED` static target through the generated `libs/libraries.cmake` and
+links it only for targets whose include graph selects KittyMemoryEx/Keystone
+(`ani/memory.h` or `ani/ani.h`). AIDE's generated `libs/libraries.mk` provides
+the same archive path for `$(TARGET_ARCH_ABI)`, added to `LOCAL_LDLIBS` only
+when `keystone` is in `ANI_FEATURES`. Both paths require the archive to exist;
+configure fails with `Missing prebuilt library` if the ABI archive is missing. There is no `KEYSTONE_FROM_SOURCE` option, no `ExternalProject` build,
 no `keystone-compat` shim and no `kNO_KEYSTONE` fallback in the build scripts.
 `patchWithAsm()` and `asmPatch()` work out of the box.
 
@@ -859,8 +879,10 @@ flushes. Neither function changes terminal modes. `16_image_terminal.cpp`
 demonstrates both.
 
 Images: `assets/images/*.png|jpg|jpeg` are converted by
-`cmake/embed_images.cmake` into `generated/embedded_images.cpp`, which is linked
-into `ani_core` for CMake builds. `showImage()` looks up the generated registry
+`cmake/embed_images.cmake` into `generated/embedded_images.cpp`, compiled by
+the separate `ani_embedded_images` object target and linked only into CMake
+executables whose include graph selects images (`ani/images.h` or
+`ani/ani.h`). `showImage()` looks up the generated registry
 by full path, suffix at a directory boundary or file name, decodes the bytes
 with stb_image, uploads one GL texture per image and caches it under the image
 path. No image file is opened after the build; the info line ends in `embedded`
@@ -912,7 +934,9 @@ namespace ani::http {
 vendored mbedTLS 2.28.10 (TLS 1.2) with `MBEDTLS_SSL_VERIFY_REQUIRED`, SNI and
 host-name verification. Roots come from the Android system store plus
 `assets/certs/ca-bundle.pem`, embedded as `generated/embedded_certs.cpp` by
-`cmake/embed_certs.cmake`. Redirects are followed up to five hops. The response
+`cmake/embed_certs.cmake` only for CMake targets whose include graph selects
+HTTP. AIDE builds use only the Android system store. Redirects are followed up
+to five hops. The response
 cap is 16 MiB. See section 10.8 for the remaining limits.
 
 ## 8. Config
@@ -956,18 +980,26 @@ Unknown metadata keys are rejected.
 
 `scripts/libraries.py` parses and validates metadata and generates:
 
-- `libs/libraries.cmake`: includes, source globs, separate static targets
-  (`source-static`), imported prebuilt archive targets (`prebuilt-archive`) and
-  link variables consumed by `CMakeLists.txt`.
-- `libs/libraries.mk`: `LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS`
-  entries included by the canonical `AIDE/jni/Android.mk`.
+- `libs/libraries.cmake`: per-library `ANI_LIB_<ID>_KIND`, `_INCLUDES`,
+  `_SOURCES`, `_TARGET` and `_ARCHIVE` variables, source globs, separate static
+  targets (`source-static`) and imported prebuilt archive targets
+  (`prebuilt-archive`). `CMakeLists.txt` reads only the variables for selected
+  feature/library IDs.
+- `libs/libraries.mk`: per-library `ANI_LIB_<ID>_KIND`, `_SOURCES`,
+  `_INCLUDES` and `_LDLIBS` variables plus `ANI_LIBRARY_IDS`, included by the
+  canonical `AIDE/jni/Android.mk`.
 
-`CMakeLists.txt` includes `libs/libraries.cmake`; its variables feed `ani_core`,
-which propagates to both workspaces and all examples. `AIDE/jni/Android.mk`
-includes `libs/libraries.mk`; the canonical module is used by the main AIDE
-project, `workspace/jni/Android.mk`, copied into every AIDE example project by
-`scripts/sync_aide_examples.sh`, and the source of generated added AIDE project
-`Android.mk` files.
+`scripts/features.py` walks local `#include` resolution from each target's
+source plus `src/entry.cpp`, maps built-in headers (`log.h`, `config.h`,
+`crypto.h`, `http.h`/`net.h`, `memory.h`, `terminal.h`, `images.h`) and
+libraries to tokens, then closes over library `depends=`. `CMakeLists.txt`
+creates one cached `OBJECT` core per feature-token signature and links only
+selected library targets; generated embedded image/cert targets are linked
+conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with the same
+script and filters `LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS`
+before `include $(BUILD_EXECUTABLE)`. The canonical module is used by the main
+AIDE project, `workspace/jni/Android.mk` and copied into every AIDE example
+project by `scripts/sync_aide_examples.sh`.
 
 Library workflow:
 
@@ -1228,9 +1260,10 @@ Application.mk      copy of AIDE/jni/Application.mk
 Rules when changing the generator (`scripts/add_file.sh`):
 
 - Keep the MIT header + Exit button.
-- Update `PROJECT_ROOT` and the source line via replacements from canonical
-  `AIDE/jni/Android.mk`; remove the `ifndef ANI_PROJECT_DIR` guard and write
-  plain `ANI_PROJECT_DIR := .`.
+- Update `PROJECT_ROOT` and `ANI_UI_SOURCE ?= main.cpp` via replacements from
+  canonical `AIDE/jni/Android.mk`; remove the `ifndef ANI_PROJECT_DIR` guard
+  and write plain `ANI_PROJECT_DIR := .` (source line stays
+  `$(ANI_PROJECT_DIR)/$(ANI_UI_SOURCE)`).
 - Copy `AIDE/jni/Application.mk` verbatim so ABI/platform/STL/flags stay in
   sync.
 - Preserve name validation and no-overwrite behavior.
@@ -1258,16 +1291,20 @@ Rules when changing the generator (`scripts/add_file.sh`):
    `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
    `memory.h`, `terminal.h`, `images.h`) and, if adding a new feature header,
    include it from the umbrella `include/ani/ani.h`. Implement in
-   `src/ani/engine.cpp` or a new `src/ani/myhelper.cpp` (include the specific
-   feature header you need plus `ani/internal.h` and the MIT header; no
-   comments). Keep shared code C++17-compatible for AIDE.
-2. Add the source file to `ANI_SOURCES` in `CMakeLists.txt`.
-3. Add the source file to `LOCAL_SRC_FILES` in `AIDE/jni/Android.mk` (AIDE
-   does **not** glob engine sources).
-4. Run `./scripts/sync_aide_examples.sh` so copied example modules include it.
-5. Add a check in `scripts/check.sh` if the file is required.
-6. Build both paths: `make main`, `make all`, `make aide ITEM=0`.
-7. Document signatures, arguments and return values in `docs.md` and
+   `src/ani/engine.cpp` or a new feature-gated `src/ani/myhelper.cpp` (include
+   the specific feature header you need plus `ani/internal.h` and the MIT
+   header; no comments). Keep shared code C++17-compatible for AIDE.
+2. Register the source in `CMakeLists.txt` (`ani_core_for_features` token
+   condition/macros), in the canonical `AIDE/jni/Android.mk`
+   `LOCAL_SRC_FILES`/`LOCAL_CPPFLAGS` filters, and, for a new built-in header
+   token, in `scripts/features.py` `BUILTIN_HEADERS` (plus `check.sh` probe).
+   Base engine sources stay in `ANI_BASE_SOURCES` / `LOCAL_SRC_FILES`.
+3. Run `./scripts/sync_aide_examples.sh` so copied example modules include the
+   updated `Android.mk`.
+4. Add a check in `scripts/check.sh` if the file or feature token is required.
+5. Build both paths: `make main`, `make all`, `make aide ITEM=0`, plus a
+   minimal `ani/ui.h` workspace to confirm excluded features stay out.
+6. Document signatures, arguments and return values in `docs.md` and
    `README.md`; update this note if internals change.
 
 Engine-private helpers go in `src/ani/internal.h` inside `namespace ani`.
@@ -1391,6 +1428,7 @@ names change.
 | Example | `make all`; `./scripts/sync_aide_examples.sh`; `make aide ITEM=0` |
 | Added AIDE project | `make add-file KIND=aide NAME=<tmp>`, `make aide` build it, confirm it is not listed in `make push`/`make run`, then remove test project |
 | Built-in/engine source | `make main`, `make all`, `make aide ITEM=0`, `make check` |
+| Feature selection / include graph | `python3 scripts/features.py . <source> src/entry.cpp`; minimal `ani/ui.h` CMake+AIDE builds; full `ani/ani.h` builds; `make check` |
 | Library metadata/wiring | `make check`, `make main`, `make all`, `make aide ITEM=0` |
 | Menu/push/run scripts | syntax check `bash -n`, fake adb flow, real device `make push`/`make run` if available |
 | AIDE module/Application | `./scripts/sync_aide_examples.sh`, `make aide ITEM=0` (or targeted) |

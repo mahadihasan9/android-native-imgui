@@ -44,21 +44,35 @@ LOCAL_PATH := $(call my-dir)
 PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../../..)
 
 ANI_PROJECT_DIR := .
+ANI_UI_SOURCE ?= main.cpp
+ANI_UI_PATH := $(abspath $(LOCAL_PATH)/$(ANI_PROJECT_DIR)/$(ANI_UI_SOURCE))
+ANI_PYTHON ?= python3
 
-include $(CLEAR_VARS)
-LOCAL_MODULE := android-native-imgui
+include $(PROJECT_ROOT)/libs/libraries.mk
+
+ANI_FEATURES := $(shell "$(ANI_PYTHON)" "$(PROJECT_ROOT)/scripts/features.py" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
+...
 LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/entry.cpp \
-    $(ANI_PROJECT_DIR)/main.cpp \
+    $(ANI_PROJECT_DIR)/$(ANI_UI_SOURCE) \
+    $(PROJECT_ROOT)/src/ani/engine.cpp \
     ...
 ```
 
 `PROJECT_ROOT` walks back to the repository root for the engine sources.
-`ANI_PROJECT_DIR := .` keeps `main.cpp` relative to `jni/`. That relative path
-is what makes the project build in AIDE; an absolute `$(LOCAL_PATH)` source path
-made AIDE create deeply nested `obj/.../storage/...` folders and fail. The
-canonical `AIDE/jni` project uses the same relative `main.cpp`, so it builds
-like the example projects.
+`ANI_PROJECT_DIR := .` keeps the project source relative to `jni/`. That
+relative path is what makes the project build in AIDE; an absolute
+`$(LOCAL_PATH)` source path made AIDE create deeply nested
+`obj/.../storage/...` folders and fail. The canonical `AIDE/jni` project uses
+the same relative `main.cpp`, so it builds like the example projects.
+
+The canonical module now also runs `scripts/features.py` at make time to build
+`ANI_FEATURES` from the project source plus `src/entry.cpp`, then filters
+`LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS` for the selected
+engine features and metadata libraries. Python 3 is required for selective
+selection; `ANI_PYTHON` can override the command, and if the scan fails the
+module falls back to compiling all features/libraries for compatibility. See
+[Selective feature compilation](#selective-feature-compilation).
 
 `make add-file` in AIDE mode creates a separate standalone project folder
 `AIDE/jni/<name>/` containing:
@@ -72,8 +86,9 @@ AIDE/jni/<name>/
 ```
 
 The generated `Android.mk` is copied from the canonical module with
-`PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../..)` and the source changed
-from `$(ANI_PROJECT_DIR)/main.cpp` to `$(ANI_PROJECT_DIR)/<name>.cpp`.
+`PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../..)` and
+`ANI_UI_SOURCE ?= main.cpp` changed to `ANI_UI_SOURCE := <name>.cpp` (the
+module compiles `$(ANI_PROJECT_DIR)/$(ANI_UI_SOURCE)`).
 `Application.mk` is copied from the canonical one like the example projects.
 `make aide` builds each added project from its own folder and keeps each output
 in `build/aide/<abi>/added/<name>/`, so added projects never replace the
@@ -123,9 +138,42 @@ AIDE, and enter a name. You can also run
 `Android.mk` and `Application.mk`; it never overwrites an existing folder.
 
 `$(PROJECT_ROOT)/libs/libraries.mk` is generated from `libs/*/*.txt` metadata
-and is included by the canonical module, so library sources, includes and
-prebuilt archives reach AIDE Plus, workspace and every example project without
+as per-library `ANI_LIB_<ID>_SOURCES`, `_INCLUDES` and `_LDLIBS` variables. The
+canonical module includes it and exposes only the entries for `ANI_FEATURES`,
+so library sources, includes and prebuilt archives reach AIDE Plus, workspace
+and every example project only when their include graph selects them, without
 editing `Android.mk`.
+
+### Selective feature compilation
+
+Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
+plus `src/entry.cpp`. It follows local `#include` lines through the project
+headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
+`memory`, `terminal`, `images`) and library folders to library IDs, then
+closes over `depends=` metadata. In the make module:
+
+- `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
+  `fonts`), ImGui sources and `imgui-toggle` sources; `imgui-notify` only adds
+  its include directory. It does not compile `config.cpp`/`crypto.cpp`,
+  `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx, `log.cpp`, `terminal.cpp` or
+  `images.cpp`, and does not link Keystone.
+- `ani/config.h` adds `config.cpp`/`crypto.cpp`, nlohmann include and
+  `nlohmann/json.hpp` consumers.
+- `ani/http.h` (or `ani/net.h`) adds `net.cpp`, mbedTLS sources/include and
+  nlohmann include.
+- `ani/memory.h` adds `memory.cpp`, KittyMemoryEx sources/include and the
+  Keystone headers/archive.
+- `ani/images.h` adds `images.cpp` and `-DANI_FEATURE_IMAGES` (still runtime
+  files in AIDE; no embed step).
+- `ani/ani.h` includes every feature header, so it selects all of the above
+  (plus `simplemath` when its header is included), preserving compatibility.
+- Header-only libraries only contribute include roots; prebuilt archives and
+  `source-static` deps are linked only when their token is selected.
+
+CMake additionally caches one object-library core per unique token signature,
+so all full-umbrella examples share one core compile, while a UI-only workspace
+reuses a separate lightweight core. Generated embedded image/cert object
+targets are linked only for targets selecting `images`/`http`.
 
 ## Open and build in the AIDE app
 
@@ -247,8 +295,9 @@ libs/simplemath/
 `includes=libs/simplemath/include`). `make check` lists it. The header declares
 `simplemath::sum(int, int)` and the source implements it. Example 18
 (`examples/18_simple_library.cpp`) and the default `AIDE/jni/main.cpp` include
-the header; both CMake and AIDE link the library into every executable. The
-ready-to-open AIDE project for the example is
+the header; both CMake and AIDE compile and link the library only into
+executables whose include graph reaches that header (including transitive
+`depends=` chains). The ready-to-open AIDE project for the example is
 `AIDE/jni/example/18_simple_library`.
 
 To add a library the same way:
@@ -294,8 +343,9 @@ update or delete that example source as usual.
 
 Rules that keep AIDE happy:
 
-- Library sources are globbed by `libs/libraries.mk`; engine sources stay listed
-  explicitly in `AIDE/jni/Android.mk`.
+- Library sources are globbed by `libs/libraries.mk` and filtered by
+  `ANI_FEATURES`; engine sources stay listed explicitly in `AIDE/jni/Android.mk`
+  behind the same feature filters.
 - Point `includes=` at the folder that contains the public header directory
   (`libs/mylib/include`), not at the header file itself.
 - Keep paths relative to `$(PROJECT_ROOT)` for engine and library sources and to
@@ -403,17 +453,19 @@ libs/keystone/libs-android/<abi>/libkeystone.a
 ```
 
 Public Keystone headers live in `libs/keystone/include`. The generated
-`libs/libraries.mk` adds the archive for `$(TARGET_ARCH_ABI)` to
-`LOCAL_LDLIBS`, so the AIDE build has the assembler enabled out of the box for
-all four ABIs. There is no source-compile step and no `kNO_KEYSTONE` fallback
+`libs/libraries.mk` provides the archive for `$(TARGET_ARCH_ABI)`, and
+`Android.mk` adds it to `LOCAL_LDLIBS` when the include scan selects
+`keystone` (for example through `ani/memory.h` or `ani/ani.h`), so AIDE builds
+that use the assembler have it enabled out of the box for all four ABIs. There is no source-compile step and no `kNO_KEYSTONE` fallback
 in the build scripts.
 
 ## HTTPS
 
-`libs/libraries.mk` adds the vendored mbedTLS sources
+When the include graph selects `http` (via `ani/http.h`, `ani/net.h` or the
+umbrella), `Android.mk` adds the vendored mbedTLS sources
 (`$(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c)`) and
-`libs/mbedtls/include` to the AIDE module, so HTTPS works in AIDE builds as
-well.
+`libs/mbedtls/include` from `libs/libraries.mk` to the AIDE module, so HTTPS
+works in AIDE builds as well. UI-only AIDE projects skip mbedTLS and `net.cpp`.
 
 ## Troubleshooting
 

@@ -173,8 +173,8 @@ source = source.replace(
     'ANI_PROJECT_DIR := .\n',
 )
 source = source.replace(
-    '$(ANI_PROJECT_DIR)/main.cpp',
-    f'$(ANI_PROJECT_DIR)/{sys.argv[3]}',
+    'ANI_UI_SOURCE ?= main.cpp',
+    f'ANI_UI_SOURCE := {sys.argv[3]}',
 )
 Path(sys.argv[2]).write_text(source)
 PY

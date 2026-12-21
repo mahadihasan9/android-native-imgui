@@ -4,5 +4,6 @@ kind=library
 path=src/ani
 includes=include/ani
 header=include/ani/net.h
+depends=mbedtls
 sources=src/ani/net.cpp
 notes=cpr-like HTTP/1.1 client for GET, POST, PUT, PATCH, DELETE and HEAD. HTTP and HTTPS through mbedTLS, JSON helpers, redirects, chunked responses.

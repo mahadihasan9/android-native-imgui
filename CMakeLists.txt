@@ -72,6 +72,11 @@ message(STATUS "Using ABI: ${ANDROID_ABI}")
 
 project(android_native_imgui VERSION 1.0.0 LANGUAGES C CXX)
 
+find_program(ANI_PYTHON NAMES python3 python)
+if(NOT ANI_PYTHON)
+    message(FATAL_ERROR "Python 3 is required for include-based feature selection.")
+endif()
+
 add_compile_options(-Wno-error=format-security -Wno-format-security)
 
 set(CMAKE_C_STANDARD 11)
@@ -92,24 +97,7 @@ if(NOT EXISTS "${ANI_IMGUI}/imgui.cpp")
     message(FATAL_ERROR "Dear ImGui is missing. Restore third_party/imgui.")
 endif()
 
-set(ANI_LIBRARY_SOURCES "")
-set(ANI_LIBRARY_INCLUDES "")
-set(ANI_LIBRARY_LINKS "")
 include("${ANI_ROOT}/libs/libraries.cmake")
-
-set(ANI_SOURCES
-    src/ani/engine.cpp
-    src/ani/input.cpp
-    src/ani/keyboard.cpp
-    src/ani/config.cpp
-    src/ani/crypto.cpp
-    src/ani/net.cpp
-    src/ani/memory.cpp
-    src/ani/fonts.cpp
-    src/ani/log.cpp
-    src/ani/terminal.cpp
-    src/ani/images.cpp
-)
 
 set(ANI_IMAGE_DIR "${ANI_ROOT}/assets/images")
 file(GLOB ANI_IMAGE_FILES CONFIGURE_DEPENDS
@@ -132,7 +120,29 @@ add_custom_command(
     VERBATIM
 )
 set_source_files_properties("${ANI_EMBED_OUTPUT}" PROPERTIES GENERATED TRUE)
-list(APPEND ANI_SOURCES "${ANI_EMBED_OUTPUT}")
+
+add_library(ani_embedded_images OBJECT EXCLUDE_FROM_ALL "${ANI_EMBED_OUTPUT}")
+target_include_directories(ani_embedded_images PRIVATE
+    "${ANI_ROOT}/include"
+    "${ANI_ROOT}/src"
+    "${ANI_IMGUI}"
+    "${ANI_IMGUI}/backends"
+    "${ANI_ROOT}/third_party/native_surface"
+    "${ANI_ROOT}/third_party/stb"
+    "${ANI_ROOT}/libs/imgui-notify"
+    "${ANI_ROOT}/libs/imgui-toggle"
+)
+target_compile_definitions(ani_embedded_images PRIVATE
+    IMGUI_IMPL_OPENGL_ES3
+    IMGUI_DEFINE_MATH_OPERATORS
+    GLM_FORCE_CTOR_INIT
+)
+target_compile_options(ani_embedded_images PRIVATE
+    -O2
+    -fexceptions
+    -Wno-unused-parameter
+    -Wno-missing-field-initializers
+)
 
 set(ANI_CERT_INPUT "${ANI_ROOT}/assets/certs/ca-bundle.pem")
 set(ANI_CERT_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_certs.cpp")
@@ -147,7 +157,9 @@ add_custom_command(
     VERBATIM
 )
 set_source_files_properties("${ANI_CERT_OUTPUT}" PROPERTIES GENERATED TRUE)
-list(APPEND ANI_SOURCES "${ANI_CERT_OUTPUT}")
+
+add_library(ani_embedded_certs OBJECT EXCLUDE_FROM_ALL "${ANI_CERT_OUTPUT}")
+target_compile_options(ani_embedded_certs PRIVATE -O2)
 
 set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/imgui.cpp"
@@ -158,48 +170,129 @@ set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/backends/imgui_impl_opengl3.cpp"
 )
 
-add_library(ani_core OBJECT
-    ${ANI_SOURCES}
-    ${ANI_IMGUI_SOURCES}
-    ${ANI_LIBRARY_SOURCES}
+set(ANI_BASE_SOURCES
+    "${ANI_ROOT}/src/ani/engine.cpp"
+    "${ANI_ROOT}/src/ani/input.cpp"
+    "${ANI_ROOT}/src/ani/keyboard.cpp"
+    "${ANI_ROOT}/src/ani/fonts.cpp"
 )
 
-target_include_directories(ani_core PUBLIC
-    "${ANI_ROOT}/include"
-    "${ANI_ROOT}/src"
-    "${ANI_IMGUI}"
-    "${ANI_IMGUI}/backends"
-    "${ANI_ROOT}/third_party/native_surface"
-    "${ANI_ROOT}/third_party/stb"
-    ${ANI_LIBRARY_INCLUDES}
-)
+function(ani_select_features out_var)
+    set(_inputs ${ARGN})
+    execute_process(
+        COMMAND "${ANI_PYTHON}" "${ANI_ROOT}/scripts/features.py" "${ANI_ROOT}" ${_inputs}
+        OUTPUT_VARIABLE _output
+        ERROR_VARIABLE _error
+        RESULT_VARIABLE _result
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(NOT _result EQUAL 0)
+        message(FATAL_ERROR "Feature scan failed: ${_error}")
+    endif()
+    separate_arguments(_tokens UNIX_COMMAND "${_output}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${_inputs}
+        "${ANI_ROOT}/scripts/features.py"
+        "${ANI_ROOT}/scripts/libraries.py"
+    )
+    set(${out_var} "${_tokens}" PARENT_SCOPE)
+endfunction()
 
-target_compile_definitions(ani_core PUBLIC
-    IMGUI_IMPL_OPENGL_ES3
-    IMGUI_DEFINE_MATH_OPERATORS
-    GLM_FORCE_CTOR_INIT
-    ANI_HAS_EMBEDDED_IMAGES
-    ANI_HAS_EMBEDDED_CERTS
+file(GLOB_RECURSE ANI_FEATURE_TRACKED
+    "${ANI_ROOT}/include/ani/*.h"
+    "${ANI_ROOT}/src/ani/*.h"
+    "${ANI_ROOT}/libs/*/*.txt"
+    "${ANI_ROOT}/workspace/*.h"
+    "${ANI_ROOT}/examples/*.h"
 )
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ANI_FEATURE_TRACKED})
 
-target_compile_options(ani_core PRIVATE
-    -O2
-    -fvisibility=hidden
-    -fexceptions
-    -Wno-unused-parameter
-    -Wno-missing-field-initializers
-)
-
-target_link_libraries(ani_core PUBLIC
-    ${ANI_LIBRARY_LINKS}
-    android
-    log
-    EGL
-    GLESv3
-    dl
-    z
-    m
-)
+function(ani_core_for_features out_var)
+    set(_tokens ${ARGN})
+    set(_sources ${ANI_BASE_SOURCES})
+    foreach(item IN LISTS ANI_IMGUI_SOURCES)
+        list(APPEND _sources "${item}")
+    endforeach()
+    set(_defs
+        IMGUI_IMPL_OPENGL_ES3
+        IMGUI_DEFINE_MATH_OPERATORS
+        GLM_FORCE_CTOR_INIT
+    )
+    set(_links "")
+    set(_includes "")
+    if("config" IN_LIST _tokens)
+        list(APPEND _sources
+            "${ANI_ROOT}/src/ani/config.cpp"
+            "${ANI_ROOT}/src/ani/crypto.cpp"
+        )
+    endif()
+    if("http" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/net.cpp")
+        list(APPEND _defs ANI_HAS_EMBEDDED_CERTS)
+    endif()
+    if("memory" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/memory.cpp")
+    endif()
+    if("log" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/log.cpp")
+    endif()
+    if("terminal" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/terminal.cpp")
+    endif()
+    if("images" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/images.cpp")
+        list(APPEND _defs ANI_FEATURE_IMAGES ANI_HAS_EMBEDDED_IMAGES)
+    endif()
+    foreach(token IN LISTS _tokens)
+        string(TOUPPER "${token}" _up)
+        if(NOT DEFINED ANI_LIB_${_up}_KIND)
+            continue()
+        endif()
+        set(_kind "${ANI_LIB_${_up}_KIND}")
+        list(APPEND _includes ${ANI_LIB_${_up}_INCLUDES})
+        if(_kind STREQUAL "source-glob")
+            list(APPEND _sources ${ANI_LIB_${_up}_SOURCES})
+        elseif(_kind STREQUAL "source-static" OR _kind STREQUAL "prebuilt-archive")
+            list(APPEND _links "${ANI_LIB_${_up}_TARGET}")
+        endif()
+    endforeach()
+    string(REPLACE ";" "_" _suffix "${_tokens}")
+    if(_suffix STREQUAL "")
+        set(_suffix "base")
+    endif()
+    set(_target "ani_core_${_suffix}")
+    if(NOT TARGET "${_target}")
+        add_library("${_target}" OBJECT ${_sources})
+        target_include_directories("${_target}" PUBLIC
+            "${ANI_ROOT}/include"
+            "${ANI_ROOT}/src"
+            "${ANI_IMGUI}"
+            "${ANI_IMGUI}/backends"
+            "${ANI_ROOT}/third_party/native_surface"
+            "${ANI_ROOT}/third_party/stb"
+            ${_includes}
+        )
+        target_compile_definitions("${_target}" PUBLIC ${_defs})
+        target_compile_options("${_target}" PRIVATE
+            -O2
+            -fvisibility=hidden
+            -fexceptions
+            -Wno-unused-parameter
+            -Wno-missing-field-initializers
+        )
+        target_link_libraries("${_target}" PUBLIC
+            ${_links}
+            android
+            log
+            EGL
+            GLESv3
+            dl
+            z
+            m
+        )
+    endif()
+    set(${out_var} "${_target}" PARENT_SCOPE)
+endfunction()
 
 set(ANI_LINK_OPTIONS
     -fPIE
@@ -208,6 +301,22 @@ set(ANI_LINK_OPTIONS
     -Wl,--exclude-libs,ALL
     -s
 )
+
+function(ani_add_ui_executable target source)
+    set(_scan_sources "${source}" "${ANI_ROOT}/src/entry.cpp")
+    ani_select_features(_tokens ${_scan_sources})
+    ani_core_for_features(_core ${_tokens})
+    add_executable("${target}" "${source}" "${ANI_ROOT}/src/entry.cpp")
+    target_link_libraries("${target}" PRIVATE "${_core}")
+    if("http" IN_LIST _tokens)
+        target_link_libraries("${target}" PRIVATE ani_embedded_certs)
+    endif()
+    if("images" IN_LIST _tokens)
+        target_link_libraries("${target}" PRIVATE ani_embedded_images)
+    endif()
+    target_link_options("${target}" PRIVATE ${ANI_LINK_OPTIONS})
+    message(STATUS "Features for ${target}: ${_tokens}")
+endfunction()
 
 file(GLOB ANI_WORKSPACE_SOURCES CONFIGURE_DEPENDS "${ANI_ROOT}/workspace/*.cpp")
 list(SORT ANI_WORKSPACE_SOURCES)
@@ -221,10 +330,7 @@ foreach(workspace IN LISTS ANI_WORKSPACE_SOURCES)
         set(workspace_target "android-native-imgui-${workspace_name}")
     endif()
 
-    add_executable("${workspace_target}" "${workspace}" src/entry.cpp)
-
-    target_link_libraries("${workspace_target}" PRIVATE ani_core)
-    target_link_options("${workspace_target}" PRIVATE ${ANI_LINK_OPTIONS})
+    ani_add_ui_executable("${workspace_target}" "${workspace}")
     set_target_properties("${workspace_target}" PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         OUTPUT_NAME "${workspace_target}"
@@ -238,12 +344,8 @@ option(ANI_BUILD_EXAMPLES "Build every file in examples/" OFF)
 if(ANI_BUILD_EXAMPLES)
     add_subdirectory(examples "${CMAKE_BINARY_DIR}/examples-build")
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/sniper_3d/jni/main.cpp")
-        add_executable(example_esp_example
-            "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/sniper_3d/jni/main.cpp"
-            "${ANI_ROOT}/src/entry.cpp"
-        )
-        target_link_libraries(example_esp_example PRIVATE ani_core)
-        target_link_options(example_esp_example PRIVATE ${ANI_LINK_OPTIONS})
+        ani_add_ui_executable(example_esp_example
+            "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/sniper_3d/jni/main.cpp")
         set_target_properties(example_esp_example PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
         )

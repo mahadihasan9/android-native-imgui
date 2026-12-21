@@ -197,21 +197,25 @@ def generate_cmake(root, libraries):
     for lib in libraries:
         up = lib.id.upper()
         target = f"ani_lib_{lib.id}"
+        lines.append(f'set(ANI_LIB_{up}_KIND "{lib.compile}")')
+        lines.append(f'set(ANI_LIB_{up}_INCLUDES "")')
         for inc in lib.includes:
-            lines.append(f'list(APPEND ANI_LIBRARY_INCLUDES "${{ANI_ROOT}}/{inc}")')
+            lines.append(
+                f'list(APPEND ANI_LIB_{up}_INCLUDES "${{ANI_ROOT}}/{inc}")'
+            )
         if lib.compile in {"source-glob", "source-static"}:
             var = f"ANI_LIB_{up}_SOURCES"
             lines.extend(cmake_source_lines(root, lib, var))
             if lib.compile == "source-static":
-                lines.append(f"add_library({target} STATIC ${{{var}}})")
+                lines.append(
+                    f"add_library({target} STATIC EXCLUDE_FROM_ALL ${{{var}}})"
+                )
                 for inc in lib.includes:
                     lines.append(
                         f'target_include_directories({target} PUBLIC "${{ANI_ROOT}}/{inc}")'
                     )
                 lines.append(f"target_compile_options({target} PRIVATE -O2 -w)")
-                lines.append(f"list(APPEND ANI_LIBRARY_LINKS {target})")
-            else:
-                lines.append(f"list(APPEND ANI_LIBRARY_SOURCES ${{{var}}})")
+                lines.append(f'set(ANI_LIB_{up}_TARGET "{target}")')
         elif lib.compile == "prebuilt-archive":
             artifact = lib.artifact.replace("<abi>", "${ANDROID_ABI}")
             archive_var = f"ANI_LIB_{up}_ARCHIVE"
@@ -230,12 +234,12 @@ def generate_cmake(root, libraries):
                 incs = ";".join(f"${{ANI_ROOT}}/{inc}" for inc in lib.includes)
                 lines.append(f'    INTERFACE_INCLUDE_DIRECTORIES "{incs}"')
             lines.append(")")
-            lines.append(f"list(APPEND ANI_LIBRARY_LINKS {target})")
-    lines.append("")
+            lines.append(f'set(ANI_LIB_{up}_TARGET "{target}")')
+        lines.append("")
     return "\n".join(lines)
 
 
-def mk_source_entry(root, lib, pattern):
+def mk_source_entries(root, lib, pattern):
     rel = f"{lib.path}/{pattern}"
     if any(ch in pattern for ch in "*?["):
         return f"$(wildcard $(PROJECT_ROOT)/{rel})"
@@ -243,37 +247,30 @@ def mk_source_entry(root, lib, pattern):
 
 
 def generate_mk(root, libraries):
-    sources = []
-    includes = []
-    ldlibs = []
+    lines = [LICENSE.rstrip("\n"), ""]
+    lines.append("ANI_LIBRARY_IDS :=")
     for lib in libraries:
-        for inc in lib.includes:
-            entry = f"$(PROJECT_ROOT)/{inc}"
-            if entry not in includes:
-                includes.append(entry)
+        lines.append(f"ANI_LIBRARY_IDS += {lib.id}")
+    lines.append("")
+    for lib in libraries:
+        lines.append(f"ANI_LIB_{lib.id}_KIND := {lib.compile}")
+        lines.append(f"ANI_LIB_{lib.id}_SOURCES :=")
+        lines.append(f"ANI_LIB_{lib.id}_INCLUDES :=")
+        lines.append(f"ANI_LIB_{lib.id}_LDLIBS :=")
         if lib.compile in {"source-glob", "source-static"}:
             for pattern in lib.sources:
-                sources.append(mk_source_entry(root, lib, pattern))
-        elif lib.compile == "prebuilt-archive":
+                lines.append(
+                    f"ANI_LIB_{lib.id}_SOURCES += {mk_source_entries(root, lib, pattern)}"
+                )
+        if lib.compile == "prebuilt-archive":
             artifact = lib.artifact.replace("<abi>", "$(TARGET_ARCH_ABI)")
-            ldlibs.append(f"$(PROJECT_ROOT)/{lib.path}/{artifact}")
-
-    lines = [LICENSE.rstrip("\n"), ""]
-    if sources:
-        lines.append("LOCAL_SRC_FILES += \\")
-        for index, entry in enumerate(sources):
-            suffix = " \\" if index + 1 < len(sources) else ""
-            lines.append(f"    {entry}{suffix}")
-        lines.append("")
-    if includes:
-        lines.append("LOCAL_C_INCLUDES += \\")
-        for index, entry in enumerate(includes):
-            suffix = " \\" if index + 1 < len(includes) else ""
-            lines.append(f"    {entry}{suffix}")
-        lines.append("")
-    if ldlibs:
-        for entry in ldlibs:
-            lines.append(f"LOCAL_LDLIBS += {entry}")
+            lines.append(
+                f"ANI_LIB_{lib.id}_LDLIBS += $(PROJECT_ROOT)/{lib.path}/{artifact}"
+            )
+        for inc in lib.includes:
+            lines.append(
+                f"ANI_LIB_{lib.id}_INCLUDES += $(PROJECT_ROOT)/{inc}"
+            )
         lines.append("")
     return "\n".join(lines)
 

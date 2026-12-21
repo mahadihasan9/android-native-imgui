@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/ui.h"
+#include "ani/config.h"
 
 static bool s_touch_through = false;
 static bool s_block_ss = false;

@@ -196,7 +196,9 @@ void shutdownRenderer() {
     }
     s_imgui_ready = false;
     ImGui_ImplOpenGL3_Shutdown();
+#ifdef ANI_FEATURE_IMAGES
     resetImages();
+#endif
     ImGui::DestroyContext();
     destroyEglContext();
     if (g_window) {

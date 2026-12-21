@@ -2,20 +2,65 @@
 # islammdmahadi943@gmail.com
 # MIT License
 
-LOCAL_SRC_FILES += \
-    $(wildcard $(PROJECT_ROOT)/libs/imgui-toggle/*.cpp) \
-    $(wildcard $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/*.cpp) \
-    $(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c) \
-    $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp
+ANI_LIBRARY_IDS :=
+ANI_LIBRARY_IDS += http
+ANI_LIBRARY_IDS += mbedtls
+ANI_LIBRARY_IDS += imgui_notify
+ANI_LIBRARY_IDS += imgui_toggle
+ANI_LIBRARY_IDS += keystone
+ANI_LIBRARY_IDS += kittymemoryex
+ANI_LIBRARY_IDS += nlohmann
+ANI_LIBRARY_IDS += simplemath
 
-LOCAL_C_INCLUDES += \
-    $(PROJECT_ROOT)/include/ani \
-    $(PROJECT_ROOT)/libs/imgui-notify \
-    $(PROJECT_ROOT)/libs/imgui-toggle \
-    $(PROJECT_ROOT)/libs/keystone/include \
-    $(PROJECT_ROOT)/libs/kittymemoryex \
-    $(PROJECT_ROOT)/libs/mbedtls/include \
-    $(PROJECT_ROOT)/libs/nlohmann \
-    $(PROJECT_ROOT)/libs/simplemath/include
+ANI_LIB_http_KIND := built-in
+ANI_LIB_http_SOURCES :=
+ANI_LIB_http_INCLUDES :=
+ANI_LIB_http_LDLIBS :=
+ANI_LIB_http_INCLUDES += $(PROJECT_ROOT)/include/ani
 
-LOCAL_LDLIBS += $(PROJECT_ROOT)/libs/keystone/libs-android/$(TARGET_ARCH_ABI)/libkeystone.a
+ANI_LIB_mbedtls_KIND := source-static
+ANI_LIB_mbedtls_SOURCES :=
+ANI_LIB_mbedtls_INCLUDES :=
+ANI_LIB_mbedtls_LDLIBS :=
+ANI_LIB_mbedtls_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c)
+ANI_LIB_mbedtls_INCLUDES += $(PROJECT_ROOT)/libs/mbedtls/include
+
+ANI_LIB_imgui_notify_KIND := header-only
+ANI_LIB_imgui_notify_SOURCES :=
+ANI_LIB_imgui_notify_INCLUDES :=
+ANI_LIB_imgui_notify_LDLIBS :=
+ANI_LIB_imgui_notify_INCLUDES += $(PROJECT_ROOT)/libs/imgui-notify
+
+ANI_LIB_imgui_toggle_KIND := source-glob
+ANI_LIB_imgui_toggle_SOURCES :=
+ANI_LIB_imgui_toggle_INCLUDES :=
+ANI_LIB_imgui_toggle_LDLIBS :=
+ANI_LIB_imgui_toggle_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/imgui-toggle/*.cpp)
+ANI_LIB_imgui_toggle_INCLUDES += $(PROJECT_ROOT)/libs/imgui-toggle
+
+ANI_LIB_keystone_KIND := prebuilt-archive
+ANI_LIB_keystone_SOURCES :=
+ANI_LIB_keystone_INCLUDES :=
+ANI_LIB_keystone_LDLIBS :=
+ANI_LIB_keystone_LDLIBS += $(PROJECT_ROOT)/libs/keystone/libs-android/$(TARGET_ARCH_ABI)/libkeystone.a
+ANI_LIB_keystone_INCLUDES += $(PROJECT_ROOT)/libs/keystone/include
+
+ANI_LIB_kittymemoryex_KIND := source-glob
+ANI_LIB_kittymemoryex_SOURCES :=
+ANI_LIB_kittymemoryex_INCLUDES :=
+ANI_LIB_kittymemoryex_LDLIBS :=
+ANI_LIB_kittymemoryex_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/*.cpp)
+ANI_LIB_kittymemoryex_INCLUDES += $(PROJECT_ROOT)/libs/kittymemoryex
+
+ANI_LIB_nlohmann_KIND := header-only
+ANI_LIB_nlohmann_SOURCES :=
+ANI_LIB_nlohmann_INCLUDES :=
+ANI_LIB_nlohmann_LDLIBS :=
+ANI_LIB_nlohmann_INCLUDES += $(PROJECT_ROOT)/libs/nlohmann
+
+ANI_LIB_simplemath_KIND := source-glob
+ANI_LIB_simplemath_SOURCES :=
+ANI_LIB_simplemath_INCLUDES :=
+ANI_LIB_simplemath_LDLIBS :=
+ANI_LIB_simplemath_SOURCES += $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp
+ANI_LIB_simplemath_INCLUDES += $(PROJECT_ROOT)/libs/simplemath/include

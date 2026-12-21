@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/ui.h"
+#include "ani/config.h"
 #include "simplemath/simplemath.h"
 
 static bool s_touch_through = false;

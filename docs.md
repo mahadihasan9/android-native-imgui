@@ -82,6 +82,14 @@ make NDK=/path/to/android-ndk
 make check        # prints the detected NDK and library status
 ```
 
+Python 3 is also required. Both CMake and ndk-build run
+`scripts/features.py` on each executable's source plus `src/entry.cpp`,
+follow the local `#include` graph, and compile only the engine features and
+libraries that source actually reaches. A source that includes only
+`ani/ui.h` (plus the base engine) skips config, HTTP/mbedTLS, KittyMemoryEx,
+Keystone, terminal, logging and images; including `ani/ani.h` still selects
+everything for compatibility.
+
 Create a new workspace file or AIDE project with an Exit button already wired:
 
 ```sh
@@ -943,11 +951,13 @@ Two sources are combined:
 2. A Mozilla CA bundle embedded into the executable from
    `assets/certs/ca-bundle.pem`.
 
-The embedded bundle is compiled in by the CMake build, so HTTPS works even if
-the system store is unreadable or missing on a modified ROM. AIDE/ndk-build
-builds do not run the embed step and use only the system store. To update the
-bundle, replace `assets/certs/ca-bundle.pem` with a fresh
-`ca-certificates.crt` and rebuild with CMake.
+The embedded bundle is compiled in by CMake only for executables whose include
+graph selects HTTP (`ani/http.h`, `ani/net.h` or the `ani/ani.h` umbrella), so
+HTTPS works even if the system store is unreadable or missing on a modified
+ROM. UI-only builds do not compile `net.cpp`, mbedTLS or the certificate
+bundle. AIDE/ndk-build builds do not run the embed step and use only the
+system store. To update the bundle, replace `assets/certs/ca-bundle.pem` with
+a fresh `ca-certificates.crt` and rebuild with CMake.
 
 ### Supported behaviour
 
@@ -995,8 +1005,10 @@ instead load image files from runtime paths through the same `showImage()` call.
 
 Put PNG or JPEG files in `assets/images/`, run `make`, and the CMake script
 `cmake/embed_images.cmake` converts them into C++ byte arrays inside
-`build/<abi>/generated/embedded_images.cpp`. The file is linked into the
-executable.
+`build/<abi>/generated/embedded_images.cpp`. The file is compiled and linked
+only into executables whose include graph selects images (`ani/images.h` or
+`ani/ani.h`); a UI-only build does not run the embed step or compile
+`images.cpp`.
 
 ```text
 assets/images/*.png|jpg|jpeg
@@ -1204,7 +1216,8 @@ how to mix terminal input/output with an ImGui UI.
 
 `18_simple_library.cpp` includes `simplemath/simplemath.h`, calls
 `simplemath::sum(a, b)` and prints the result. The library lives in
-`libs/simplemath`, is linked into every executable and is the reference for the
+`libs/simplemath` and is compiled and linked only into executables whose
+include graph reaches `simplemath/simplemath.h`. It is the reference for the
 library recipe in [section 12](#12-add-a-new-library).
 
 ---
@@ -1380,20 +1393,23 @@ of the metadata format.
 
 Adding and removing are automatic through `libs/install.sh` and
 `libs/remove.sh`. They regenerate `libs/libraries.cmake` (included by
-`CMakeLists.txt`, inherited by workspaces and examples through `ani_core`) and
-`libs/libraries.mk` (included by the canonical `AIDE/jni/Android.mk`, inherited
-by main AIDE, workspace and every AIDE example). Never edit library sources or
-include paths by hand in `CMakeLists.txt` or `AIDE/jni/Android.mk`.
+`CMakeLists.txt`) and `libs/libraries.mk` (included by the canonical
+`AIDE/jni/Android.mk`). Both build systems run `scripts/features.py` to scan
+each executable's include graph, so a workspace, example or AIDE project
+compiles only the libraries (and transitive `depends=`) its code reaches.
+Header-only libraries only add an include directory. Never edit library
+sources or include paths by hand in `CMakeLists.txt` or
+`AIDE/jni/Android.mk`.
 
 ### 12.1 Choose a build rule
 
 | `compile=` | Use when | Generated wiring |
 | --- | --- | --- |
-| `header-only` | only `.h`/`.hpp` files | include directory added to every target |
-| `source-glob` | `.c`/`.cpp` files compiled from source | sources added to the engine target (`ani_core` / AIDE module) |
-| `source-static` | C sources that need a separate quiet static library (mbedTLS) | CMake static library target; sources added to the AIDE module |
-| `built-in` | code lives in `src/ani/` and is already part of the engine | metadata/include entry only |
-| `prebuilt-archive` | a prebuilt `.a` per ABI | imported CMake target and AIDE link flag |
+| `header-only` | only `.h`/`.hpp` files | include directory added only to targets whose include graph reaches the library |
+| `source-glob` | `.c`/`.cpp` files compiled from source | sources compiled into the target's feature-selected core / AIDE module only when selected |
+| `source-static` | C sources that need a separate quiet static library (mbedTLS) | separate CMake static target linked only when selected; AIDE compiles its sources only when selected |
+| `built-in` | code lives in `src/ani/` and is already part of the engine | feature token mapping in `scripts/features.py` plus include entry |
+| `prebuilt-archive` | a prebuilt `.a` per ABI | imported CMake target / AIDE link flag emitted only when selected |
 
 ### 12.2 Metadata format
 
@@ -1472,7 +1488,8 @@ cd libs
 `libs/libraries.cmake` and `libs/libraries.mk`, and runs
 `scripts/sync_aide_examples.sh` so every AIDE example project gets the updated
 module include. CMake picks up the regenerated file on the next configure;
-workspace and example targets inherit it automatically through `ani_core`.
+workspace and example targets select libraries automatically from their
+include graph via `scripts/features.py`.
 
 Remove a library with either its folder/name or its metadata path:
 
@@ -1491,28 +1508,40 @@ sources.
 
 ### 12.4 What the generated files contain
 
-`libs/libraries.cmake` defines includes, source globs, static targets and
-imported prebuilt targets. Its variables are consumed by `CMakeLists.txt`:
+`libs/libraries.cmake` emits per-library metadata variables, source globs,
+separate static targets and imported prebuilt targets. `CMakeLists.txt` runs
+`scripts/features.py` per executable source set, then reads only the variables
+for selected feature/library IDs:
 
 ```cmake
-set(ANI_LIBRARY_INCLUDES ...)
-set(ANI_LIBRARY_SOURCES ...)
-set(ANI_LIBRARY_LINKS ...)
+set(ANI_LIB_<ID>_KIND ...)
+set(ANI_LIB_<ID>_INCLUDES ...)
+set(ANI_LIB_<ID>_SOURCES ...)       # source-glob / source-static
+set(ANI_LIB_<ID>_TARGET ...)        # source-static / prebuilt-archive
+set(ANI_LIB_<ID>_ARCHIVE ...)       # prebuilt-archive
 ```
 
-`libs/libraries.mk` appends to the canonical AIDE module variables:
+CMake keeps one object-library core per unique feature-token signature, so
+targets with the same include set share compilation. `libs/libraries.mk`
+defines per-library source, include and link variables; the canonical
+`AIDE/jni/Android.mk` filters them with the token list from
+`scripts/features.py`:
 
 ```make
-LOCAL_SRC_FILES += ...
-LOCAL_C_INCLUDES += ...
-LOCAL_LDLIBS += $(PROJECT_ROOT)/libs/keystone/libs-android/$(TARGET_ARCH_ABI)/libkeystone.a
+ANI_LIBRARY_IDS := http mbedtls imgui_notify ...
+ANI_LIB_<ID>_KIND := ...
+ANI_LIB_<ID>_SOURCES := ...
+ANI_LIB_<ID>_INCLUDES := ...
+ANI_LIB_<ID>_LDLIBS := ...
 ```
 
 ### 12.5 Common library mistakes
 
-`make check` validates metadata, files and generated wiring, but it does not
-compile sources. A library can pass `make check` and still fail to build, so run
-`make main`, `make all` or `make aide` after adding or editing one.
+`make check` validates metadata, files, generated wiring and feature-token
+selection, but it does not compile sources. A library can pass `make check`
+and still fail to build when included, so run `make main`, `make all` or
+`make aide` after adding or editing one with a source that includes its
+header.
 
 | Mistake | Symptom | Fix |
 | --- | --- | --- |
@@ -1534,8 +1563,11 @@ and `libs/mylib/mylib.txt` with `sources=mylib.cpp`,
 source and the consumer. Run `cd libs && ./install.sh mylib/mylib.txt` after
 changing metadata.
 
-`AIDE/jni/Android.mk` includes `$(PROJECT_ROOT)/libs/libraries.mk` before
-`include $(BUILD_EXECUTABLE)`, so the build flow in AIDE Plus is unchanged.
+`AIDE/jni/Android.mk` includes `$(PROJECT_ROOT)/libs/libraries.mk`, computes
+`ANI_FEATURES` with `scripts/features.py` for the project's source plus
+`src/entry.cpp`, and filters engine sources, library sources, includes and
+`LOCAL_LDLIBS` before `include $(BUILD_EXECUTABLE)`. The build flow in AIDE
+Plus is unchanged.
 
 ### 12.6 Verify
 
@@ -1606,22 +1638,26 @@ std::string myHelper(const std::string &input) {
 }
 ```
 
-3. Add the source to `CMakeLists.txt`:
+3. Register the source in `CMakeLists.txt` inside `ani_core_for_features`.
+   Base/UI helpers go in `ANI_BASE_SOURCES`; feature-gated helpers go under
+   the matching token check, for example:
 
 ```cmake
-set(ANI_SOURCES
-    ...
-    src/ani/myhelper.cpp
-)
+if("config" IN_LIST _tokens)
+    list(APPEND _sources "${ANI_ROOT}/src/ani/config.cpp" "${ANI_ROOT}/src/ani/crypto.cpp")
+endif()
 ```
 
-4. Add the source to `AIDE/jni/Android.mk`:
+4. Add the same source to the canonical `AIDE/jni/Android.mk` behind the
+   matching `ANI_FEATURES` filter:
 
 ```make
-LOCAL_SRC_FILES := \
-    ...
-    $(PROJECT_ROOT)/src/ani/myhelper.cpp \
+$(if $(filter config,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/config.cpp $(PROJECT_ROOT)/src/ani/crypto.cpp) \
 ```
+
+   If this introduces a new feature header, add its root-relative path to
+   `BUILTIN_HEADERS` in `scripts/features.py` and add a probe in
+   `scripts/check.sh`.
 
 5. Regenerate the AIDE example projects:
 
@@ -1937,8 +1973,8 @@ android-native-imgui/
     stb/                      stb_image
     native_surface/           ANativeWindowCreator
   libs/
-    libraries.cmake            generated CMake wiring for all libraries
-    libraries.mk               generated AIDE wiring for all libraries
+    libraries.cmake            generated per-library CMake wiring, filtered per target
+    libraries.mk               generated per-library AIDE wiring, filtered per project
     install.sh                 register a library and sync AIDE examples
     remove.sh                  unregister/delete a library and sync AIDE
     kittymemoryex/             memory patch library (depends=keystone)
