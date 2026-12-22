@@ -1,0 +1,96 @@
+/*
+ * Copyright (c) 2026 Mahadi Bin Iqbal
+ * islammdmahadi943@gmail.com
+ * MIT License
+ */
+
+#include <cstdio>
+#include <memory>
+#include <string>
+
+#include "ani/ani.h"
+
+static bool s_inline_video = true;
+static char s_video_path[256] = "sample.mp4";
+static std::string s_active_path = "sample.mp4";
+static std::unique_ptr<ani::video::Player> s_player;
+
+void ui_main() {
+    ImGui::SetNextWindowPos(ImVec2(40, 110), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Video player");
+
+    ImGui::Text("MP4 video (H.264 + AAC audio, decoded by the platform).");
+    ImGui::TextDisabled("CMake: embedded name or runtime path. AIDE: runtime path only.");
+    ImGui::TextDisabled("Prefixes: file: path: asset: embedded:");
+    if (ImGui::InputText("Video path", s_video_path, sizeof(s_video_path))) {
+        if (s_active_path != s_video_path) {
+            closeVideo(s_active_path.c_str());
+            s_active_path = s_video_path;
+            if (s_player) {
+                s_player->close();
+                s_player.reset();
+            }
+        }
+    }
+    const char *source = s_active_path.c_str();
+
+    ImGui::Checkbox("Inline video", &s_inline_video);
+    ImGui::SameLine();
+    if (ImGui::Button("Open separate video")) {
+        showVideo(source, 200.0f, 0.0f, true);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Close separate video")) {
+        closeVideo(source);
+    }
+
+    if (s_inline_video) {
+        showVideo(source, 200.0f, 0.0f, false);
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Class-based video::Player");
+    if (ImGui::Button("Open player")) {
+        if (!s_player) {
+            s_player = std::make_unique<ani::video::Player>(source, 160.0f, 0.0f, true);
+        }
+        s_player->show();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Toggle")) {
+        if (s_player) {
+            s_player->toggle();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Show(false)")) {
+        if (s_player) {
+            s_player->show(false);
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Audio on")) {
+        if (s_player) {
+            s_player->audioOn();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Audio off")) {
+        if (s_player) {
+            s_player->audioOff();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Close player")) {
+        if (s_player) {
+            s_player->close();
+            s_player.reset();
+        }
+    }
+
+    ImGui::Separator();
+    if (ImGui::Button("Exit")) {
+        ani::requestExit();
+    }
+    ImGui::End();
+}

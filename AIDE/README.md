@@ -21,6 +21,7 @@ AIDE/
   jni/example/02_button_toggle/jni/     complete AIDE project for example 02
   ...
   jni/example/18_simple_library/jni/    complete AIDE project for example 18
+  jni/example/19_video_player/jni/      complete AIDE project for example 19
   build.sh                              command-line wrapper around ndk-build
 ```
 
@@ -149,7 +150,7 @@ editing `Android.mk`.
 Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
 plus `src/entry.cpp`. It follows local `#include` lines through the project
 headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
-`memory`, `terminal`, `images`) and library folders to library IDs, then
+`memory`, `terminal`, `images`, `video`) and library folders to library IDs, then
 closes over `depends=` metadata. In the make module:
 
 - `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
@@ -166,6 +167,9 @@ closes over `depends=` metadata. In the make module:
   headers/archive.
 - `ani/images.h` adds `images.cpp` and `-DANI_FEATURE_IMAGES` (still runtime
   files in AIDE; no embed step).
+- `ani/video.h` adds `video.cpp`, `-DANI_FEATURE_VIDEO`, `-lmediandk` and
+  `-lOpenSLES` (platform `MediaExtractor`/`MediaCodec` plus optional audio
+  playback; MP4 runtime paths).
 - `ani/ani.h` includes every feature header, so it selects all of the above
   (plus `simplemath` when its header is included), preserving compatibility.
 - Header-only libraries only contribute include roots; prebuilt archives and
@@ -173,8 +177,8 @@ closes over `depends=` metadata. In the make module:
 
 CMake additionally caches one object-library core per unique token signature,
 so all full-umbrella examples share one core compile, while a UI-only workspace
-reuses a separate lightweight core. Generated embedded image/cert object
-targets are linked only for targets selecting `images`/`http`.
+reuses a separate lightweight core. Generated embedded image/video/cert object
+targets are linked only for targets selecting `images`/`video`/`http`.
 
 ## Open and build in the AIDE app
 
@@ -242,22 +246,34 @@ they do not need an edit.
 
 ### AIDE output versus the CMake build
 
-AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES` and
-`ANI_HAS_EMBEDDED_CERTS` stay undefined:
+AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
+`ANI_HAS_EMBEDDED_VIDEOS` and `ANI_HAS_EMBEDDED_CERTS` stay undefined:
 
-- **Images:** `showImage(path, height, width)` treats `path` as a runtime PNG or
-  JPEG file instead of an embedded asset. `path` is absolute or relative to the
-  process working directory; missing files show `not found: <name>`, invalid
-  files show `cannot decode: <name>`, and successful images show a `WxH file`
-  info line. Textures are cached by path and cleared on surface recreation.
-  Example 16 calls `showImage("sample.png", ...)` and `showImage("sample.jpg",
-  ...)`, so in AIDE either launch from a folder containing those files or edit
-  the paths to absolute locations. The CMake build embeds `assets/images/` into
-  the binary and needs no files at runtime.
+- **Images:** `showImage(path, height, width, separateWindow)` treats `path` as a
+  runtime PNG or JPEG file instead of an embedded asset. `path` is absolute or
+  relative to the process working directory; missing files show `not found:
+  <name>`, invalid files show `cannot decode: <name>`, and successful images
+  show a `WxH file` info line. `separateWindow = false` draws inline; `true`
+  opens a persistent window with an Exit button (also controlled through
+  `ani::image::Viewer`). Textures are cached by path and cleared on surface
+  recreation. Example 16 shows `sample.png` and `sample.jpg`, so in AIDE either
+  launch from a folder containing those files or edit the paths to absolute
+  locations. The CMake build embeds `assets/images/` into the binary.
+- **Video:** `showVideo(path, height, width, separateWindow)` and
+  `ani::video::Player` decode MP4 through Android `MediaExtractor` + `MediaCodec`
+  (`-lmediandk`); supported audio tracks use `MediaCodec` and OpenSL ES
+  (`-lOpenSLES`). Missing/unsupported audio degrades to video-only. Inline mode
+  draws in the current window; separate mode persists and has Exit. Controls are
+  Play/Pause, `-10s`, `+10s` and Audio ON/OFF; the class also has `audioOn()` /
+  `audioOff()`. Example 19 starts at `sample.mp4`; enter a runtime file path in
+  AIDE. `showVideoFile()` forces runtime lookup; in CMake, existing readable
+  files are auto-detected before embedded assets, while `file:`/`path:` and
+  `asset:`/`embedded:` prefixes select a mode explicitly. CMake embeds
+  `assets/videos/*.mp4` and extracts bytes to a temp file on first use.
 - **HTTPS:** AIDE uses only the Android system CA store instead of the embedded
   Mozilla bundle.
 
-Use the CMake build when you need embedded image bytes or the portable CA
+Use the CMake build when you need embedded media bytes or the portable CA
 bundle.
 
 Example 17 waits for terminal input before it opens its window. Run it from an

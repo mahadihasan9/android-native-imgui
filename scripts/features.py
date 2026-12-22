@@ -22,6 +22,7 @@ BUILTIN_HEADERS = {
     "include/ani/memory.h": "memory",
     "include/ani/terminal.h": "terminal",
     "include/ani/images.h": "images",
+    "include/ani/video.h": "video",
 }
 
 BUILTIN_DEPENDENCIES = {

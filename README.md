@@ -38,7 +38,7 @@ No Android Studio project. No Gradle. No app package.
 
 | Get started | Reference | Build & integrate |
 | --- | --- | --- |
-| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android version support](#android-version-support) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Embedded images](#embedded-images)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
+| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android version support](#android-version-support) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Images and video](#images-and-video)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
 
 ---
 
@@ -72,7 +72,7 @@ your frame.
 |  |  |  |
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
-| **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG embedded at build time (CMake) or loaded from runtime file paths (AIDE) |
+| **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video and platform-decoded audio; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
 | **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 Feature selection follows each source's include graph (see
@@ -249,7 +249,7 @@ Rebuild the binary or examples after pulling:
 
 ```sh
 make main        # workspace/main.cpp and workspace/tmp.cpp, arm64-v8a
-make all         # both workspaces + all 18 examples, arm64-v8a
+make all         # both workspaces + all 19 examples, arm64-v8a
 make ABI=x86_64 main
 ```
 
@@ -298,6 +298,7 @@ artifact, and use `android-native-imgui-arm64-v8a` (or
  18) Example 16 image terminal
  19) Example 17 password terminal
  20) Example 18 simple library
+ 21) Example 19 video player
 ```
 
 After you choose a target it asks for the ABI:
@@ -447,7 +448,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 18 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md)):
+`examples/` holds 19 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -466,10 +467,11 @@ with the same Exit button already included.
 | 13 | `13_http_rest.cpp` | HTTPS GET, POST, PUT, PATCH, DELETE |
 | 14 | `14_memory_hex_bytes.cpp` | hex and byte patches on a live value |
 | 15 | `15_display_control.cpp` | screen size, touch-through, blockSS |
-| 16 | `16_image_terminal.cpp` | embedded PNG/JPG, terminal I/O, colored logs |
+| 16 | `16_image_terminal.cpp` | inline/separate PNG/JPG, `image::Viewer`, terminal I/O, colored logs |
 | 17 | `17_password_terminal.cpp` | terminal password gate, `readTerminal`, `writeTerminal`, success window |
 | 18 | `18_simple_library.cpp` | link and call a local library (`libs/simplemath`) |
-| 19 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
+| 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, audio toggle, inline/separate windows, `video::Player` |
+| 20 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -481,10 +483,10 @@ void ui_main();
 `ani/ani.h` is the compatibility umbrella header: it already includes ImGui,
 `imgui_internal.h`, notifications, toggles, nlohmann/json, KittyMemoryEx, and
 the feature headers for the UI, keyboard, logging, config, HTTP, memory,
-terminal and image helpers. New code can include a lighter feature header
+terminal, image and video helpers. New code can include a lighter feature header
 instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` — `ani/net.h`
 remains as its compatibility alias — `ani/memory.h`, `ani/terminal.h`,
-`ani/images.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build run
+`ani/images.h`, `ani/video.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build run
 `scripts/features.py` on each executable's source plus `src/entry.cpp`, follow
 the local `#include` graph and compile only the selected engine feature files
 and libraries. A `ui.h`-only workspace therefore builds the base engine and
@@ -555,7 +557,8 @@ Full signatures, argument tables and return values are in
 reference. Everything is reachable through `#include "ani/ani.h"`; the public
 declarations live in the lightweight feature headers under `include/ani/`
 (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`, `memory.h`, `terminal.h`,
-`images.h`), with `net.h` kept as a compatibility wrapper for `http.h`.
+`images.h`, `video.h`), with `net.h` kept as a compatibility wrapper for
+`http.h`.
 
 ### Display and lifecycle
 
@@ -638,18 +641,36 @@ LOGE("patch failed at 0x%llx", static_cast<unsigned long long>(address));
 
 ```cpp
 void saveConfig(const nlohmann::json &data, bool encrypted = false);
-nlohmann::json loadConfig();
+void saveConfig(const nlohmann::json &data, const char *path, const char *password);
+void saveConfig(const nlohmann::json &data, const std::string &path,
+                const char *password);
+nlohmann::json loadConfig(const char *password = nullptr,
+                          const std::string &path = std::string());
 std::string configPath();
 ```
 
-The path is always `<directory of the executable>/config/config.json`, resolved
+The default path is `<directory of the executable>/config/config.json`, resolved
 at runtime from `/proc/self/exe` on Android/Linux (with native fallbacks for
-Windows and macOS) — never hard-coded. `encrypted = true` writes `ANI1` +
-base64: ChaCha20 with a project key, a random 96-bit nonce and a truncated
-SHA-256 tag. `loadConfig()` detects `ANI1` and decrypts automatically; it
-returns an empty object when the file is missing or invalid. The encryption key
-is compiled into the binary, so it protects against casual config editing, not
-determined reverse engineering.
+Windows and macOS) — never hard-coded. A custom `path` argument must be a full
+file path (including the filename); directory paths and paths ending in `/` or
+`\\` are rejected. `nullptr` or empty uses the default.
+
+```cpp
+saveConfig(data, "/data/local/tmp/settings.json", nullptr); // plain
+nlohmann::json plain = loadConfig(nullptr, "/data/local/tmp/settings.json");
+
+saveConfig(data, "/data/local/tmp/settings.json", "mypass"); // password
+nlohmann::json secure = loadConfig("mypass", "/data/local/tmp/settings.json");
+nlohmann::json locked = loadConfig(nullptr, "/data/local/tmp/settings.json"); // {}
+```
+
+Passing `nullptr`/an empty password to `saveConfig` writes readable JSON;
+passing a password writes `ANI2` + base64 (ChaCha20 with a key derived from the
+password, random 96-bit nonce, truncated SHA-256 tag). `loadConfig(nullptr)` only
+works for plain files; `loadConfig("mypass")` is required for password files, and
+a wrong password returns an empty object. The legacy
+`saveConfig(data, true)`/`loadConfig()` pair still writes and auto-decrypts the
+old fixed-key `ANI1` format on the default path.
 
 ### Notifications
 
@@ -684,13 +705,49 @@ stdout immediately. See
 ### Image helper
 
 ```cpp
-void showImage(const char *path, float height = 0.0f, float width = 0.0f);
+void showImage(const char *path, float height = 0.0f, float width = 0.0f,
+               bool separateWindow = false);
+void hideImage(const char *path);
+void closeImage(const char *path);
+bool imageVisible(const char *path);
+
+namespace ani::image {
+class Viewer {
+public:
+    Viewer(const char *path, float height = 0.0f, float width = 0.0f,
+           bool separateWindow = false);
+    void show(bool visible = true); // show; show(false)/hide() turns it off
+    void hide();
+    void close();
+    void draw();
+    bool visible() const;
+};
+}
 ```
 
-Draws a PNG or JPEG in its own auto-sized window (`Image <file name>`). Call it
-every frame while the window should stay visible. Both dimensions zero uses the
-native size; one zero dimension preserves the aspect ratio; two nonzero
-dimensions draw at that exact size.
+`separateWindow = false` draws the PNG or JPEG inline in the current ImGui
+window; call `showImage(..., false)` every frame while it should be visible.
+`separateWindow = true` opens a persistent window titled `Image <file name>`
+with an **Exit** button at the bottom; a single call from a button click is
+enough because the engine draws it after `ui_main()`. `hideImage()`/`closeImage()`
+turn a free-function image off.
+
+The class form keeps the path, size and visibility per object:
+
+```cpp
+static std::unique_ptr<ani::image::Viewer> img;
+
+if (ImGui::Button("Open image")) {
+    img = std::make_unique<ani::image::Viewer>("sample.png", 160.0f, 0.0f, true);
+    img->show();          // separate window, drawn by the engine
+}
+if (ImGui::Button("Hide image")) {
+    img->show(false);     // or img->hide()
+}
+```
+
+Both dimensions zero uses the native size; one zero dimension preserves the
+aspect ratio; two nonzero dimensions draw at that exact size.
 
 - **CMake build:** decodes bytes embedded from `assets/images/` at build time.
   `path` can be a full path, a suffix at a directory boundary, or the file name.
@@ -699,8 +756,69 @@ dimensions draw at that exact size.
   process working directory; a missing file shows `not found: <name>` and an
   invalid/unsupported file shows `cannot decode: <name>`.
 
-The window info line reads `WxH embedded` in CMake builds or `WxH file` in AIDE
-builds. See [Image behavior](#embedded-images) for the full details.
+The info line reads `WxH embedded` in CMake builds or `WxH file` in AIDE
+builds. See [Image behavior](#images-and-video) for the full details.
+
+### Video helper
+
+```cpp
+void showVideo(const char *path, float height = 0.0f, float width = 0.0f,
+               bool separateWindow = false);
+void showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
+                   bool separateWindow = false);
+void hideVideo(const char *path);
+void closeVideo(const char *path);
+bool videoVisible(const char *path);
+
+namespace ani::video {
+class Player {
+public:
+    Player(const char *path, float height = 0.0f, float width = 0.0f,
+           bool separateWindow = false);
+    bool open();
+    void show(bool visible = true);
+    void hide();
+    void close();
+    void play();
+    void pause();
+    void toggle();
+    void seekBy(double seconds);
+    void seekTo(double seconds);
+    void audioOn();
+    void audioOff();
+    bool audioEnabled() const;
+    bool hasAudio() const;
+    bool playing() const;
+    double position() const;
+    double duration() const;
+};
+}
+```
+
+`showVideo`/`video::Player` decodes MP4 video with Android `MediaExtractor` +
+`MediaCodec` and, when a supported audio track is present, decodes audio with
+`MediaCodec` and plays PCM through OpenSL ES. No FFmpeg is linked. Views include
+Play/Pause, `-10s`, `+10s` and Audio ON/OFF; separate windows also have **Exit**.
+Seeking is keyframe based, so `±10s` is approximate. H.264 in MP4 is the safest
+video combination. Audio is optional: files without an audio track or with no
+platform decoder stay video-only and show a `No audio` control.
+
+```cpp
+showVideo("sample.mp4", 200.0f, 0.0f, true);
+showVideo("/data/local/tmp/clip.mp4", 200.0f, 0.0f, false);
+showVideoFile("/data/local/tmp/clip.mp4", 200.0f, 0.0f, false);
+```
+
+- **CMake build:** MP4 bytes from `assets/videos/` are embedded at build time.
+  Existing readable regular files are preferred automatically; otherwise the
+  embedded asset table is checked. `file:`/`path:` forces runtime-file lookup,
+  while `asset:`/`embedded:` forces embedded lookup. On first embedded use the
+  bytes are extracted to a temp file (`$TMPDIR`, executable directory, `/tmp`
+  or `.`) for `MediaExtractor`.
+- **AIDE build:** use an absolute or process-working-directory-relative runtime
+  MP4 path. `showVideoFile()` explicitly selects this path mode.
+
+See [Video playback](#video-playback) for details and limits.
 
 ### Memory
 
@@ -846,10 +964,11 @@ features and troubleshooting are in
 
 ---
 
-## Embedded images
+## Images and video
 
-The image helper is location-aware while keeping the same signature:
-`showImage(path, height, width)`.
+The image helper is location-aware while keeping the same `showImage()`
+signature with the added `separateWindow` flag:
+`showImage(path, height, width, separateWindow)`.
 
 ### CMake builds: bytes embedded at build time
 
@@ -860,31 +979,29 @@ into executables whose include graph includes `ani/images.h` or `ani/ani.h`.
 A UI-only workspace does not run the embed step or compile `images.cpp`.
 
 ```text
-assets/images/*.png|jpg|jpeg  ->  embedded_images.cpp  ->  showImage("sample.png", h, w)
+assets/images/*.png|jpg|jpeg  ->  embedded_images.cpp  ->  showImage("sample.png", h, w, true)
 ```
 
 At runtime `showImage()` finds the image by full path, directory-boundary path
-suffix or file name, decodes the embedded bytes with stb_image, uploads one
-cached OpenGL texture and draws it in its own auto-sized window. No image file
-is opened after the build, so the binary keeps working even if the original
-files are deleted or moved. A miss shows `not embedded: <path>`; the info line
-reads `WxH embedded`.
+suffix or file name, decodes the embedded bytes with stb_image and uploads one
+cached OpenGL texture. With `separateWindow = false` it draws inside the current
+window; with `true` it opens an auto-sized `Image <file name>` window with an
+**Exit** button at the end. No image file is opened after the build, so the
+binary keeps working even if the original files are deleted or moved. A miss
+shows `not embedded: <path>`; the info line reads `WxH embedded`.
 
 ### AIDE builds: runtime image files
 
 AIDE/ndk-build does not run the embed step (`ANI_HAS_EMBEDDED_IMAGES` stays
 undefined). Its feature scan still selects `images.cpp` only when the source
-includes `ani/images.h` (or the umbrella header). The same
-`showImage(path, height, width)` call loads a PNG or JPEG file from disk with
-stb_image:
+includes `ani/images.h` (or the umbrella header). The same `showImage()` call
+loads a PNG or JPEG file from disk with stb_image:
 
 - `path` is an absolute path or a path relative to the process working
   directory. Use an absolute path or launch from the image folder.
 - A missing/unreadable file shows `not found: <file name>`; an invalid or
   unsupported file shows `cannot decode: <file name>`.
-- Successful textures are cached by path, and the first successfully loaded
-  paths get the same right-aligned placement slots as embedded images. The
-  info line reads `WxH file`.
+- Successful textures are cached by path. The info line reads `WxH file`.
 - The process needs read access to the file (run as root as usual). The cache
   and placement list are cleared on surface recreation, so the file must exist
   again when the image is next drawn.
@@ -897,10 +1014,59 @@ stb_image:
 | `> 0` | `> 0` | exact size |
 
 Only `.png`, `.jpg` and `.jpeg` are indexed by CMake, and only PNG/JPEG are
-supported by stb_image at runtime. Call `showImage()` every frame while you want
-its window visible. Textures are released when the surface is re-created by
-`blockSS()` or a display size/rotation change. See
-[docs.md, section 8](docs.md#8-images-embedded-at-build-time) for both flows.
+supported by stb_image at runtime. Inline images (`separateWindow = false`) must
+be called every frame while visible; separate windows persist after one call
+and close from their **Exit** button, `hideImage(path)` or `closeImage(path)`.
+The same controls are available per object through `ani::image::Viewer`
+(`show()`, `show(false)`, `hide()`, `close()`). Textures are released when the
+surface is re-created by `blockSS()` or a display size/rotation change. See
+[docs.md, section 8](docs.md#8-images-and-video) for both flows.
+
+---
+
+## Video playback
+
+MP4 video uses Android's built-in `MediaExtractor` and `MediaCodec`
+(`libmediandk`). Supported audio tracks are decoded with `MediaCodec` and played
+through OpenSL ES (`libOpenSLES`); no FFmpeg or bundled decoder is linked.
+
+```cpp
+showVideo("sample.mp4", 200.0f, 0.0f, true);
+showVideo("sample.mp4", 200.0f, 0.0f, false);
+showVideoFile("/data/local/tmp/clip.mp4", 200.0f, 0.0f, false);
+hideVideo("sample.mp4");
+closeVideo("sample.mp4");
+
+ani::video::Player player("/data/local/tmp/clip.mp4", 200.0f, 0.0f, true);
+player.audioOff();
+player.audioOn();
+```
+
+Every view has **Play/Pause**, **-10s**, **+10s** and **Audio ON/OFF** controls;
+separate windows also have **Exit**. Audio can also be toggled with
+`Player::audioOn()` and `audioOff()`, and queried with `audioEnabled()` and
+`hasAudio()`. Audio decoding is optional: no/unsupported audio track leaves the
+video playing silently and displays `No audio`. OpenSL ES follows play/pause;
+seeks reset the audio decoder and resume it at the new position. Seeking uses
+`MediaExtractor_seekTo(..., PREVIOUS_SYNC)` then decodes forward, so `±10s` is
+approximate. The class also provides `show()`, `show(false)`, `play()`,
+`pause()`, `toggle()`, `seekBy(seconds)`, `seekTo(seconds)` and `close()`.
+
+- **CMake build:** MP4 files in `assets/videos/` are converted by
+  `cmake/embed_videos.cmake` into `build/<abi>/generated/embedded_videos.cpp`.
+  Existing readable regular files are preferred automatically. Prefix a path
+  with `file:`/`path:` to force runtime lookup, or `asset:`/`embedded:` to force
+  lookup in the embedded table. `showVideoFile(path, ...)` is a runtime-file
+  wrapper. Embedded bytes are written to a temp file (`$TMPDIR`, executable
+  directory, `/tmp` or `.`) for `MediaExtractor`. Errors distinguish `not found`,
+  `video file not found` and `not embedded`.
+- **AIDE build:** use an absolute or process-working-directory-relative runtime
+  MP4 path; `showVideoFile()` makes runtime lookup explicit.
+
+H.264-in-MP4 is the safest video combination. The decoder accepts common YUV420
+layouts; unusual formats show `unsupported video frame format`. Frame upload is
+done on the render thread and reopened after surface recreation. See
+[docs.md, section 5.13](docs.md#513-video-player) for full details and limits.
 
 ---
 
@@ -1051,6 +1217,7 @@ AIDE/jni/example/01_hello_menu/jni/{Android.mk,Application.mk,main.cpp}
 AIDE/jni/example/02_button_toggle/jni/
 ...
 AIDE/jni/example/18_simple_library/jni/
+AIDE/jni/example/19_video_player/jni/
 ```
 
 Added projects from `make add-file` use the same complete AIDE project layout:
@@ -1099,7 +1266,7 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 ```
 
 The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every added project
-`AIDE/jni/<name>/` created with `make add-file`, and all 18 ready-to-open AIDE
+`AIDE/jni/<name>/` created with `make add-file`, and all 19 ready-to-open AIDE
 example projects. Each added project stores `<name>.cpp`, `Android.mk` and
 `Application.mk` in `AIDE/jni/<name>/jni/`, generated from the canonical files
 like the example projects with its own source name and relative root. It
@@ -1142,7 +1309,7 @@ but HTTPS uses only the Android system CA store instead of the embedded Mozilla
 bundle. Images are not embedded: `showImage()` loads runtime PNG/JPEG files
 from the given absolute path or a path relative to the process working
 directory, so example 16 needs `sample.png` and `sample.jpg` accessible on the
-device (or edited paths). See [Embedded images](#embedded-images).
+device (or edited paths). See [Images and video](#images-and-video).
 
 Adding a library with `libs/install.sh`, removing one with `libs/remove.sh`,
 per-example build steps and troubleshooting are covered in
@@ -1154,7 +1321,7 @@ per-example build steps and troubleshooting are covered in
 
 `.github/workflows/build.yaml` runs on every push, pull request and manual
 dispatch. It downloads NDK r28c, builds all four ABIs with `make allcpu JOBS=4`,
-validates both workspaces and all 18 examples for arm64, and uploads one
+validates both workspaces and all 19 examples for arm64, and uploads one
 artifact:
 
 ```text
@@ -1182,7 +1349,7 @@ git push origin v1.0.0
 | Learn ImGui and the built-ins | **[docs.md](docs.md)** |
 | Every function's arguments and returns | [docs.md, section 5](docs.md#5-built-in-functions) |
 | HTTPS and certificate errors | [docs.md, section 7](docs.md#7-https-and-certificates) |
-| Image / overlay problems | [docs.md, section 8](docs.md#8-images-embedded-at-build-time) and [section 4.9](docs.md#49-drawing-overlays-and-esp) |
+| Image / overlay problems | [docs.md, section 8](docs.md#8-images-and-video) and [section 4.9](docs.md#49-drawing-overlays-and-esp) |
 | Add a window, example or library | [docs.md, sections 10-12](docs.md#10-create-a-new-window) |
 | FAQ and troubleshooting | [docs.md, section 15](docs.md#15-troubleshooting-and-faq) |
 | Platform limits | [Notes and limits](#notes-and-limits) |
@@ -1213,20 +1380,24 @@ or logcat.
 - **HTTPS** uses mbedTLS 2.28.10 with TLS 1.2 as the maximum; TLS 1.3, HTTP/2,
   cookies, proxies and streaming are not implemented.
 - **AIDE builds have no embedded assets.** They do not run the CMake embed steps,
-  so `showImage()` loads PNG/JPEG files from runtime paths (absolute or relative
-  to the process working directory) and HTTPS relies only on the Android system
-  CA store. Use the CMake build for embedded image bytes and the portable Mozilla
-  bundle.
+  so `showImage()`/`showVideo()` load PNG/JPEG/MP4 files from runtime paths
+  (absolute or relative to the process working directory) and HTTPS relies only
+  on the Android system CA store. Use the CMake build for embedded media bytes
+  and the portable Mozilla bundle.
 - **Images** are decoded with stb_image; only PNG and JPEG are supported. CMake
   compiles bytes from `assets/images/` into the binary; AIDE reads runtime files
-  through the same `showImage()` call.
+  through the same `showImage()` call. `showImage(..., false)` draws inline in the
+  current window, while `true` opens a persistent window with an Exit button.
+- **Video** uses Android `MediaExtractor` + `MediaCodec`, with optional decoded
+  audio through OpenSL ES. Subtitles, streaming and arbitrary containers are not
+  implemented. Seeking is keyframe based and `±10s` is approximate. CMake embeds
+  `assets/videos/*.mp4`; AIDE reads runtime paths. `showVideo(..., false)` draws
+  inline and `true` opens a persistent window.
 - **Assembly patches need Keystone.** The prebuilt archives and headers are in
   `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;
   there is no Keystone source build or `kNO_KEYSTONE` fallback.
 - **Screenshot blocking** replaces the surface, so ImGui state (positions,
   inputs) is re-created when it is toggled.
-- **Images** are compiled in by CMake; AIDE builds read runtime files. Only PNG
-  and JPEG are supported.
 - **Standard library / ABI.** CMake compiles with C++20, while AIDE/ndk-build
   intentionally uses C++17 (`-std=c++17`); keep new code compatible with both.
 - **Static linking.** The binary is not fully static in the ELF sense:

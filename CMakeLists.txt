@@ -144,6 +144,47 @@ target_compile_options(ani_embedded_images PRIVATE
     -Wno-missing-field-initializers
 )
 
+set(ANI_VIDEO_DIR "${ANI_ROOT}/assets/videos")
+file(GLOB ANI_VIDEO_FILES CONFIGURE_DEPENDS
+    "${ANI_VIDEO_DIR}/*.mp4"
+    "${ANI_VIDEO_DIR}/*.MP4"
+)
+set(ANI_VIDEO_EMBED_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_videos.cpp")
+add_custom_command(
+    OUTPUT "${ANI_VIDEO_EMBED_OUTPUT}"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DANI_VIDEO_DIR=${ANI_VIDEO_DIR}"
+        "-DANI_OUTPUT=${ANI_VIDEO_EMBED_OUTPUT}"
+        -P "${ANI_ROOT}/cmake/embed_videos.cmake"
+    DEPENDS ${ANI_VIDEO_FILES} "${ANI_ROOT}/cmake/embed_videos.cmake"
+    COMMENT "Embedding MP4 videos into the executable"
+    VERBATIM
+)
+set_source_files_properties("${ANI_VIDEO_EMBED_OUTPUT}" PROPERTIES GENERATED TRUE)
+
+add_library(ani_embedded_videos OBJECT EXCLUDE_FROM_ALL "${ANI_VIDEO_EMBED_OUTPUT}")
+target_include_directories(ani_embedded_videos PRIVATE
+    "${ANI_ROOT}/include"
+    "${ANI_ROOT}/src"
+    "${ANI_IMGUI}"
+    "${ANI_IMGUI}/backends"
+    "${ANI_ROOT}/core/native_surface"
+    "${ANI_ROOT}/core/stb"
+    "${ANI_ROOT}/libs/imgui-notify"
+    "${ANI_ROOT}/libs/imgui-toggle"
+)
+target_compile_definitions(ani_embedded_videos PRIVATE
+    IMGUI_IMPL_OPENGL_ES3
+    IMGUI_DEFINE_MATH_OPERATORS
+    GLM_FORCE_CTOR_INIT
+)
+target_compile_options(ani_embedded_videos PRIVATE
+    -O2
+    -fexceptions
+    -Wno-unused-parameter
+    -Wno-missing-field-initializers
+)
+
 set(ANI_CERT_INPUT "${ANI_ROOT}/assets/certs/ca-bundle.pem")
 set(ANI_CERT_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_certs.cpp")
 add_custom_command(
@@ -243,6 +284,11 @@ function(ani_core_for_features out_var)
         list(APPEND _sources "${ANI_ROOT}/src/ani/images.cpp")
         list(APPEND _defs ANI_FEATURE_IMAGES ANI_HAS_EMBEDDED_IMAGES)
     endif()
+    if("video" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/video.cpp")
+        list(APPEND _defs ANI_FEATURE_VIDEO ANI_HAS_EMBEDDED_VIDEOS)
+        list(APPEND _links mediandk OpenSLES)
+    endif()
     foreach(token IN LISTS _tokens)
         string(TOUPPER "${token}" _up)
         if(NOT DEFINED ANI_LIB_${_up}_KIND)
@@ -313,6 +359,9 @@ function(ani_add_ui_executable target source)
     endif()
     if("images" IN_LIST _tokens)
         target_link_libraries("${target}" PRIVATE ani_embedded_images)
+    endif()
+    if("video" IN_LIST _tokens)
+        target_link_libraries("${target}" PRIVATE ani_embedded_videos)
     endif()
     target_link_options("${target}" PRIVATE ${ANI_LINK_OPTIONS})
     message(STATUS "Features for ${target}: ${_tokens}")

@@ -8,8 +8,10 @@
 #include "ani/internal.h"
 #include "imgui.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -128,11 +130,319 @@ Texture *loadFileTexture(const std::string &path) {
 }
 #endif
 
-void showMessage(const char *prefix, const char *name) {
-    ImGui::SetNextWindowPos(ImVec2(60.0f, 120.0f), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Image", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::TextDisabled("%s: %s", prefix, name ? name : "");
-    ImGui::End();
+struct ResolvedTexture {
+    Texture *texture = nullptr;
+    bool embedded = false;
+    size_t index = 0;
+    std::string error;
+};
+
+bool resolveTexture(const std::string &path, ResolvedTexture &out) {
+#if defined(ANI_HAS_EMBEDDED_IMAGES)
+    const embedded::Image *image = embedded::findImage(path.c_str());
+    if (!image) {
+        out.error = "not embedded: " + path;
+        return false;
+    }
+    Texture *texture = loadTexture(*image);
+    if (!texture) {
+        out.error = "cannot decode: " + std::string(baseName(image->path));
+        return false;
+    }
+    out.texture = texture;
+    out.embedded = true;
+    out.index = 0;
+    size_t count = 0;
+    const embedded::Image *list = embedded::imageList(count);
+    for (size_t i = 0; i < count; ++i) {
+        if (&list[i] == image) {
+            out.index = i;
+            break;
+        }
+    }
+    return true;
+#else
+    if (path.empty()) {
+        out.error = "not found: ";
+        return false;
+    }
+    auto &cache = textures();
+    auto found = cache.find(path);
+    if (found != cache.end()) {
+        out.texture = &found->second;
+        out.embedded = false;
+        out.index = runtimeIndex(path);
+        return true;
+    }
+    std::FILE *file = std::fopen(path.c_str(), "rb");
+    if (!file) {
+        out.error = "not found: " + std::string(baseName(path.c_str()));
+        return false;
+    }
+    std::fclose(file);
+    Texture *texture = loadFileTexture(path);
+    if (!texture) {
+        out.error = "cannot decode: " + std::string(baseName(path.c_str()));
+        return false;
+    }
+    out.texture = texture;
+    out.embedded = false;
+    out.index = runtimeIndex(path);
+    return true;
+#endif
+}
+
+void computeDrawSize(const Texture &texture, float height, float width, float &drawWidth,
+                     float &drawHeight) {
+    drawWidth = width;
+    drawHeight = height;
+    if (drawWidth <= 0.0f && drawHeight <= 0.0f) {
+        drawWidth = static_cast<float>(texture.width);
+        drawHeight = static_cast<float>(texture.height);
+    } else if (drawWidth <= 0.0f) {
+        drawWidth = drawHeight * static_cast<float>(texture.width) /
+                    static_cast<float>(texture.height);
+    } else if (drawHeight <= 0.0f) {
+        drawHeight = drawWidth * static_cast<float>(texture.height) /
+                     static_cast<float>(texture.width);
+    }
+    if (drawWidth < 1.0f) {
+        drawWidth = 1.0f;
+    }
+    if (drawHeight < 1.0f) {
+        drawHeight = 1.0f;
+    }
+}
+
+std::vector<image::Viewer *> &activeViewers() {
+    static auto *viewers = new std::vector<image::Viewer *>();
+    return *viewers;
+}
+
+void registerViewer(image::Viewer *viewer) {
+    auto &viewers = activeViewers();
+    if (std::find(viewers.begin(), viewers.end(), viewer) == viewers.end()) {
+        viewers.push_back(viewer);
+    }
+}
+
+void unregisterViewer(image::Viewer *viewer) {
+    auto &viewers = activeViewers();
+    viewers.erase(std::remove(viewers.begin(), viewers.end(), viewer), viewers.end());
+}
+
+std::string viewerTitle(const std::string &path) {
+    std::string title = "Image ";
+    title += baseName(path.c_str());
+    title += "###ani_image_";
+    title += path;
+    return title;
+}
+
+}
+
+}
+
+namespace ani::image {
+
+struct Viewer::Impl {
+    std::string path;
+    float height = 0.0f;
+    float width = 0.0f;
+    bool separateWindow = false;
+    bool visible = false;
+    bool failed = false;
+    bool hasTexture = false;
+    bool embedded = false;
+    size_t index = 0;
+    Texture *texture = nullptr;
+    std::string error;
+
+    bool ensureTexture() {
+        if (failed) {
+            return false;
+        }
+        ResolvedTexture resolved;
+        if (!resolveTexture(path, resolved)) {
+            failed = true;
+            hasTexture = false;
+            texture = nullptr;
+            error = resolved.error;
+            return false;
+        }
+        texture = resolved.texture;
+        embedded = resolved.embedded;
+        index = resolved.index;
+        hasTexture = true;
+        error.clear();
+        return true;
+    }
+
+    void drawError() {
+        if (separateWindow) {
+            std::string title = viewerTitle(path);
+            ImGui::SetNextWindowPos(ImVec2(60.0f, 120.0f), ImGuiCond_FirstUseEver);
+            bool open = true;
+            ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize);
+            if (!open) {
+                hideViewer();
+            }
+            ImGui::TextDisabled("%s", error.c_str());
+            ImGui::Separator();
+            if (ImGui::Button("Exit")) {
+                hideViewer();
+            }
+            ImGui::End();
+        } else {
+            ImGui::TextDisabled("%s", error.c_str());
+        }
+    }
+
+    void hideViewer() {
+        visible = false;
+    }
+
+    void drawCurrent();
+};
+
+void Viewer::Impl::drawCurrent() {
+    if (!visible) {
+        return;
+    }
+    if (!ensureTexture()) {
+        drawError();
+        return;
+    }
+
+    float drawWidth = 0.0f;
+    float drawHeight = 0.0f;
+    computeDrawSize(*texture, height, width, drawWidth, drawHeight);
+
+    if (separateWindow) {
+        std::string title = viewerTitle(path);
+        float posX = 48.0f + static_cast<float>(index % 4) * 24.0f;
+        float posY = 110.0f + static_cast<float>(index % 4) * 24.0f;
+        ImGui::SetNextWindowPos(ImVec2(posX, posY), ImGuiCond_FirstUseEver);
+        bool open = true;
+        ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize);
+        if (!open) {
+            visible = false;
+        }
+        ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture->id)),
+                     ImVec2(drawWidth, drawHeight));
+        ImGui::TextDisabled("%dx%d %s", texture->width, texture->height,
+                            embedded ? "embedded" : "file");
+        ImGui::Separator();
+        if (ImGui::Button("Exit")) {
+            visible = false;
+        }
+        ImGui::End();
+    } else {
+        ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture->id)),
+                     ImVec2(drawWidth, drawHeight));
+        ImGui::TextDisabled("%dx%d %s", texture->width, texture->height,
+                            embedded ? "embedded" : "file");
+    }
+}
+
+Viewer::Viewer(const char *path, float height, float width, bool separateWindow)
+    : impl_(std::make_unique<Impl>()) {
+    impl_->path = path ? path : "";
+    impl_->height = height;
+    impl_->width = width;
+    impl_->separateWindow = separateWindow;
+}
+
+Viewer::Viewer(const std::string &path, float height, float width, bool separateWindow)
+    : impl_(std::make_unique<Impl>()) {
+    impl_->path = path;
+    impl_->height = height;
+    impl_->width = width;
+    impl_->separateWindow = separateWindow;
+}
+
+Viewer::~Viewer() {
+    if (impl_ && impl_->separateWindow) {
+        unregisterViewer(this);
+    }
+}
+
+bool Viewer::load() {
+    impl_->failed = false;
+    impl_->error.clear();
+    return impl_->ensureTexture();
+}
+
+void Viewer::reload() {
+    impl_->failed = false;
+    impl_->error.clear();
+}
+
+void Viewer::show(bool visible) {
+    if (!visible) {
+        hide();
+        return;
+    }
+    impl_->visible = true;
+    if (impl_->separateWindow) {
+        registerViewer(this);
+    } else {
+        impl_->drawCurrent();
+    }
+}
+
+void Viewer::hide() {
+    impl_->visible = false;
+    if (impl_->separateWindow) {
+        unregisterViewer(this);
+    }
+}
+
+void Viewer::close() {
+    hide();
+    impl_->failed = false;
+    impl_->error.clear();
+}
+
+void Viewer::draw() {
+    impl_->drawCurrent();
+}
+
+void Viewer::setSize(float height, float width) {
+    impl_->height = height;
+    impl_->width = width;
+}
+
+bool Viewer::visible() const {
+    return impl_->visible;
+}
+
+bool Viewer::loaded() const {
+    return impl_->hasTexture;
+}
+
+bool Viewer::separateWindow() const {
+    return impl_->separateWindow;
+}
+
+const std::string &Viewer::path() const {
+    return impl_->path;
+}
+
+const char *Viewer::error() const {
+    return impl_->error.c_str();
+}
+
+}
+
+namespace ani {
+
+namespace {
+
+std::unordered_map<std::string, std::unique_ptr<image::Viewer>> &managedViewers() {
+    static auto *viewers =
+        new std::unordered_map<std::string, std::unique_ptr<image::Viewer>>();
+    return *viewers;
 }
 
 }
@@ -150,6 +460,67 @@ void resetImages() {
 #endif
 }
 
+void drawImageWindows() {
+    auto viewers = activeViewers();
+    for (image::Viewer *viewer : viewers) {
+        if (viewer && viewer->visible()) {
+            viewer->draw();
+        }
+    }
+    auto &active = activeViewers();
+    active.erase(std::remove_if(active.begin(), active.end(),
+                                [](image::Viewer *viewer) {
+                                    return !viewer || !viewer->visible();
+                                }),
+                 active.end());
+}
+
+}
+
+void showImage(const char *path, float height, float width, bool separateWindow) {
+    std::string key = path ? path : "";
+    auto &viewers = ani::managedViewers();
+    auto found = viewers.find(key);
+    if (found != viewers.end() && found->second->separateWindow() != separateWindow) {
+        viewers.erase(found);
+        found = viewers.end();
+    }
+    if (found == viewers.end()) {
+        found = viewers
+                    .emplace(key, std::make_unique<ani::image::Viewer>(
+                                      key, height, width, separateWindow))
+                    .first;
+    } else {
+        found->second->setSize(height, width);
+    }
+    found->second->show(true);
+}
+
+void hideImage(const char *path) {
+    if (!path) {
+        return;
+    }
+    auto &viewers = ani::managedViewers();
+    auto found = viewers.find(path);
+    if (found != viewers.end()) {
+        found->second->hide();
+    }
+}
+
+void closeImage(const char *path) {
+    if (!path) {
+        return;
+    }
+    ani::managedViewers().erase(path);
+}
+
+bool imageVisible(const char *path) {
+    if (!path) {
+        return false;
+    }
+    auto &viewers = ani::managedViewers();
+    auto found = viewers.find(path);
+    return found != viewers.end() && found->second->visible();
 }
 
 #ifndef ANI_HAS_EMBEDDED_IMAGES
@@ -163,97 +534,3 @@ const Image *imageList(size_t &count) {
 }
 }
 #endif
-
-void showImage(const char *path, float height, float width) {
-    const char *name = ani::baseName(path);
-    std::string title = "Image ";
-    title += name;
-    size_t index = 0;
-    bool embedded = false;
-    ani::Texture *texture = nullptr;
-
-#if defined(ANI_HAS_EMBEDDED_IMAGES)
-    const ani::embedded::Image *image = ani::embedded::findImage(path);
-    if (!image) {
-        ani::showMessage("not embedded", path ? path : "");
-        return;
-    }
-    texture = ani::loadTexture(*image);
-    if (!texture) {
-        ani::showMessage("cannot decode", ani::baseName(image->path));
-        return;
-    }
-    title = "Image ";
-    title += ani::baseName(image->path);
-    size_t count = 0;
-    const ani::embedded::Image *list = ani::embedded::imageList(count);
-    for (size_t i = 0; i < count; ++i) {
-        if (&list[i] == image) {
-            index = i;
-            break;
-        }
-    }
-    embedded = true;
-#else
-    if (!path || !*path) {
-        ani::showMessage("not found", name);
-        return;
-    }
-    std::FILE *file = std::fopen(path, "rb");
-    if (!file) {
-        ani::showMessage("not found", name);
-        return;
-    }
-    std::fclose(file);
-    texture = ani::loadFileTexture(path);
-    if (!texture) {
-        ani::showMessage("cannot decode", name);
-        return;
-    }
-    index = ani::runtimeIndex(path);
-#endif
-
-    float draw_width = width;
-    float draw_height = height;
-    if (draw_width <= 0.0f && draw_height <= 0.0f) {
-        draw_width = static_cast<float>(texture->width);
-        draw_height = static_cast<float>(texture->height);
-    } else if (draw_width <= 0.0f) {
-        draw_width = draw_height * static_cast<float>(texture->width) /
-                     static_cast<float>(texture->height);
-    } else if (draw_height <= 0.0f) {
-        draw_height = draw_width * static_cast<float>(texture->height) /
-                      static_cast<float>(texture->width);
-    }
-    if (draw_width < 1.0f) {
-        draw_width = 1.0f;
-    }
-    if (draw_height < 1.0f) {
-        draw_height = 1.0f;
-    }
-
-    ImGuiIO &io = ImGui::GetIO();
-    float cell_width = draw_width + 16.0f;
-    float cell_height = draw_height + 72.0f;
-    int columns = static_cast<int>((io.DisplaySize.x - 48.0f) / cell_width);
-    if (columns < 1) {
-        columns = 1;
-    }
-    int column = static_cast<int>(index) % columns;
-    int row = static_cast<int>(index) / columns;
-    float pos_x = io.DisplaySize.x - 24.0f - draw_width - static_cast<float>(column) * cell_width;
-    if (pos_x < 24.0f) {
-        pos_x = 24.0f;
-    }
-    float pos_y = 110.0f + static_cast<float>(row) * cell_height;
-    if (pos_y + draw_height > io.DisplaySize.y - 24.0f) {
-        pos_y = ImMax(24.0f, io.DisplaySize.y - draw_height - 24.0f);
-    }
-    ImGui::SetNextWindowPos(ImVec2(pos_x, pos_y), ImGuiCond_FirstUseEver);
-    ImGui::Begin(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture->id)),
-                 ImVec2(draw_width, draw_height));
-    ImGui::TextDisabled("%dx%d %s", texture->width, texture->height,
-                        embedded ? "embedded" : "file");
-    ImGui::End();
-}

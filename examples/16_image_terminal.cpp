@@ -5,16 +5,17 @@
  */
 
 #include <cstdio>
+#include <memory>
 #include <string>
 
 #include "ani/ani.h"
 
-static bool s_show_png = true;
-static bool s_show_jpg = true;
+static bool s_inline_png = true;
 static bool s_announced = false;
 static char s_send[128] = "hello from the terminal";
 static std::string s_last_line;
 static int s_line_count = 0;
+static std::unique_ptr<ani::image::Viewer> s_viewer;
 
 void ui_main() {
     if (!s_announced) {
@@ -33,20 +34,42 @@ void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(40, 110), ImGuiCond_FirstUseEver);
     ImGui::Begin("Image + terminal");
 
-    ImGui::Text("PNG and JPG are embedded at build time.");
-    ImGui::TextDisabled("showImage() never opens the file at runtime.");
-    ImGui::Checkbox("PNG", &s_show_png);
+    ImGui::Text("PNG and JPG are embedded at build time (runtime files in AIDE).");
+    ImGui::TextDisabled("Inline images draw inside this window; separate windows stay open.");
+    ImGui::Checkbox("Inline PNG", &s_inline_png);
     ImGui::SameLine();
-    ImGui::Checkbox("JPG", &s_show_jpg);
-    ImGui::SameLine();
-    if (ImGui::Button("Show both")) {
-        s_show_png = true;
-        s_show_jpg = true;
+    if (ImGui::Button("Open separate JPG")) {
+        showImage("sample.jpg", 160.0f, 0.0f, true);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Hide")) {
-        s_show_png = false;
-        s_show_jpg = false;
+    if (ImGui::Button("Close separate JPG")) {
+        closeImage("sample.jpg");
+    }
+    if (s_inline_png) {
+        showImage("sample.png", 160.0f, 0.0f, false);
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Class-based image::Viewer");
+    if (ImGui::Button("Open viewer")) {
+        if (!s_viewer) {
+            s_viewer = std::make_unique<ani::image::Viewer>("sample.png", 120.0f, 0.0f,
+                                                            true);
+        }
+        s_viewer->show();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Show(false)")) {
+        if (s_viewer) {
+            s_viewer->show(false);
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Close viewer")) {
+        if (s_viewer) {
+            s_viewer->close();
+            s_viewer.reset();
+        }
     }
 
     ImGui::Separator();
@@ -90,11 +113,4 @@ void ui_main() {
         ani::requestExit();
     }
     ImGui::End();
-
-    if (s_show_png) {
-        showImage("sample.png", 160.0f, 0.0f);
-    }
-    if (s_show_jpg) {
-        showImage("sample.jpg", 160.0f, 0.0f);
-    }
 }

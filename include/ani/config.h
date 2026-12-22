@@ -11,5 +11,9 @@
 #include <nlohmann/json.hpp>
 
 void saveConfig(const nlohmann::json &data, bool encrypted = false);
-nlohmann::json loadConfig();
+void saveConfig(const nlohmann::json &data, const char *path, const char *password);
+void saveConfig(const nlohmann::json &data, const std::string &path,
+                const char *password);
+nlohmann::json loadConfig(const char *password = nullptr,
+                          const std::string &path = std::string());
 std::string configPath();

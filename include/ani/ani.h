@@ -26,3 +26,4 @@
 #include "ani/memory.h"
 #include "ani/terminal.h"
 #include "ani/images.h"
+#include "ani/video.h"

@@ -81,9 +81,25 @@ struct Image {
 };
 const Image *findImage(const char *path);
 const Image *imageList(size_t &count);
+
+struct Video {
+    const char *path;
+    const unsigned char *data;
+    size_t size;
+};
+const Video *findVideo(const char *path);
+const Video *videoList(size_t &count);
 }
 
 void resetImages();
+#ifdef ANI_FEATURE_IMAGES
+void drawImageWindows();
+#endif
+
+void resetVideos();
+#ifdef ANI_FEATURE_VIDEO
+void drawVideoWindows();
+#endif
 
 std::string executableDir();
 std::string configFilePath();
