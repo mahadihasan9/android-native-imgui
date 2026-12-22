@@ -27,20 +27,20 @@ LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/ani/log.cpp \
     $(PROJECT_ROOT)/src/ani/terminal.cpp \
     $(PROJECT_ROOT)/src/ani/images.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_draw.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_tables.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_widgets.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_demo.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/backends/imgui_impl_opengl3.cpp
+    $(PROJECT_ROOT)/core/imgui/imgui.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_draw.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_tables.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_widgets.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_demo.cpp \
+    $(PROJECT_ROOT)/core/imgui/backends/imgui_impl_opengl3.cpp
 
 LOCAL_C_INCLUDES := \
     $(PROJECT_ROOT)/include \
     $(PROJECT_ROOT)/src \
-    $(PROJECT_ROOT)/third_party/imgui \
-    $(PROJECT_ROOT)/third_party/imgui/backends \
-    $(PROJECT_ROOT)/third_party/native_surface \
-    $(PROJECT_ROOT)/third_party/stb
+    $(PROJECT_ROOT)/core/imgui \
+    $(PROJECT_ROOT)/core/imgui/backends \
+    $(PROJECT_ROOT)/core/native_surface \
+    $(PROJECT_ROOT)/core/stb
 
 LOCAL_CPPFLAGS := \
     -O2 \

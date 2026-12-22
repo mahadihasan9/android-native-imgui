@@ -37,22 +37,22 @@ LOCAL_SRC_FILES := \
     $(if $(filter log,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/log.cpp) \
     $(if $(filter terminal,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/terminal.cpp) \
     $(if $(filter images,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/images.cpp) \
-    $(PROJECT_ROOT)/third_party/imgui/imgui.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_draw.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_tables.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_widgets.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/imgui_demo.cpp \
-    $(PROJECT_ROOT)/third_party/imgui/backends/imgui_impl_opengl3.cpp
+    $(PROJECT_ROOT)/core/imgui/imgui.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_draw.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_tables.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_widgets.cpp \
+    $(PROJECT_ROOT)/core/imgui/imgui_demo.cpp \
+    $(PROJECT_ROOT)/core/imgui/backends/imgui_impl_opengl3.cpp
 
 LOCAL_SRC_FILES += $(foreach lib,$(filter $(ANI_LIBRARY_IDS),$(ANI_FEATURES)),$(ANI_LIB_$(lib)_SOURCES))
 
 LOCAL_C_INCLUDES := \
     $(PROJECT_ROOT)/include \
     $(PROJECT_ROOT)/src \
-    $(PROJECT_ROOT)/third_party/imgui \
-    $(PROJECT_ROOT)/third_party/imgui/backends \
-    $(PROJECT_ROOT)/third_party/native_surface \
-    $(PROJECT_ROOT)/third_party/stb
+    $(PROJECT_ROOT)/core/imgui \
+    $(PROJECT_ROOT)/core/imgui/backends \
+    $(PROJECT_ROOT)/core/native_surface \
+    $(PROJECT_ROOT)/core/stb
 
 LOCAL_C_INCLUDES += $(foreach lib,$(filter $(ANI_LIBRARY_IDS),$(ANI_FEATURES)),$(ANI_LIB_$(lib)_INCLUDES))
 

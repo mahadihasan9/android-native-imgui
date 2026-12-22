@@ -10,6 +10,7 @@
 #include <string>
 
 #include "KittyMemoryEx/KittyMemoryMgr.hpp"
+#include "unityscan/unityscan.h"
 
 namespace KittyMemoryEx {
 KittyMemoryMgr &mem();

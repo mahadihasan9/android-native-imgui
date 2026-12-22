@@ -1,0 +1,9 @@
+name=Unity Scan
+compile=source-glob
+kind=library
+path=libs/unityscan
+sources=unityscan.cpp
+includes=libs/unityscan/include
+depends=kittymemoryex
+header=libs/unityscan/include/unityscan/unityscan.h
+notes=Unity IL2CPP heap scanner: finds Il2CppClass and object pointers by class name through KittyMemoryEx.

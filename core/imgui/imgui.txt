@@ -1,6 +1,6 @@
 name=Dear ImGui
 compile=built-in
 kind=base
-path=third_party/imgui
+path=core/imgui
 sources=imgui.cpp,imgui_draw.cpp,imgui_tables.cpp,imgui_widgets.cpp,imgui_demo.cpp,backends/imgui_impl_opengl3.cpp
 notes=Base GUI library. Not a library entry. Built directly into ani_core.

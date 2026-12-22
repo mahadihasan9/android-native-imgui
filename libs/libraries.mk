@@ -11,6 +11,7 @@ ANI_LIBRARY_IDS += keystone
 ANI_LIBRARY_IDS += kittymemoryex
 ANI_LIBRARY_IDS += nlohmann
 ANI_LIBRARY_IDS += simplemath
+ANI_LIBRARY_IDS += unityscan
 
 ANI_LIB_http_KIND := built-in
 ANI_LIB_http_SOURCES :=
@@ -64,3 +65,10 @@ ANI_LIB_simplemath_INCLUDES :=
 ANI_LIB_simplemath_LDLIBS :=
 ANI_LIB_simplemath_SOURCES += $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp
 ANI_LIB_simplemath_INCLUDES += $(PROJECT_ROOT)/libs/simplemath/include
+
+ANI_LIB_unityscan_KIND := source-glob
+ANI_LIB_unityscan_SOURCES :=
+ANI_LIB_unityscan_INCLUDES :=
+ANI_LIB_unityscan_LDLIBS :=
+ANI_LIB_unityscan_SOURCES += $(PROJECT_ROOT)/libs/unityscan/unityscan.cpp
+ANI_LIB_unityscan_INCLUDES += $(PROJECT_ROOT)/libs/unityscan/include

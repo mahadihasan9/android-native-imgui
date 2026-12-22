@@ -55,6 +55,7 @@ about 60 times per second. Everything else is optional.
 | nlohmann/json | JSON config and API bodies |
 | mbedTLS | HTTPS with certificate verification |
 | KittyMemoryEx + Keystone | Runtime memory patches and assembly |
+| Unity Scan (`unityscan`) | External Unity IL2CPP class and object heap scanner |
 | imgui-notify + imgui-toggle | Toasts and animated toggles |
 | stb_image | PNG/JPEG decoding from embedded bytes |
 
@@ -87,8 +88,8 @@ Python 3 is also required. Both CMake and ndk-build run
 follow the local `#include` graph, and compile only the engine features and
 libraries that source actually reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips config, HTTP/mbedTLS, KittyMemoryEx,
-Keystone, terminal, logging and images; including `ani/ani.h` still selects
-everything for compatibility.
+Keystone, `unityscan`, terminal, logging and images; including `ani/ani.h`
+still selects everything for compatibility.
 
 Create a new workspace file or AIDE project with an Exit button already wired:
 
@@ -252,7 +253,7 @@ feature header it needs to keep compile times down:
 | `ani/config.h` | `saveConfig`, `loadConfig`, `configPath` | `nlohmann/json.hpp` |
 | `ani/http.h` | `ani::http` request/response API | `nlohmann/json.hpp`, `<map>`, `<string>` |
 | `ani/net.h` | compatibility wrapper for the HTTP API | `ani/http.h` |
-| `ani/memory.h` | `KittyMemoryEx` helpers | `KittyMemoryMgr.hpp` |
+| `ani/memory.h` | `KittyMemoryEx` helpers and `unityscan` | `KittyMemoryMgr.hpp`, `unityscan/unityscan.h` |
 | `ani/terminal.h` | terminal input/output helpers | `<string>` |
 | `ani/images.h` | `showImage()` | nothing |
 
@@ -862,6 +863,146 @@ symbols (for example `!@#$%^&*()` and `_+{}`). Function keys and arbitrary
 international layouts are not mapped. Known limits: no cursor-drag selection,
 no clipboard, no IME composition.
 
+### 5.12 Unity IL2CPP heap scanner (`unityscan`)
+
+`ani/memory.h` includes the in-tree `unityscan` library (metadata in
+`libs/unityscan/unityscan.txt`, dependency `kittymemoryex`). It is an external
+scanner for Unity IL2CPP games on rooted devices. It resolves a class name to
+its `Il2CppClass*` and scans readable/writable heap mappings for live objects
+whose first pointer is that class pointer.
+
+```cpp
+#include "ani/memory.h"
+```
+
+#### How the scan works
+
+1. Read every readable `global-metadata.dat` mapping and collect the addresses
+   of exact NUL-terminated class-name strings.
+2. Scan writable heap mappings for a pointer to that string. A hit at `A` is a
+   candidate `Il2CppClass*` at `A - 0x10`; `unityscan` validates `name`,
+   `namespaze`, the `byval_arg`/`this_arg` type words (`0x12` = class) and the
+   `image` pointer.
+3. Scan writable heap mappings for the class pointer. A hit is an object
+   pointer whose first qword is the class pointer. `unityscan` also rejects
+   candidates with a non-zero object monitor at `+0x8` and calls the optional
+   `validate` callback.
+4. Read static fields from `ClassInfo::staticFields + offset`; read instance
+   fields from `object + offset`.
+
+Class and object addresses are only valid for the current launch. Call
+`findClass()` once and cache its result, then reuse `ClassInfo::klass` with
+`findObjects(klass, ...)` instead of repeating the class lookup. Full heap
+scans can take hundreds of milliseconds, so run them on a button or a timer,
+not every frame.
+
+#### `ClassInfo` and `Scanner`
+
+| Member | Meaning |
+| --- | --- |
+| `klass` | `Il2CppClass*` |
+| `image` | assembly image pointer |
+| `parent`, `parentName` | parent class pointer and name |
+| `staticFields` | static field block; add the field offset from `dump.cs` |
+| `instanceSize` | object size in bytes |
+| `name`, `nameSpace` | class name and namespace |
+
+| Function | Purpose |
+| --- | --- |
+| `Scanner(memory, pid)` | create a scanner and load `/proc/<pid>/maps` |
+| `valid()` | true when the process and maps are usable |
+| `pid()` | scanned process id |
+| `refresh()` | reload memory maps (for example after a scene/match change) |
+| `findClass(name, nameSpace = "")` | resolve a class name to `ClassInfo` |
+| `findObjects(name, nameSpace = "", validate = {})` | find class then return object pointers |
+| `findObjects(klass, validate = {})` | return object pointers for a cached class pointer |
+| `findObject(...)` | first matching object pointer, or `0` |
+| `findMetadataStrings(name)` | raw addresses of the class-name string in metadata |
+| `read<T>(address, fallback = T{})` | read a value; returns `fallback` on failure |
+| `readValue<T>(address, value)` | read into `value`; returns success as `bool` |
+| `write<T>(address, value)` | write a value; returns success as `bool` |
+| `readableAddr(address)` | true when `address` is inside a readable mapping |
+
+Free functions `unityscan::findClass(memory, pid, name, nameSpace)`,
+`unityscan::findObjects(...)` and `unityscan::findObject(...)` create a temporary
+`Scanner` for one call.
+
+#### Complete example
+
+The example below attaches to an external game process, reads the static
+`Variables.playerMoney` field, and counts objects of class `AI` when you press
+**Scan**:
+
+```cpp
+#include "ani/ui.h"
+#include "ani/memory.h"
+
+static KittyMemoryMgr s_mem;
+static unityscan::Scanner *s_scanner = nullptr;
+static bool s_attached = false;
+
+static void attachGame() {
+    pid_t pid = KittyMemoryEx::getProcessID("com.example.unitygame");
+    if (pid <= 0) return;
+    if (!s_mem.initialize(pid, EK_MEM_OP_SYSCALL, true)) return;
+    s_scanner = new unityscan::Scanner(s_mem, pid);
+    s_attached = s_scanner->valid();
+}
+
+void ui_main() {
+    if (!s_attached) attachGame();
+
+    ImGui::Begin("unityscan demo");
+    if (!s_attached || !s_scanner) {
+        ImGui::Text("Game not attached");
+        ImGui::End();
+        return;
+    }
+
+    static int money = 0;
+    if (ImGui::Button("Scan")) {
+        unityscan::ClassInfo vars = s_scanner->findClass("Variables");
+        if (vars.staticFields) {
+            money = s_scanner->read<int>(vars.staticFields + 0xC);
+        }
+
+        unityscan::ClassInfo ai = s_scanner->findClass("AI");
+        std::vector<uintptr_t> objects = s_scanner->findObjects(ai.klass);
+        ImGui::Text("AI objects: %zu", objects.size());
+    }
+    ImGui::Text("money: %d", money);
+    if (ImGui::Button("Exit")) ani::requestExit();
+    ImGui::End();
+}
+```
+
+For a gameplay-valid count, pass a `validate` callback and inspect fields with
+`read<T>()`. For example, a filter for hostile, spawned, alive `AI` objects
+reads `spawned` (bool), `factionNum` (int; `1` is friendly, `2`/`3` are hostile)
+and `CharacterDamage.hitPoints` (float). Some games also expose an
+`NPCRegistry.Npcs` `List<AI>` whose `_size` is the game's own NPC count. A player
+object can own an `AI` component too, so exclude the player component when
+counting enemies.
+
+#### Limits
+
+- **Unity IL2CPP only.** The `Il2CppClass` layout is specific to IL2CPP; Mono
+  Unity, Unreal and other engines need different logic.
+- **Root required.** Reading another process's maps and memory needs root or
+  equivalent ptrace permissions.
+- **Class must be loaded.** A class pointer can be found only after the game
+  has loaded its metadata; object instances exist only while the object is
+  alive in memory. A main menu may have the class but zero live instances.
+- **Static classes have no instances.** Use `ClassInfo::staticFields + offset`;
+  `findObjects()` on a static class returns nothing.
+- **Possible false positives.** Heap scanning matches pointers by value; use
+  `validate` and field sanity checks for reliable object lists.
+- **Per-launch addresses.** ASLR changes addresses after every game launch;
+  re-run `findClass()`/`findObjects()` and do not hard-code them.
+- **No method calls or transforms.** External scanning can read and write
+  fields but cannot call Unity methods such as `Transform.get_position`; use an
+  in-process helper or reverse-engineered field offsets when you need that.
+
 ---
 
 ## 6. Terminal input, output and logs
@@ -1094,7 +1235,7 @@ the Android system CA store. Use the CMake build when you need embedded image
 bytes or the portable Mozilla CA bundle. Ready-made AIDE projects for all
 examples live in `AIDE/jni/example/`; see [AIDE/README.md](AIDE/README.md).
 
-Both CMake and AIDE Plus builds compile the same `third_party/native_surface`
+Both CMake and AIDE Plus builds compile the same `core/native_surface`
 sources, so runtime `libgui` probing for Android 5–17 (including Android 16 QPR
 and Android 17 `mirrorSurface` 3-arg and `createSurface` const-ref symbols) is
 available in AIDE builds too. The AIDE module binary was verified on rooted
@@ -1605,6 +1746,11 @@ shows a `simplemath::sum()` line.
 - `libs/simplemath` — the small demo library used by example 18: one header under
   `include/simplemath/`, one `.cpp` and `simplemath.txt` metadata, wired into
   both CMake and AIDE Plus through the generated files.
+- `libs/unityscan` — source-glob Unity IL2CPP heap scanner with public header
+  under `include/unityscan/`, implementation `unityscan.cpp` and
+  `depends=kittymemoryex`. It is documented in
+  [section 5.12](#512-unity-il2cpp-heap-scanner-unityscan) and has no standalone
+  example file under `examples/`.
 
 ---
 
@@ -1950,7 +2096,7 @@ android-native-imgui/
     config.h                  JSON config save/load/path API
     http.h                    HTTP/HTTPS client API
     net.h                     compatibility wrapper including http.h
-    memory.h                  KittyMemoryEx helper API
+    memory.h                  KittyMemoryEx helper API and unityscan include
     terminal.h                stdin/stdout helpers API
     images.h                  showImage() declaration
   src/
@@ -1968,7 +2114,7 @@ android-native-imgui/
       images.cpp              embedded/runtime image decode and GL textures
       log.cpp                 LOGI/LOGW/LOGE/LOGD
       internal.h              engine-private declarations
-  third_party/
+  core/
     imgui/                    Dear ImGui 1.93
     stb/                      stb_image
     native_surface/           ANativeWindowCreator
@@ -1985,6 +2131,7 @@ android-native-imgui/
     nlohmann/                  JSON
     http/                      metadata for the built-in HTTP layer
     simplemath/                demo library used by example 18
+    unityscan/                 Unity IL2CPP class/object scanner (depends=kittymemoryex)
   workspace/
     main.cpp                  toggle + notify workspace
     tmp.cpp                   pure ImGui scratch workspace

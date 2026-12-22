@@ -68,7 +68,7 @@ else
 fi
 
 ani_section "Libraries"
-for file in "$ROOT"/third_party/*/*.txt "$ROOT"/libs/*/*.txt; do
+for file in "$ROOT"/core/*/*.txt "$ROOT"/libs/*/*.txt; do
     [ -f "$file" ] || continue
     grep -q '^name=' "$file" || continue
     name="$(meta_value "$file" name)"
@@ -119,10 +119,10 @@ check_file "keystone x86" "libs/keystone/libs-android/x86/libkeystone.a"
 check_file "keystone x86_64" "libs/keystone/libs-android/x86_64/libkeystone.a"
 
 ani_section "Compile rules"
-check_file "imgui" "third_party/imgui/imgui.cpp"
-check_file "imgui opengl3 backend" "third_party/imgui/backends/imgui_impl_opengl3.cpp"
-check_file "native surface" "third_party/native_surface/ANativeWindowCreator.h"
-check_file "android version support" "third_party/native_surface/AndroidVersionSupport.h"
+check_file "imgui" "core/imgui/imgui.cpp"
+check_file "imgui opengl3 backend" "core/imgui/backends/imgui_impl_opengl3.cpp"
+check_file "native surface" "core/native_surface/ANativeWindowCreator.h"
+check_file "android version support" "core/native_surface/AndroidVersionSupport.h"
 check_file "kittymemoryex" "libs/kittymemoryex/KittyMemoryEx/KittyMemoryMgr.hpp"
 check_file "keystone" "libs/keystone/include/keystone/keystone.h"
 check_file "imgui notify" "libs/imgui-notify/imgui_notify.h"
@@ -176,7 +176,7 @@ probe_features "ui.h selection" "imgui_notify imgui_toggle" "ani/ui.h"
 probe_features "log.h selection" "imgui_notify imgui_toggle log" "ani/log.h"
 probe_features "config.h selection" "config imgui_notify imgui_toggle nlohmann" "ani/config.h"
 probe_features "http.h selection" "http imgui_notify imgui_toggle mbedtls nlohmann" "ani/http.h"
-probe_features "memory.h selection" "imgui_notify imgui_toggle keystone kittymemoryex memory" "ani/memory.h"
+probe_features "memory.h selection" "imgui_notify imgui_toggle keystone kittymemoryex memory unityscan" "ani/memory.h"
 probe_features "terminal.h selection" "imgui_notify imgui_toggle terminal" "ani/terminal.h"
 probe_features "images.h selection" "images imgui_notify imgui_toggle" "ani/images.h"
 probe_features "json header selection" "imgui_notify imgui_toggle nlohmann" "nlohmann/json.hpp"

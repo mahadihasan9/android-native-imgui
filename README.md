@@ -73,7 +73,7 @@ your frame.
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
 | **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG embedded at build time (CMake) or loaded from runtime file paths (AIDE) |
-| **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx and the Keystone assembler | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
+| **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 Feature selection follows each source's include graph (see
 [Libraries](#libraries)). The executable is PIE with a static C++ runtime and
@@ -725,6 +725,15 @@ Assembly helpers use the prebuilt Keystone archive and headers in
 `libs/keystone`. Both CMake and AIDE link the archive for the target ABI, so
 `patchWithAsm()` works out of the box.
 
+`ani/memory.h` also includes `unityscan`, an external Unity IL2CPP heap scanner
+for rooted devices. It resolves a class name to an `Il2CppClass*` through
+`global-metadata.dat`, then scans writable heap maps for object pointers that
+start with that class pointer. `unityscan::Scanner` provides `findClass()`,
+`findObjects()`, `findObject()`, `read<T>()`, `readValue()`, `write()` and
+`refresh()`. See
+[docs.md, section 5.12](docs.md#512-unity-il2cpp-heap-scanner-unityscan) for the
+API table, a complete example and limits.
+
 ### Keyboard
 
 Tapping directly inside a text field opens the on-screen keyboard at the bottom
@@ -928,7 +937,7 @@ the embedded samples. Run it from an interactive shell to see the terminal side.
 
 ## Libraries
 
-Vendored sources live in `libs/` and `third_party/`. Libraries have a `.txt`
+Vendored sources live in `libs/` and `core/`. Libraries have a `.txt`
 metadata file with their path, build rule, include directories and dependencies.
 `libs/simplemath/simplemath.txt` is the complete in-tree example. Metadata has
 no Git repository, branch, commit or auto-update fields. `make check` prints
@@ -957,9 +966,9 @@ Removing a library that another library depends on is refused.
 
 | Library | Location | Build rule |
 | --- | --- | --- |
-| Dear ImGui | `third_party/imgui` | built into the engine |
-| stb_image | `third_party/stb` | header only |
-| native surface | `third_party/native_surface` | built into the engine |
+| Dear ImGui | `core/imgui` | built into the engine |
+| stb_image | `core/stb` | header only |
+| native surface | `core/native_surface` | built into the engine |
 | KittyMemoryEx | `libs/kittymemoryex` | source glob, depends on Keystone |
 | Keystone | `libs/keystone` | prebuilt archives + public headers |
 | mbedTLS | `libs/mbedtls` | static source build (2.28.10) |
@@ -968,14 +977,15 @@ Removing a library that another library depends on is refused.
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | Simple Math (`simplemath`) | `libs/simplemath` | source glob + public header, demo for example 18 |
+| Unity Scan (`unityscan`) | `libs/unityscan` | source glob, depends on KittyMemoryEx |
 
 A source that includes `nlohmann/json.hpp` directly gets only the header-only
 nlohmann include root; including `ani/config.h` selects nlohmann plus
 `config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
-and nlohmann; including `ani/memory.h` selects KittyMemoryEx and Keystone;
-including `simplemath/simplemath.h` selects `simplemath.cpp`. The step-by-step
-library workflow (metadata, `install.sh`/`remove.sh` and verify) is in
-**[docs.md, section 12](docs.md#12-add-a-new-library)**.
+and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
+`unityscan`; including `simplemath/simplemath.h` selects `simplemath.cpp`. The
+step-by-step library workflow (metadata, `install.sh`/`remove.sh` and verify)
+is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
 ### Common library mistakes
 
@@ -1110,7 +1120,7 @@ The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
 CMake uses C++20. Shared sources are kept compatible with both standards.
 
 Android 17 support is included in the AIDE build because it compiles the same
-`third_party/native_surface/ANativeWindowCreator.h` and
+`core/native_surface/ANativeWindowCreator.h` and
 `AndroidVersionSupport.h` as CMake. Runtime `libgui` probing handles Android 16
 QPR and Android 17 (`mirrorSurface` 3-arg and `createSurface` const-ref
 `LayerMetadata`) with no AIDE-specific source changes. The AIDE module binary

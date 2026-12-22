@@ -161,8 +161,9 @@ closes over `depends=` metadata. In the make module:
   `nlohmann/json.hpp` consumers.
 - `ani/http.h` (or `ani/net.h`) adds `net.cpp`, mbedTLS sources/include and
   nlohmann include.
-- `ani/memory.h` adds `memory.cpp`, KittyMemoryEx sources/include and the
-  Keystone headers/archive.
+- `ani/memory.h` adds `memory.cpp`, KittyMemoryEx sources/include, `unityscan`
+  sources/include (through its `depends=kittymemoryex`) and the Keystone
+  headers/archive.
 - `ani/images.h` adds `images.cpp` and `-DANI_FEATURE_IMAGES` (still runtime
   files in AIDE; no embed step).
 - `ani/ani.h` includes every feature header, so it selects all of the above
@@ -268,12 +269,12 @@ printf 'admin\n' | su -c ./android-native-imgui
 
 ## Android 17 support
 
-The AIDE module compiles the same shared `third_party/native_surface` sources
+The AIDE module compiles the same shared `core/native_surface` sources
 as CMake, including `ANativeWindowCreator.h` and `AndroidVersionSupport.h`.
 Runtime Android version detection and `libgui` symbol probing for Android 16
 QPR and Android 17 (`mirrorSurface` 3-arg, `createSurface` const-ref
 `LayerMetadata`) therefore work in AIDE Plus builds with no extra flags or
-source files. Keep `$(PROJECT_ROOT)/third_party/native_surface` in
+source files. Keep `$(PROJECT_ROOT)/core/native_surface` in
 `LOCAL_C_INCLUDES` and rerun `./scripts/sync_aide_examples.sh` after pulling
 updates. The AIDE module binary was verified on rooted Android 17 (API 37):
 logcat showed `Android version: 17` and `mirrorSurface API arity: 3`, and the
@@ -298,7 +299,9 @@ libs/simplemath/
 the header; both CMake and AIDE compile and link the library only into
 executables whose include graph reaches that header (including transitive
 `depends=` chains). The ready-to-open AIDE project for the example is
-`AIDE/jni/example/18_simple_library`.
+`AIDE/jni/example/18_simple_library`. `libs/unityscan` is a larger in-tree
+example: it has its own `include/unityscan/unityscan.h`, `unityscan.cpp` and
+`depends=kittymemoryex`; `ani/memory.h` includes its public header.
 
 To add a library the same way:
 

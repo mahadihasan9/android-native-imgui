@@ -130,6 +130,9 @@ These behaviors are implemented and verified in the current tree:
   runtime PNG/JPEG files via stb_image.
 - Library wiring comes only from metadata via `libs/install.sh` /
   `libs/remove.sh`; Keystone is linked from prebuilt archives only.
+- `unityscan` (Unity IL2CPP heap scanner) is an in-tree library wired through
+  `libs/unityscan/unityscan.txt`; `ani/memory.h` includes its public header and
+  selects it with KittyMemoryEx.
 
 ### 0.6 Hard rules and invariants
 
@@ -253,7 +256,7 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   `su -c`. Tested with workspace, example and Sniper 3D targets, including
   auto-build of a missing output.
 - `make check` reports ready and prints the auto-detected NDK path; last run
-  passed 91/91 checks.
+  passed 92/92 checks.
 - Selective feature compilation works in CMake and AIDE/ndk-build:
   `scripts/features.py` tokenizes the include graph, a UI-only build compiles
   base engine + ImGui + toggle/notify without config/HTTP/mbedTLS/memory/log/
@@ -263,6 +266,11 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
 - Prebuilt Keystone archives for all four ABIs and public headers live in
   `libs/keystone`; both CMake and AIDE link them directly (only for targets
   selecting memory/Keystone) with no Keystone source compile.
+- In-tree Unity IL2CPP heap scanner `unityscan` is wired as a source-glob
+  library with `depends=kittymemoryex`; `ani/memory.h` includes
+  `unityscan/unityscan.h` and feature selection includes the `unityscan` token.
+  Host verification: `make check` reports 92/92 and arm64-v8a CMake/AIDE probe
+  builds including `ani/memory.h` compile and link `unityscan.cpp`.
 - `libs/install.sh <lib>/<lib>.txt` and `libs/remove.sh <lib>` update
   `libs/libraries.cmake` and `libs/libraries.mk` automatically for main,
   workspace, CMake examples and AIDE examples.
@@ -304,6 +312,10 @@ Tested on a rooted Android 12 (API 31) device, `arm64-v8a`, 720x1612:
 - font loading with the dynamic ImGui texture API; no `ImFontAtlas::Build()`
   errors
 - `make push ABI=arm64-v8a BINARY=main` on a real adb device
+- external `unityscan` scan on a rooted Android 12 device (Unity IL2CPP game):
+  metadata string to `Il2CppClass*` resolution, class pointer validation and
+  static field reads worked; live object pointers require an active gameplay
+  scene
 
 Tested on rooted Android 17 (API 37), `arm64-v8a`: version detection, `libgui`
 probing (logcat reported `Android version: 17` and `mirrorSurface API arity: 3`),
@@ -328,6 +340,10 @@ binary.
 - On-screen keyboard limitations: no long-press repeat (except backspace), no
   cursor-drag selection, ASCII plus symbol table, no IME composition, no
   clipboard.
+- `unityscan` is an external memory scanner only: it reads/writes fields and
+  scans heap pointers, but cannot call Unity methods or read Transforms without
+  reverse-engineered offsets; addresses are per-launch and full heap scans cost
+  hundreds of milliseconds.
 
 ## 3. Repository layout
 
@@ -359,7 +375,7 @@ android-native-imgui/
     config.h                  JSON config save/load/path API
     http.h                    HTTP/HTTPS client API
     net.h                     compatibility wrapper including http.h
-    memory.h                  KittyMemoryEx helper API
+    memory.h                  KittyMemoryEx helper API and unityscan include
     terminal.h                stdin/stdout helpers API
     images.h                  showImage() declaration
 
@@ -408,7 +424,7 @@ android-native-imgui/
     preview-images.png        embedded-image example screenshot
     screenshots/              one screenshot per example
 
-  third_party/
+  core/
     imgui/                    Dear ImGui 1.93 + imgui.txt metadata
     native_surface/           ANativeWindowCreator.h (vendored, patched)
     stb/                      stb_image.h
@@ -426,6 +442,7 @@ android-native-imgui/
     mbedtls/                  mbedTLS 2.28.10 source + metadata
     http/                     metadata pointing at src/ani/net.cpp
     simplemath/               demo library for example 18
+    unityscan/                Unity IL2CPP class/object scanner (depends=kittymemoryex)
 
   scripts/
     colors.sh                 shared terminal banner/color/status helpers
@@ -800,7 +817,7 @@ log.h       (no extra includes)
 config.h    <string>, nlohmann/json.hpp
 http.h      <map>, <string>, nlohmann/json.hpp
 net.h       includes http.h (compatibility alias)
-memory.h    <cstdint>, <string>, KittyMemoryMgr.hpp
+memory.h    <cstdint>, <string>, KittyMemoryMgr.hpp, unityscan/unityscan.h
 terminal.h  <string>
 images.h    (no extra includes)
 ```
@@ -872,6 +889,63 @@ initialized once via `std::call_once` with
 `initialize(getpid(), EK_MEM_OP_SYSCALL, true)` and logged as
 `KittyMemoryEx initialized for pid <pid>`. The patch helpers call it internally.
 `MemoryPatch` itself is a global class from KittyMemoryEx, not namespaced.
+
+Unity Scan (`unityscan`, included by `ani/memory.h`):
+
+```cpp
+namespace unityscan {
+struct ClassInfo {
+  uintptr_t klass; uintptr_t image; uintptr_t parent; uintptr_t staticFields;
+  uint32_t instanceSize; std::string parentName; std::string name;
+  std::string nameSpace;
+};
+class Scanner {
+ public:
+  Scanner(const KittyMemoryMgr &memory, pid_t pid);
+  bool valid() const; pid_t pid() const; void refresh();
+  ClassInfo findClass(const std::string &name,
+                      const std::string &nameSpace = "") const;
+  std::vector<uintptr_t> findObjects(const std::string &name,
+      const std::string &nameSpace = "",
+      const std::function<bool(uintptr_t)> &validate = {}) const;
+  std::vector<uintptr_t> findObjects(uintptr_t klass,
+      const std::function<bool(uintptr_t)> &validate = {}) const;
+  uintptr_t findObject(const std::string &name,
+      const std::string &nameSpace = "",
+      const std::function<bool(uintptr_t)> &validate = {}) const;
+  std::vector<uintptr_t> findMetadataStrings(const std::string &name) const;
+  template <class T> bool readValue(uintptr_t address, T &value) const;
+  template <class T> T read(uintptr_t address, T fallback = T{}) const;
+  template <class T> bool write(uintptr_t address, const T &value) const;
+  bool readableAddr(uintptr_t address) const;
+};
+ClassInfo findClass(const KittyMemoryMgr &memory, pid_t pid,
+                    const std::string &name,
+                    const std::string &nameSpace = "");
+std::vector<uintptr_t> findObjects(const KittyMemoryMgr &memory, pid_t pid,
+    const std::string &name, const std::string &nameSpace = "",
+    const std::function<bool(uintptr_t)> &validate = {});
+std::vector<uintptr_t> findObjects(const KittyMemoryMgr &memory, pid_t pid,
+    uintptr_t klass, const std::function<bool(uintptr_t)> &validate = {});
+uintptr_t findObject(const KittyMemoryMgr &memory, pid_t pid,
+    const std::string &name, const std::string &nameSpace = "",
+    const std::function<bool(uintptr_t)> &validate = {});
+}
+```
+
+`Scanner` loads `getAllMaps(pid)` in its constructor and again on `refresh()`.
+`findClass()` scans readable `global-metadata.dat` maps for exact NUL-terminated
+class-name strings, scans writable heap maps for pointers to the string, and
+validates the candidate `Il2CppClass*` (`name`, `namespaze`, `byval_arg` and
+`this_arg` type words `0x12`, readable `image`). `findObjects()` scans writable
+heap maps for the class pointer, rejects an object whose monitor pointer at
+`+0x8` is non-zero, then calls the optional `validate` callback. Static fields
+are read from `ClassInfo::staticFields + offset`, instance fields from
+`object + offset`. Addresses are valid only for the current process launch and
+full scans are expensive; cache class pointers and scan on demand. This is an
+external reader for Unity IL2CPP games on rooted devices; it does not call Unity
+methods such as `Transform.get_position`. See `docs.md` section 5.12 for the
+complete example and limits.
 
 Terminal: `readTerminal()` uses `poll()` on stdin and only returns a complete
 line, so the render loop never blocks. `writeTerminal()` writes to stdout and
@@ -1011,7 +1085,9 @@ cd libs
 
 `install.sh` and `remove.sh` call `scripts/libraries.py` and then
 `scripts/sync_aide_examples.sh`. No manual edits to `CMakeLists.txt` or
-`AIDE/jni/Android.mk` are needed. `make check` validates metadata, paths,
+`AIDE/jni/Android.mk` are needed. `libs/unityscan` is a multi-file source-glob
+example with `depends=kittymemoryex`; `ani/memory.h` includes its public header
+so targets including that header select both libraries. `make check` validates metadata, paths,
 dependencies and generated wiring and prints host, Termux detection, tool
 versions, NDK, library status, compile-rule files, AIDE modules and readiness
 with colored output. It detects a library folder whose metadata is missing and
@@ -1187,7 +1263,7 @@ they are easy to tap. The vendored ImGui code is patched in two places:
   button size and arrow scale, while the title text keeps the normal font size.
   `TitleBarHeight` uses the same constant.
 
-`TITLE_BAR_BUTTON_SCALE` is defined once in `third_party/imgui/imgui.cpp` and is
+`TITLE_BAR_BUTTON_SCALE` is defined once in `core/imgui/imgui.cpp` and is
 used by both the title bar layout and `Begin()`. If the value changes, both
 places stay in sync automatically.
 
@@ -1211,7 +1287,7 @@ Android 16 QPR has the same major version (`16`) as the initial Android 16
 release, so selecting the symbol by version number alone is wrong. The
 `Functionals` constructor probes the three mangled symbols newest-first and
 calls the exported one with null `stopAt`/`cropBy` (see
-`third_party/native_surface/AndroidVersionSupport.h`).
+`core/native_surface/AndroidVersionSupport.h`).
 
 Android 17 also changed
 `SurfaceComposerClient::createSurface(..., const LayerMetadata&, ...)` from the
@@ -1334,6 +1410,9 @@ the public boundary.
    source.
 6. If a library folder was deleted manually, regenerate with
    `python3 scripts/libraries.py generate .` and `make check`.
+7. `libs/unityscan` (`depends=kittymemoryex`) is a working reference for a
+   local multi-file source library with a public header under
+   `libs/unityscan/include/unityscan/unityscan.h`.
 
 ### 11.6 Change docs
 

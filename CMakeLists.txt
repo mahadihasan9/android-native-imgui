@@ -91,10 +91,10 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(ANI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
-set(ANI_IMGUI "${ANI_ROOT}/third_party/imgui")
+set(ANI_IMGUI "${ANI_ROOT}/core/imgui")
 
 if(NOT EXISTS "${ANI_IMGUI}/imgui.cpp")
-    message(FATAL_ERROR "Dear ImGui is missing. Restore third_party/imgui.")
+    message(FATAL_ERROR "Dear ImGui is missing. Restore core/imgui.")
 endif()
 
 include("${ANI_ROOT}/libs/libraries.cmake")
@@ -127,8 +127,8 @@ target_include_directories(ani_embedded_images PRIVATE
     "${ANI_ROOT}/src"
     "${ANI_IMGUI}"
     "${ANI_IMGUI}/backends"
-    "${ANI_ROOT}/third_party/native_surface"
-    "${ANI_ROOT}/third_party/stb"
+    "${ANI_ROOT}/core/native_surface"
+    "${ANI_ROOT}/core/stb"
     "${ANI_ROOT}/libs/imgui-notify"
     "${ANI_ROOT}/libs/imgui-toggle"
 )
@@ -268,8 +268,8 @@ function(ani_core_for_features out_var)
             "${ANI_ROOT}/src"
             "${ANI_IMGUI}"
             "${ANI_IMGUI}/backends"
-            "${ANI_ROOT}/third_party/native_surface"
-            "${ANI_ROOT}/third_party/stb"
+            "${ANI_ROOT}/core/native_surface"
+            "${ANI_ROOT}/core/stb"
             ${_includes}
         )
         target_compile_definitions("${_target}" PUBLIC ${_defs})

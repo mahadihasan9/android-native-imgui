@@ -85,7 +85,7 @@ def scan_file(root, path, libraries, include_paths, state):
             state["libraries"].add(lib.id)
             break
 
-        if rel.startswith(("third_party/", "libs/", "build/")):
+        if rel.startswith(("core/", "libs/", "build/")):
             continue
         scan_file(root, resolved, libraries, include_paths, state)
 
@@ -96,10 +96,10 @@ def select_features(root, sources):
         root / "include",
         root / "include/ani",
         root / "src",
-        root / "third_party/imgui",
-        root / "third_party/imgui/backends",
-        root / "third_party/native_surface",
-        root / "third_party/stb",
+        root / "core/imgui",
+        root / "core/imgui/backends",
+        root / "core/native_surface",
+        root / "core/stb",
     ]
     for lib in libraries:
         for inc in lib.includes:
