@@ -6,17 +6,42 @@ if(NOT DEFINED ANI_VIDEO_DIR OR NOT DEFINED ANI_OUTPUT)
     message(FATAL_ERROR "embed_videos.cmake requires ANI_VIDEO_DIR and ANI_OUTPUT")
 endif()
 
+if(NOT DEFINED ANI_VIDEO_MAX_BYTES OR ANI_VIDEO_MAX_BYTES STREQUAL "")
+    set(ANI_VIDEO_MAX_BYTES 16777216)
+endif()
+
 file(GLOB ANI_VIDEO_FILES
     "${ANI_VIDEO_DIR}/*.mp4"
     "${ANI_VIDEO_DIR}/*.MP4"
 )
 list(SORT ANI_VIDEO_FILES)
 
+set(ani_signature "limit=${ANI_VIDEO_MAX_BYTES}\n")
+foreach(ani_file IN LISTS ANI_VIDEO_FILES)
+    file(SIZE "${ani_file}" ani_file_size)
+    file(TIMESTAMP "${ani_file}" ani_file_time UTC)
+    string(APPEND ani_signature "${ani_file}|${ani_file_size}|${ani_file_time}\n")
+endforeach()
+set(ani_inputs "${ANI_OUTPUT}.inputs")
+set(ani_needs_write TRUE)
+if(EXISTS "${ANI_OUTPUT}" AND EXISTS "${ani_inputs}")
+    file(READ "${ani_inputs}" ani_old_signature)
+    if(ani_old_signature STREQUAL ani_signature)
+        set(ani_needs_write FALSE)
+    endif()
+endif()
+
 set(ani_body "")
 set(ani_entries "")
 set(ani_index 0)
 
+if(ani_needs_write)
 foreach(ani_file IN LISTS ANI_VIDEO_FILES)
+    file(SIZE "${ani_file}" ani_size)
+    if(ani_size GREATER ANI_VIDEO_MAX_BYTES)
+        message(WARNING "Skipping embedded video (${ani_size} bytes > limit ${ANI_VIDEO_MAX_BYTES}): ${ani_file}. Load it as a runtime file instead.")
+        continue()
+    endif()
     file(READ "${ani_file}" ani_hex HEX)
     if(ani_hex STREQUAL "")
         set(ani_bytes "0x00")
@@ -90,3 +115,5 @@ const Video *videoList(size_t &count) {
 get_filename_component(ani_directory "${ANI_OUTPUT}" DIRECTORY)
 file(MAKE_DIRECTORY "${ani_directory}")
 file(WRITE "${ANI_OUTPUT}" "${ani_code}")
+file(WRITE "${ani_inputs}" "${ani_signature}")
+endif()

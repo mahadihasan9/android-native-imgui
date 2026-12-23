@@ -251,6 +251,8 @@ struct Viewer::Impl {
     float width = 0.0f;
     bool separateWindow = false;
     bool visible = false;
+    bool dismissed = false;
+    unsigned int lastShowFrame = 0;
     bool failed = false;
     bool hasTexture = false;
     bool embedded = false;
@@ -285,12 +287,10 @@ struct Viewer::Impl {
             bool open = true;
             ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize);
             if (!open) {
-                hideViewer();
-            }
-            ImGui::TextDisabled("%s", error.c_str());
-            ImGui::Separator();
-            if (ImGui::Button("Exit")) {
-                hideViewer();
+                visible = false;
+                dismissed = true;
+            } else {
+                ImGui::TextDisabled("%s", error.c_str());
             }
             ImGui::End();
         } else {
@@ -327,14 +327,12 @@ void Viewer::Impl::drawCurrent() {
         ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize);
         if (!open) {
             visible = false;
-        }
-        ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture->id)),
-                     ImVec2(drawWidth, drawHeight));
-        ImGui::TextDisabled("%dx%d %s", texture->width, texture->height,
-                            embedded ? "embedded" : "file");
-        ImGui::Separator();
-        if (ImGui::Button("Exit")) {
-            visible = false;
+            dismissed = true;
+        } else {
+            ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture->id)),
+                         ImVec2(drawWidth, drawHeight));
+            ImGui::TextDisabled("%dx%d %s", texture->width, texture->height,
+                                embedded ? "embedded" : "file");
         }
         ImGui::End();
     } else {
@@ -383,6 +381,14 @@ void Viewer::show(bool visible) {
         hide();
         return;
     }
+    unsigned int frame = static_cast<unsigned int>(ImGui::GetFrameCount());
+    bool consecutive = impl_->lastShowFrame != 0 && frame >= impl_->lastShowFrame &&
+                       frame - impl_->lastShowFrame <= 1;
+    impl_->lastShowFrame = frame;
+    if (impl_->dismissed && consecutive) {
+        return;
+    }
+    impl_->dismissed = false;
     impl_->visible = true;
     if (impl_->separateWindow) {
         registerViewer(this);
@@ -393,6 +399,8 @@ void Viewer::show(bool visible) {
 
 void Viewer::hide() {
     impl_->visible = false;
+    impl_->dismissed = false;
+    impl_->lastShowFrame = 0;
     if (impl_->separateWindow) {
         unregisterViewer(this);
     }

@@ -202,6 +202,9 @@ void shutdownRenderer() {
 #ifdef ANI_FEATURE_VIDEO
     resetVideos();
 #endif
+#ifdef ANI_FEATURE_AUDIO
+    resetAudios();
+#endif
     ImGui::DestroyContext();
     destroyEglContext();
     if (g_window) {
@@ -338,6 +341,9 @@ void run() {
 #endif
 #ifdef ANI_FEATURE_VIDEO
         drawVideoWindows();
+#endif
+#ifdef ANI_FEATURE_AUDIO
+        drawAudioWindows();
 #endif
         virtualKeyboard();
         ImGui::RenderNotifications();

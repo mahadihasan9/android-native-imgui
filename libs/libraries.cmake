@@ -2,6 +2,12 @@
 # islammdmahadi943@gmail.com
 # MIT License
 
+set(ANI_LIB_EXAMPLELIBS_KIND "source-glob")
+set(ANI_LIB_EXAMPLELIBS_INCLUDES "")
+list(APPEND ANI_LIB_EXAMPLELIBS_INCLUDES "${ANI_ROOT}/libs/examplelibs/include")
+set(ANI_LIB_EXAMPLELIBS_SOURCES "")
+list(APPEND ANI_LIB_EXAMPLELIBS_SOURCES "${ANI_ROOT}/libs/examplelibs/examplelibs.cpp")
+
 set(ANI_LIB_HTTP_KIND "built-in")
 set(ANI_LIB_HTTP_INCLUDES "")
 list(APPEND ANI_LIB_HTTP_INCLUDES "${ANI_ROOT}/include/ani")
@@ -52,12 +58,6 @@ list(APPEND ANI_LIB_KITTYMEMORYEX_SOURCES ${ANI_LIB_KITTYMEMORYEX_PART_0})
 set(ANI_LIB_NLOHMANN_KIND "header-only")
 set(ANI_LIB_NLOHMANN_INCLUDES "")
 list(APPEND ANI_LIB_NLOHMANN_INCLUDES "${ANI_ROOT}/libs/nlohmann")
-
-set(ANI_LIB_SIMPLEMATH_KIND "source-glob")
-set(ANI_LIB_SIMPLEMATH_INCLUDES "")
-list(APPEND ANI_LIB_SIMPLEMATH_INCLUDES "${ANI_ROOT}/libs/simplemath/include")
-set(ANI_LIB_SIMPLEMATH_SOURCES "")
-list(APPEND ANI_LIB_SIMPLEMATH_SOURCES "${ANI_ROOT}/libs/simplemath/simplemath.cpp")
 
 set(ANI_LIB_UNITYSCAN_KIND "source-glob")
 set(ANI_LIB_UNITYSCAN_INCLUDES "")

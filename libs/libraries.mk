@@ -3,6 +3,7 @@
 # MIT License
 
 ANI_LIBRARY_IDS :=
+ANI_LIBRARY_IDS += examplelibs
 ANI_LIBRARY_IDS += http
 ANI_LIBRARY_IDS += mbedtls
 ANI_LIBRARY_IDS += imgui_notify
@@ -10,8 +11,14 @@ ANI_LIBRARY_IDS += imgui_toggle
 ANI_LIBRARY_IDS += keystone
 ANI_LIBRARY_IDS += kittymemoryex
 ANI_LIBRARY_IDS += nlohmann
-ANI_LIBRARY_IDS += simplemath
 ANI_LIBRARY_IDS += unityscan
+
+ANI_LIB_examplelibs_KIND := source-glob
+ANI_LIB_examplelibs_SOURCES :=
+ANI_LIB_examplelibs_INCLUDES :=
+ANI_LIB_examplelibs_LDLIBS :=
+ANI_LIB_examplelibs_SOURCES += $(PROJECT_ROOT)/libs/examplelibs/examplelibs.cpp
+ANI_LIB_examplelibs_INCLUDES += $(PROJECT_ROOT)/libs/examplelibs/include
 
 ANI_LIB_http_KIND := built-in
 ANI_LIB_http_SOURCES :=
@@ -58,13 +65,6 @@ ANI_LIB_nlohmann_SOURCES :=
 ANI_LIB_nlohmann_INCLUDES :=
 ANI_LIB_nlohmann_LDLIBS :=
 ANI_LIB_nlohmann_INCLUDES += $(PROJECT_ROOT)/libs/nlohmann
-
-ANI_LIB_simplemath_KIND := source-glob
-ANI_LIB_simplemath_SOURCES :=
-ANI_LIB_simplemath_INCLUDES :=
-ANI_LIB_simplemath_LDLIBS :=
-ANI_LIB_simplemath_SOURCES += $(PROJECT_ROOT)/libs/simplemath/simplemath.cpp
-ANI_LIB_simplemath_INCLUDES += $(PROJECT_ROOT)/libs/simplemath/include
 
 ANI_LIB_unityscan_KIND := source-glob
 ANI_LIB_unityscan_SOURCES :=

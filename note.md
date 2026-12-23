@@ -54,7 +54,7 @@ patching and terminal helpers.
 - **Public headers are split by feature.** `include/ani/ani.h` stays the
   compatibility umbrella header; `ui.h`, `keyboard.h`, `log.h`, `config.h`,
   `http.h` (with `net.h` as compatibility alias), `memory.h`, `terminal.h` and
-  `images.h` are lightweight per-feature headers.
+  `images.h`, `video.h`, `audio.h` are lightweight per-feature headers.
 - **Keystone is prebuilt only.** Archives live at
   `libs/keystone/libs-android/<abi>/libkeystone.a` for all four ABIs.
 - **Feature compilation is selective.** `ui.h`-only code builds base engine,
@@ -114,7 +114,7 @@ These behaviors are implemented and verified in the current tree:
     `jni/<name>.cpp`, `jni/Android.mk` and `jni/Application.mk`, generated from
     the canonical AIDE files like the example projects (relative root and
     source name adjusted).
-- `make aide` shows a menu with AIDE main, every added AIDE project, and all 19
+- `make aide` shows a menu with AIDE main, every added AIDE project, and all 21
   synced AIDE examples; `ITEM=n` or `ITEM=0` works non-interactively.
 - `make push` and `make run` first show the file menu (workspace files,
   examples and the Sniper 3D mode-menu target; AIDE targets are intentionally
@@ -125,19 +125,31 @@ These behaviors are implemented and verified in the current tree:
   template has an **Exit** button calling `ani::requestExit()`.
 - Public headers are split into lightweight feature headers (`ui.h`, `keyboard.h`,
   `log.h`, `config.h`, `http.h`, `memory.h`, `terminal.h`, `images.h`,
-  `video.h`) while `ani/ani.h` remains the umbrella and `ani/net.h` aliases
-  `ani/http.h`. `showImage(path, height, width, separateWindow)` keeps default
-  inline behavior and adds persistent separate windows; CMake resolves embedded
-  bytes, AIDE loads runtime PNG/JPEG files via stb_image. `showVideo()` and
+  `video.h`, `audio.h`) while `ani/ani.h` remains the umbrella and `ani/net.h`
+  aliases `ani/http.h`. `showImage(path, height, width, separateWindow)` keeps
+  default inline behavior and adds persistent separate windows with titlebar
+  minimize/collapse and close buttons (closing hides the window even when
+  `showImage()` is called every frame); CMake resolves embedded bytes, AIDE
+  loads runtime PNG/JPEG files via stb_image. `showVideo()` and
   `ani::video::Player` decode MP4 through platform `MediaExtractor` +
   `MediaCodec` (`libmediandk`); supported audio tracks use MediaCodec + OpenSL ES
-  (`libOpenSLES`). CMake embeds `assets/videos/*.mp4`, AIDE uses runtime paths;
-  path prefixes can force runtime or embedded selection.
+  (`libOpenSLES`). CMake embeds `assets/videos/*.mp4` up to
+  `ANI_VIDEO_MAX_BYTES` (default 16 MiB; larger files are skipped with a warning
+  and loaded from runtime paths), AIDE uses runtime paths; path prefixes can
+  force runtime or embedded selection. Separate video windows also use titlebar
+  minimize/collapse and close buttons. `showAudio()` and `ani::audio::Player`
+  are a separate MP3-only helper (`audio.h`/`audio.cpp`, `libmediandk` +
+  `libOpenSLES`) with Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls plus
+  titlebar minimize/collapse and close buttons in separate mode. CMake embeds
+  `assets/audio/*.mp3` up to `ANI_AUDIO_MAX_BYTES` (default 16 MiB; larger files
+  are skipped with a warning) and extracts bytes to a temp file; runtime files
+  and `assets/audio/<basename>` also resolve, AIDE reads runtime files only.
 - Library wiring comes only from metadata via `libs/install.sh` /
   `libs/remove.sh`; Keystone is linked from prebuilt archives only.
 - `unityscan` (Unity IL2CPP heap scanner) is an in-tree library wired through
   `libs/unityscan/unityscan.txt`; `ani/memory.h` includes its public header and
-  selects it with KittyMemoryEx.
+  selects it with KittyMemoryEx. Example 21 (`examples/21_unityscan_scanner.cpp`)
+  demonstrates attaching, class lookup, object scans and field read/write.
 
 ### 0.6 Hard rules and invariants
 
@@ -252,7 +264,7 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   rejected and existing files/folders are never overwritten.
 - All workspaces, examples, synced AIDE examples and the default AIDE UI have an
   Exit button calling `ani::requestExit()`.
-- `make all` builds both workspaces and all 19 examples.
+- `make all` builds both workspaces and all 21 examples.
 - `make main` builds `android-native-imgui` and
   `android-native-imgui-tmp` (plus any added workspace files).
 - `make push` / `make run` first show a file menu like `make` (workspace,
@@ -261,11 +273,11 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   push to `/data/local/tmp/<key>` and `chmod 755`; `make run` launches with
   `su -c`. Tested with workspace, example and Sniper 3D targets, including
   auto-build of a missing output.
-- `make check` reports ready and prints the auto-detected NDK path; last run
-  passed 101/101 checks.
-- Config supports the original `saveConfig(data, bool)`/`loadConfig()` default
-  path API plus `saveConfig(data, path, NULL)` plain, `saveConfig(data, path,
-  "password")` (`ANI2`) and `loadConfig(NULL)`/`loadConfig("password", path)`.
+- `make check` reports ready and prints the auto-detected NDK path; it passes
+  all metadata, wiring, feature-selection and AIDE module checks.
+- Config supports `saveConfig(data, path, NULL)` plain, `saveConfig(data, path,
+  "password")` (`ANI2`) and `loadConfig(NULL|"password", path)`. Legacy
+  default-path boolean save/zero-argument load overloads are compatibility-only.
 - Selective feature compilation works in CMake and AIDE/ndk-build:
   `scripts/features.py` tokenizes the include graph, a UI-only build compiles
   base engine + ImGui + toggle/notify without config/HTTP/mbedTLS/memory/log/
@@ -273,23 +285,44 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   still select everything. `CMakeLists.txt` caches one core per token signature;
   `AIDE/jni/Android.mk` filters the same tokens into ndk-build variables.
 - Video feature (`ani/video.h` / `ani/ani.h`): `src/ani/video.cpp` compiles
-  `MediaExtractor` + `MediaCodec` decoding, YUV420 to RGBA conversion, GL texture
-  upload, optional MediaCodec audio decode/OpenSL ES playback, play/pause/seek and
-  audio toggles, inline and persistent separate-window modes, and
-  `assets/videos/*.mp4` embedding via `cmake/embed_videos.cmake`. Runtime files are
-  auto-detected; `file:`/`path:` and `asset:`/`embedded:` force lookup modes;
-  `showVideoFile()` forces runtime files. CMake links `mediandk` and OpenSLES;
-  AIDE adds `-lmediandk -lOpenSLES`. Context creation in `engine.cpp` calls
-  `drawImageWindows()` then `drawVideoWindows()` after `ui_main()`; shutdown
-  calls `resetVideos()`.
+  `MediaExtractor` + `MediaCodec` decoding, size-aware YUV420 to RGBA conversion
+  (capped at 1280 edge and 1280x720 pixels, two-buffer decode budget, stale-frame
+  discard), GL texture upload, optional MediaCodec audio decode/OpenSL ES
+  playback, play/pause/seek and audio toggles, inline and persistent
+  separate-window modes, and `assets/videos/*.mp4` embedding via
+  `cmake/embed_videos.cmake`. `ANI_VIDEO_MAX_BYTES` (default 16777216 = 16 MiB)
+  is a hard embed cutoff: oversized MP4s are never embedded and are skipped
+  before hex conversion with a warning, leaving them as runtime files. Runtime
+  files can exceed 16 MiB, but large/high-resolution/high-bitrate clips may
+  lag/stutter, drop frames, exhaust decoder/memory resources or fail to
+  open/render on weaker devices; the 1280-edge / 1280x720 cap only limits
+  converted output frames. Keep runtime clips moderate for reliable playback.
+  Runtime files are auto-detected; `file:`/`path:` and
+  `asset:`/`embedded:` force lookup modes; `showVideoFile()` forces runtime
+  files. CMake links `mediandk` and OpenSLES; AIDE adds `-lmediandk -lOpenSLES`.
+  Context creation in `engine.cpp` calls `drawImageWindows()` then
+  `drawVideoWindows()` after `ui_main()`; shutdown calls `resetVideos()`.
+- Audio feature (`ani/audio.h` / `ani/ani.h`): `src/ani/audio.cpp` is separate
+  from video and accepts MP3 only (`audio/mpeg`/`audio/mp3`). It uses
+  `MediaExtractor` + audio `MediaCodec` + OpenSL ES PCM queue, and shows
+  Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls (OFF releases
+  decoder/output, ON reopens and restarts, Play/Pause pauses/resumes without
+  releasing resources, seeks flush/reposition the decoder and reset the queue),
+  supports inline or persistent separate windows, and resolves runtime paths or
+  `assets/audio/<basename>`. CMake selects `src/ani/audio.cpp` and links
+  `mediandk OpenSLES`; AIDE adds `-DANI_FEATURE_AUDIO` and the same libraries.
+  `engine.cpp` calls `drawAudioWindows()`/`resetAudios()` when enabled.
 - Prebuilt Keystone archives for all four ABIs and public headers live in
   `libs/keystone`; both CMake and AIDE link them directly (only for targets
   selecting memory/Keystone) with no Keystone source compile.
 - In-tree Unity IL2CPP heap scanner `unityscan` is wired as a source-glob
   library with `depends=kittymemoryex`; `ani/memory.h` includes
   `unityscan/unityscan.h` and feature selection includes the `unityscan` token.
+  Example 21 (`examples/21_unityscan_scanner.cpp`) wraps attach, class lookup,
+  heap object scans, optional field validation and `int32` field read/write.
   Host verification: `make check` reports ready and arm64-v8a CMake/AIDE probe
-  builds including `ani/memory.h` compile and link `unityscan.cpp`.
+  builds including `ani/memory.h` compile and link `unityscan.cpp`, and
+  example 21 plus its synced AIDE project compile and link.
 - `libs/install.sh <lib>/<lib>.txt` and `libs/remove.sh <lib>` update
   `libs/libraries.cmake` and `libs/libraries.mk` automatically for main,
   workspace, CMake examples and AIDE examples.
@@ -299,15 +332,17 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   projects, all AIDE examples); selected builds land under `build/aide/<abi>/`.
 - `.github/workflows/build.yaml` builds all four ABIs and uploads artifacts.
 - `readelf -d` shows only Android system libraries as runtime dependencies.
-- Public headers are split into `include/ani/{ui,keyboard,log,config,http,net,memory,terminal,images,video,ani}.h`
+- Public headers are split into `include/ani/{ui,keyboard,log,config,http,net,memory,terminal,images,video,audio,ani}.h`
   with source files including the lightest feature header they need; both CMake
   and AIDE paths compile the shared sources. `showImage()` handles embedded
   CMake assets and AIDE runtime PNG/JPEG files; `showVideo()` uses the same
-  split for embedded/runtime MP4 files.
+  split for embedded/runtime MP4 files; `showAudio()` uses the MP3-only
+  `audio.h` helper with runtime files.
 - `docs.md` is the beginner guide; `README.md` links every support section;
   `AIDE/README.md` covers the AIDE app workflow.
 - Verified builds on the host with the selective scanner: CMake full
-  workspaces + all examples, minimal `ani/ui.h` workspace (no feature sources
+  workspaces + all 21 examples (including examples 20 audio and 21 unityscan), minimal `ani/ui.h`
+  workspace (no feature sources
   or generated embed outputs), memory/http/config/images variants, default AIDE
   main and UI-only ndk-build, and full AIDE example 16 (config, HTTP, mbedTLS,
   KittyMemoryEx, Keystone link, terminal, log, images, toggle).
@@ -354,15 +389,23 @@ binary.
 - Android 16 QPR and Android 17 `libgui` symbol paths are implemented against
   AOSP `android16-qpr*` and `android17-release` and covered by host tests for
   the version helpers.
-- AIDE builds do not run the CMake embed steps: `showImage()`/`showVideo()`
-  load runtime files; video uses `MediaExtractor`/`MediaCodec` and optional
-  OpenSL ES audio. HTTPS uses only the Android system CA store instead of the
-  embedded Mozilla bundle.
-- Image/video inline and separate-window playback, Exit controls, and video
-  Play/Pause/seek were exercised on Android 12. A runtime AAC MP4 was also used
-  to verify OpenSL ES player creation and the class audio toggle. Full audible
-  output, all supported PCM formats, longer playback, and AIDE runtime video
-  behavior still need broader device coverage.
+- AIDE builds do not run the CMake embed steps: `showImage()`/`showVideo()`/
+  `showAudio()` load runtime files; video uses `MediaExtractor`/`MediaCodec`
+  and optional OpenSL ES audio. CMake embeds images, videos and audio in
+  `embedded_*` registries. HTTPS uses only the Android system CA store instead
+  of the embedded Mozilla bundle.
+- Image/video inline and separate-window playback, titlebar minimize/close
+  controls, and video Play/Pause/seek were exercised on Android 12. A runtime
+  AAC MP4 and the embedded `Lana-Del-Rey.mp4` were also used to verify OpenSL ES
+  player creation and the class audio toggle. Full audible output, all supported
+  PCM formats, longer playback, and AIDE runtime video behavior still need
+  broader device coverage. Example 20 with embedded `Lana-Del-Rey.mp3` was
+  exercised on Android 12: the temp file materialized at 4,247,478 bytes,
+  position/duration advanced, Audio ON/OFF released and reopened the decoder,
+  and titlebar close plus Show audio reopen worked. The added Play/Pause and
+  `-10s`/`+10s` controls are compile-verified for arm64-v8a CMake/AIDE; audible
+  output, on-device seek/pause, and AIDE runtime MP3 behavior still need
+  broader listener/device coverage.
 - AIDE app was tested with a specific AIDE Plus version; other versions may
   differ in project type or UI wording.
 - On-screen keyboard limitations: no long-press repeat (except backspace), no
@@ -371,7 +414,9 @@ binary.
 - `unityscan` is an external memory scanner only: it reads/writes fields and
   scans heap pointers, but cannot call Unity methods or read Transforms without
   reverse-engineered offsets; addresses are per-launch and full heap scans cost
-  hundreds of milliseconds.
+  hundreds of milliseconds. Example 21 is compile-verified for arm64-v8a
+  CMake/AIDE; its attach/scan/read/write menu still needs a device pass against
+  a live Unity IL2CPP game.
 
 ## 3. Repository layout
 
@@ -390,11 +435,13 @@ android-native-imgui/
 
   assets/
     images/                   PNG/JPG samples embedded at build time
-    videos/                   MP4 sample embedded at build time
+    videos/                   MP4 samples embedded at build time
+    audio/                    MP3 samples embedded at build time
     certs/ca-bundle.pem       Mozilla CA roots embedded into the binary
   cmake/
     embed_images.cmake        assets/images -> generated/embedded_images.cpp
     embed_videos.cmake        assets/videos -> generated/embedded_videos.cpp
+    embed_audio.cmake         assets/audio -> generated/embedded_audio.cpp
     embed_certs.cmake         assets/certs -> generated/embedded_certs.cpp
 
   include/ani/
@@ -409,6 +456,7 @@ android-native-imgui/
     terminal.h                stdin/stdout helpers API
     images.h                  image::Viewer and showImage() API
     video.h                   video::Player and showVideo() API
+    audio.h                   audio::Player and showAudio() API (MP3 only)
 
   src/
     entry.cpp                 main(), calls ani::run()
@@ -426,6 +474,7 @@ android-native-imgui/
       terminal.cpp            non-blocking stdin and stdout helpers
       images.cpp              embedded/runtime PNG/JPG decoding and GL textures
       video.cpp               MediaExtractor/MediaCodec MP4 playback
+      audio.cpp               MediaExtractor/MediaCodec MP3 + OpenSL ES output
       log.cpp                 LOGI/LOGW/LOGE/LOGD terminal and logcat output
 
   workspace/
@@ -448,7 +497,7 @@ android-native-imgui/
     jni/example/<name>/jni/   one synced, standalone, AIDE-openable project per example
 
   examples/
-    01_hello_menu.cpp ... 19_video_player.cpp
+    01_hello_menu.cpp ... 21_unityscan_scanner.cpp
     CMakeLists.txt            one executable per examples/*.cpp
 
   docs/
@@ -473,7 +522,7 @@ android-native-imgui/
     nlohmann/                 nlohmann/json.hpp + metadata
     mbedtls/                  mbedTLS 2.28.10 source + metadata
     http/                     metadata pointing at src/ani/net.cpp
-    simplemath/               demo library for example 18
+    examplelibs/               demo library for example 18
     unityscan/                Unity IL2CPP class/object scanner (depends=kittymemoryex)
 
   scripts/
@@ -856,6 +905,7 @@ memory.h    <cstdint>, <string>, KittyMemoryMgr.hpp, unityscan/unityscan.h
 terminal.h  <string>
 images.h    <memory>, <string>
 video.h     <memory>, <string>
+audio.h     <memory>, <string>
 ```
 
 `ui.h` intentionally does not include `imgui_internal.h`, `nlohmann/json.hpp`
@@ -869,7 +919,6 @@ void ui_main();                       // implemented by the user
 void blockSS(bool enable);
 void setTouchThrough(bool enable);
 void debug(bool enable);
-void saveConfig(const nlohmann::json &data, bool encrypted = false);
 void saveConfig(const nlohmann::json &data, const char *path, const char *password);
 void saveConfig(const nlohmann::json &data, const std::string &path,
                 const char *password);
@@ -891,6 +940,10 @@ void showVideo(const char *path, float height = 0.0f, float width = 0.0f,
 void hideVideo(const char *path);
 void closeVideo(const char *path);
 bool videoVisible(const char *path);
+void showAudio(const char *path, bool separateWindow = true);
+void hideAudio(const char *path);
+void closeAudio(const char *path);
+bool audioVisible(const char *path);
 
 namespace ani {
   void run();
@@ -1019,14 +1072,21 @@ first successful path via `runtimeIndex()`. Missing/unreadable/empty paths show
 show `%dx%d file` in the info line. The title is `Image <basename>` in both
 modes. Inline images draw in the current ImGui window; separate windows
 (`separateWindow = true`) are registered in `activeViewers()`, drawn by
-`drawImageWindows()` after `ui_main()`, and get an Exit button at the end.
-`ani::image::Viewer` wraps the same state with `show(bool)`, `hide()`, `close()`,
-`load()`, `reload()`, `draw()` and `setSize()`. `resetImages()` releases textures
-on surface recreation and clears the runtime order list. Relative runtime paths
-use the process working directory.
+`drawImageWindows()` after `ui_main()`, and use titlebar minimize/collapse and
+close buttons (no bottom Exit control). Closing sets `visible=false` and marks
+the viewer dismissed so a repeated `showImage()` call on the next frame does not
+reopen it; a call after at least one skipped frame, or `hide()`/`show(false)`,
+reopens it. `ani::image::Viewer` wraps the same state with `show(bool)`,
+`hide()`, `close()`, `load()`, `reload()`, `draw()` and `setSize()`.
+`resetImages()` releases textures on surface recreation and clears the runtime
+order list. Relative runtime paths use the process working directory.
 
 Videos: `assets/videos/*.mp4` are embedded by `cmake/embed_videos.cmake` into
 `generated/embedded_videos.cpp` (CMake defines `ANI_HAS_EMBEDDED_VIDEOS`).
+`Lana-Del-Rey.mp4` is the default asset; the build target runs the embed script
+each build and compares a file size/timestamp signature plus the size cap, so
+adding, replacing or deleting assets refreshes the generated table without a
+clean build (oversized files are skipped with a warning).
 `video::Player` materializes embedded bytes to `ani_video_<hash>.mp4` in
 `$TMPDIR`, the executable directory, `/tmp` or `.`, then opens the path with
 `AMediaExtractor_new`/`AMediaExtractor_setDataSource`. Runtime files are
@@ -1045,9 +1105,47 @@ codecs and decode video forward. `showVideo(self, height, width, separateWindow)
 manages separate inline/window keys so both modes for one source can coexist;
 inline draws in the caller's window every frame, separate windows persist through
 `activePlayers()` and `drawVideoWindows()`. Controls are Play/Pause, `-10s`,
-`+10s`, Audio ON/OFF and (separate only) Exit. `resetVideos()` calls
+`+10s` and Audio ON/OFF; separate windows use titlebar minimize/collapse and
+close buttons. Closing sets `visible=false` and the dismissed flag so repeated
+`showVideo()` calls on the next frame keep the window hidden; `hideVideo()`/
+`closeVideo()` reset/dismiss the managed player. `resetVideos()` calls
 `releaseResources()` on registered players; the next draw reopens and resumes
-from the saved position.
+from the saved position. Conversion follows requested `height`/`width` and is
+capped at a 1280 edge / 1280x720 pixels; each frame decodes up to two pending
+buffers and drops stale frames behind playback position. CMake embedding skips
+MP4 files over `ANI_VIDEO_MAX_BYTES` (default 16777216 = 16 MiB) with a warning;
+those files are never embedded and must be loaded as runtime files. Runtime
+files above 16 MiB are not guaranteed to render smoothly: large/high-resolution
+or high-bitrate clips can lag, drop frames, exhaust memory/decoder resources or
+fail on some devices, so keep them reasonably encoded.
+
+Audio: `audio.h`/`audio.cpp` is separate from video and accepts MP3 only
+(`audio/mpeg`/`audio/mp3`). `showAudio(path, separateWindow = true)` manages
+`ani::audio::Player` instances keyed by source and window mode. CMake embeds
+`assets/audio/*.mp3` via `cmake/embed_audio.cmake` into
+`generated/embedded_audio.cpp` with `ANI_AUDIO_MAX_BYTES` (default 16777216 =
+16 MiB; oversized files skipped with a warning) and materializes embedded bytes
+to `ani_audio_<hash>.mp3` in `$TMPDIR`, the executable directory, `/tmp` or `.`.
+Existing readable runtime files are preferred automatically; `file:`/`path:`
+force runtime lookup, `asset:`/`embedded:` force embedded lookup, and
+`assets/audio/<basename>` is also checked. AIDE reads runtime files only.
+`Lana-Del-Rey.mp3` is the default asset. `MediaExtractor` selects the audio
+track, `MediaCodec` decodes PCM (16-bit/8-bit/float converted to 16-bit
+stereo/mono), and an OpenSL ES simple buffer queue plays it. The window shows
+position/duration and controls **Play/Pause**, **-10s**, **+10s** and
+**Audio ON/OFF**: `pauseInternal()` sets the OpenSL play state to PAUSED and
+stops position ticking while keeping decoder/output alive; `resumeInternal()`
+restarts the queue or marks it for replay; `seekInternal()` clamps the target
+to duration, calls `AMediaExtractor_seekTo(..., SEEK_CLOSEST_SYNC)`,
+`AMediaCodec_flush(codec)` and `resetQueue()`, clears EOS/ring state and updates
+`positionUs`, so the next playback pass starts from the new MP3 frame. OFF
+releases the decoder and output queue and resets position; ON reopens and
+restarts from the beginning. Separate windows use titlebar minimize/collapse
+and close buttons (closing hides even across repeated `showAudio()` calls);
+`hideAudio()`/`closeAudio()` and class `audioOn()`/`audioOff()`/`toggle()`,
+`pause()`, `resume()`, `paused()`, `seekBy(seconds)` and `seekTo(seconds)` mirror
+the same state. `drawAudioWindows()` runs after `ui_main()` and `resetAudios()`
+releases resources on shutdown/surface recreation.
 
 Logging: `debug(true)` mirrors `logMessage()` output to stderr, so a binary
 launched from a terminal shows engine logs live. `debug(false)` stops the
@@ -1116,13 +1214,13 @@ ciphertext = ChaCha20(key, nonce, plaintext)
 tag        = SHA-256(key || nonce || ciphertext)[0..15]
 ```
 
-`saveConfig(data, true)` keeps writing legacy `ANI1`; `loadConfig()` auto-detects
-`ANI1` and plain JSON. `saveConfig(data, path, "mypass")` writes `ANI2`; loading
-it with a null/empty password fails (`config password required`) and
-`loadConfig("mypass", path)` must be used. Wrong password fails the tag check.
-`ANI1` uses a fixed project constant (obfuscation, not secret storage); `ANI2`
-depends on the caller's password. Writes go to `<file>.tmp` and are renamed, so
-a crash does not truncate the previous config.
+`saveConfig(data, path, "mypass")` writes `ANI2`; loading it with a null/empty
+password fails (`config password required`) and `loadConfig("mypass", path)` must
+be used. Wrong password fails the tag check. The old default-path boolean
+overloads remain compatibility-only for legacy `ANI1` (fixed project constant,
+obfuscation not secret storage) and are not used by workspaces, examples or new
+code; `ANI2` depends on the caller's password. Writes go to `<file>.tmp` and are
+renamed, so a crash does not truncate the previous config.
 
 ## 9. Libraries and metadata
 
@@ -1157,8 +1255,8 @@ Unknown metadata keys are rejected.
 
 `scripts/features.py` walks local `#include` resolution from each target's
 source plus `src/entry.cpp`, maps built-in headers (`log.h`, `config.h`,
-`crypto.h`, `http.h`/`net.h`, `memory.h`, `terminal.h`, `images.h`) and
-libraries to tokens, then closes over library `depends=`. `CMakeLists.txt`
+`crypto.h`, `http.h`/`net.h`, `memory.h`, `terminal.h`, `images.h`, `video.h`,
+`audio.h`) and libraries to tokens, then closes over library `depends=`. `CMakeLists.txt`
 creates one cached `OBJECT` core per feature-token signature and links only
 selected library targets; generated embedded image/cert targets are linked
 conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with the same
@@ -1177,9 +1275,13 @@ cd libs
 
 `install.sh` and `remove.sh` call `scripts/libraries.py` and then
 `scripts/sync_aide_examples.sh`. No manual edits to `CMakeLists.txt` or
-`AIDE/jni/Android.mk` are needed. `libs/unityscan` is a multi-file source-glob
-example with `depends=kittymemoryex`; `ani/memory.h` includes its public header
-so targets including that header select both libraries. `make check` validates metadata, paths,
+`AIDE/jni/Android.mk` are needed. To update an existing library, edit its files
+and/or `.txt` metadata, then rerun `cd libs && ./install.sh <name>/<name>.txt`
+when metadata or the source file list changes; if only source/header content
+changes, rebuild directly. `make check` verifies metadata, wiring and file
+existence. `libs/unityscan` is a multi-file source-glob example with
+`depends=kittymemoryex`; `ani/memory.h` includes its public header so targets
+including that header select both libraries. `make check` validates metadata, paths,
 dependencies and generated wiring and prints host, Termux detection, tool
 versions, NDK, library status, compile-rule files, AIDE modules and readiness
 with colored output. It detects a library folder whose metadata is missing and
@@ -1408,8 +1510,38 @@ also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
   planar and semi-planar YUV420 layouts, with fallback probing. Exotic formats
   report `unsupported video frame format`.
 - Video decoding happens on the render thread in the current synchronous
-  implementation; large frames or slow software decoders can lower the frame
-  rate.
+  implementation; conversion size follows requested dimensions and is capped at
+  a 1280 edge / 1280x720 pixels, with a two-buffer per-frame decode budget and
+  stale-frame discard. Large frames or slow software decoders can still lower
+  the frame rate.
+- CMake embedding skips MP4 files larger than `ANI_VIDEO_MAX_BYTES` (default
+  16 MiB) before hex expansion and logs a warning (never embedded), and MP3
+  files larger than `ANI_AUDIO_MAX_BYTES` (default 16 MiB); keep such clips as
+  runtime files and load with `showVideoFile()`/`file:` or `showAudio()`/`file:`.
+  Runtime files are not limited by the embed cap, but videos larger than
+  16 MiB or with high resolution/bitrate are not guaranteed to render smoothly:
+  they may lag/stutter, drop frames, exhaust decoder/memory resources or fail
+  to decode/render on some devices. Keep runtime videos reasonably encoded
+  (H.264/AAC MP4, moderate resolution/bitrate).
+
+### 10.15 Audio playback
+
+- `audio.h` is separate from video and accepts **MP3 only** (`audio/mpeg` or
+  `audio/mp3` via `MediaExtractor`); other formats report an unsupported-MP3
+  error. CMake embeds `assets/audio/*.mp3` up to `ANI_AUDIO_MAX_BYTES` (default
+  16 MiB) into `embedded_audio.cpp` and materializes bytes to a temp file;
+  runtime files, `assets/audio/<basename>`, and `file:`/`path:` or
+  `asset:`/`embedded:` prefixes also work. AIDE reads runtime files only.
+- The UI has **Play/Pause**, **-10s**, **+10s** and **Audio ON/OFF** controls.
+  Play/Pause pauses/resumes OpenSL ES without releasing the decoder;
+  OFF releases the decoder and OpenSL ES output and ON reopens/restarts from the
+  beginning; `-10s`/`+10s` seek by seeking `MediaExtractor`, flushing
+  `MediaCodec` and resetting the OpenSL ES queue. `showAudio()` defaults to a
+  separate persistent window with titlebar minimize/collapse and close buttons;
+  close hides it even if `showAudio()` is called every frame.
+  `showAudio(path, false)` draws inline when called each frame.
+- The feature links `libmediandk` + `libOpenSLES` only when `ani/audio.h` (or the
+  umbrella) is in the include graph. Keep the MP3 readable by the process.
 
 ## 11. Change recipes
 
@@ -1477,7 +1609,7 @@ Rules when changing the generator (`scripts/add_file.sh`):
 
 1. Declare public functions in the matching lightweight header under
    `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
-   `memory.h`, `terminal.h`, `images.h`) and, if adding a new feature header,
+   `memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`) and, if adding a new feature header,
    include it from the umbrella `include/ani/ani.h`. Implement in
    `src/ani/engine.cpp` or a new feature-gated `src/ani/myhelper.cpp` (include
    the specific feature header you need plus `ani/internal.h` and the MIT
@@ -1513,16 +1645,20 @@ the public boundary.
    regenerates `libs/libraries.cmake` and `libs/libraries.mk`, and syncs AIDE
    examples. Never hand-edit the generated wiring or `AIDE/jni/Android.mk` for a
    library.
-4. Verify: `make check`, `make main`, `make all`, `make aide ITEM=0`.
-   `libs/simplemath` and `examples/18_simple_library.cpp` are the working
+4. Update an existing library by editing its files and/or `.txt` metadata, then
+   rerun `cd libs && ./install.sh <name>/<name>.txt` when metadata or the source
+   file list changes; rebuild if only content changed. Keep `sources=` relative
+   to `path=` and `includes=` relative to the repository root.
+5. Verify: `make check`, `make main`, `make all`, `make aide ITEM=0`.
+   `libs/examplelibs` and `examples/18_simple_library.cpp` are the working
    reference.
-5. Remove with `cd libs && ./remove.sh <name>` (or `<name>/<name>.txt`).
+6. Remove with `cd libs && ./remove.sh <name>` (or `<name>/<name>.txt`).
    Removal is refused while another library lists it in `depends=`. If an
    example source includes the removed header, update or delete that example
    source.
-6. If a library folder was deleted manually, regenerate with
+7. If a library folder was deleted manually, regenerate with
    `python3 scripts/libraries.py generate .` and `make check`.
-7. `libs/unityscan` (`depends=kittymemoryex`) is a working reference for a
+8. `libs/unityscan` (`depends=kittymemoryex`) is a working reference for a
    local multi-file source library with a public header under
    `libs/unityscan/include/unityscan/unityscan.h`.
 
@@ -1589,17 +1725,32 @@ names change.
     `WxH embedded` line; in AIDE, place `sample.png`/`sample.jpg` in the working
     directory (or use absolute paths) and verify the `WxH file` line, plus the
     `not found` and `cannot decode` fallback windows.
-13. Exercise image modes in example 16: inline PNG, separate JPG with Exit,
-    `image::Viewer` show/show(false)/close, and `hideImage()`/`closeImage()`.
-14. Exercise video in example 19: embedded and runtime MP4, inline and separate
-    instances of the same path, Play/Pause, `-10s`/`+10s`, Exit, audio toggle,
-    surface recreation and missing-source behavior. For audio, use a runtime MP4
-    with supported audio (the bundled sample has no audio track).
-15. Check every menu has a working Exit button that closes the menu cleanly
+13. Exercise image modes in example 16: inline PNG, separate JPG with titlebar
+    minimize/collapse and close buttons (close persists when `showImage()` is
+    called every frame), `image::Viewer` show/show(false)/close, and
+    `hideImage()`/`closeImage()`.
+14. Exercise video in example 19: embedded `Lana-Del-Rey.mp4` and runtime MP4,
+    inline and separate instances of the same path, Play/Pause, `-10s`/`+10s`,
+    titlebar minimize/close (close persists across repeated `showVideo()`
+    calls), audio toggle, surface recreation and missing-source behavior.
+    Verify a large (>16 MiB) MP4 is skipped with a CMake build warning and loads
+    correctly from a runtime path via `showVideoFile()`/`file:`.
+15. Exercise audio in example 20 with `Lana-Del-Rey.mp3` (embedded in CMake) and
+    a runtime MP3: Show audio, Play/Pause, `-10s`/`+10s` seeking, Audio ON/OFF
+    (decode stops and reopens), Hide audio, Close audio, titlebar minimize/close
+    persistence across repeated `showAudio()` calls, missing/non-MP3 errors, and
+    position/duration updates. Check a separate/inline toggle if testing the
+    class API.
+16. Exercise unityscan in example 21 on a rooted device with a live Unity IL2CPP
+    game: attach by process name and PID, refresh maps, find a class, scan
+    objects with and without the field filter, and read/write static and
+    instance `int32` fields at a known `dump.cs` offset. Check missing-process
+    and class-not-found errors and detach/re-attach.
+17. Check every menu has a working Exit button that closes the menu cleanly
     (`ani::requestExit()`) without killing another app.
-16. Check the Exit button on added workspace/AIDE templates and at least one
+18. Check the Exit button on added workspace/AIDE templates and at least one
     synced AIDE example.
-17. If `make push` / `make run` changed, test target selection, auto-build of a
+19. If `make push` / `make run` changed, test target selection, auto-build of a
     deleted output, multi-device prompt, `DEVICE=` and `BINARY=` aliases.
 
 ## 13. Roadmap ideas

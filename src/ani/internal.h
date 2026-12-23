@@ -89,6 +89,14 @@ struct Video {
 };
 const Video *findVideo(const char *path);
 const Video *videoList(size_t &count);
+
+struct Audio {
+    const char *path;
+    const unsigned char *data;
+    size_t size;
+};
+const Audio *findAudio(const char *path);
+const Audio *audioList(size_t &count);
 }
 
 void resetImages();
@@ -99,6 +107,11 @@ void drawImageWindows();
 void resetVideos();
 #ifdef ANI_FEATURE_VIDEO
 void drawVideoWindows();
+#endif
+
+void resetAudios();
+#ifdef ANI_FEATURE_AUDIO
+void drawAudioWindows();
 #endif
 
 std::string executableDir();

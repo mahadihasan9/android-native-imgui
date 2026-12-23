@@ -1,8 +1,0 @@
-name=Simple Math
-compile=source-glob
-kind=library
-path=libs/simplemath
-sources=simplemath.cpp
-includes=libs/simplemath/include
-header=libs/simplemath/include/simplemath/simplemath.h
-notes=Minimal in-tree example library used by example 18. Declares simplemath::sum(int, int) and shows the metadata, CMake and AIDE wiring for a new library.

@@ -1,0 +1,8 @@
+name=Example Libs
+compile=source-glob
+kind=library
+path=libs/examplelibs
+sources=examplelibs.cpp
+includes=libs/examplelibs/include
+header=libs/examplelibs/include/examplelibs/examplelibs.h
+notes=Minimal in-tree example library used by example 18. Declares examplelibs::sum(int, int) and shows the metadata, CMake and AIDE wiring for a new library.

@@ -44,6 +44,10 @@ constexpr int32_t kColorFormatYuv420SemiPlanar = 21;
 constexpr int32_t kColorFormatYuv420PackedSemiPlanar = 39;
 constexpr int32_t kColorFormatYuv420Flexible = 0x7F420888;
 
+constexpr int32_t kMaxVideoDecodeEdge = 1280;
+constexpr int64_t kMaxVideoDecodePixels = 1280LL * 720LL;
+constexpr int kVideoDecodeBudget = 2;
+
 constexpr int kAudioBufferCount = 4;
 constexpr size_t kAudioBufferBytes = 4096;
 constexpr size_t kAudioRingCapacity = 262144;
@@ -187,19 +191,45 @@ std::string materializeVideo(const embedded::Video &video, std::string &error) {
     return "";
 }
 
+std::string findRuntimeVideo(const std::string &path) {
+    if (readableFile(path)) {
+        return path;
+    }
+    const char *base = baseName(path.c_str());
+    if (!base || !*base) {
+        return "";
+    }
+    std::string executableDir = executableDirectory();
+    std::string candidates[] = {
+        std::string("assets/videos/") + base,
+        executableDir.empty() ? std::string() : executableDir + "/" + base,
+        executableDir.empty() ? std::string()
+                              : executableDir + "/assets/videos/" + base};
+    for (const std::string &candidate : candidates) {
+        if (!candidate.empty() && readableFile(candidate)) {
+            return candidate;
+        }
+    }
+    return "";
+}
+
 std::string resolveSourcePath(const std::string &raw, std::string &error) {
     bool forceFile = startsWith(raw, "file:") || startsWith(raw, "path:");
     bool forceEmbedded = startsWith(raw, "asset:") || startsWith(raw, "embedded:");
     std::string path = stripSourcePrefix(raw);
     if (forceFile) {
-        if (!readableFile(path)) {
+        std::string resolved = findRuntimeVideo(path);
+        if (resolved.empty()) {
             error = "video file not found: " + path;
             return "";
         }
-        return path;
+        return resolved;
     }
-    if (!forceEmbedded && readableFile(path)) {
-        return path;
+    if (!forceEmbedded) {
+        std::string resolved = findRuntimeVideo(path);
+        if (!resolved.empty()) {
+            return resolved;
+        }
     }
     const embedded::Video *video = embedded::findVideo(path.c_str());
     if (video) {
@@ -323,6 +353,8 @@ struct Player::Impl {
     float width = 0.0f;
     bool separateWindow = false;
     bool visible = false;
+    bool dismissed = false;
+    unsigned int lastShowFrame = 0;
     bool initialized = false;
     bool codecStarted = false;
     bool failed = false;
@@ -1160,6 +1192,42 @@ struct Player::Impl {
         AMediaFormat_delete(outputFormat);
     }
 
+    void computeTargetSize(int nativeWidth, int nativeHeight, int &outputWidth,
+                           int &outputHeight) const {
+        if (nativeWidth <= 0 || nativeHeight <= 0) {
+            outputWidth = 0;
+            outputHeight = 0;
+            return;
+        }
+        int nativeMax = std::max(nativeWidth, nativeHeight);
+        double scale = 1.0;
+        if ((height > 0.0f && std::isfinite(height)) || (width > 0.0f && std::isfinite(width))) {
+            float drawWidth = 0.0f;
+            float drawHeight = 0.0f;
+            computeDrawSize(nativeWidth, nativeHeight,
+                            std::isfinite(height) ? height : 0.0f,
+                            std::isfinite(width) ? width : 0.0f,
+                            drawWidth, drawHeight);
+            double scaleX = static_cast<double>(drawWidth) / static_cast<double>(nativeWidth);
+            double scaleY = static_cast<double>(drawHeight) / static_cast<double>(nativeHeight);
+            scale = std::min(scale, std::min(scaleX, scaleY));
+        }
+        double edgeScale = static_cast<double>(kMaxVideoDecodeEdge) /
+                           static_cast<double>(nativeMax);
+        double pixelScale = std::sqrt(static_cast<double>(kMaxVideoDecodePixels) /
+                                      (static_cast<double>(nativeWidth) *
+                                       static_cast<double>(nativeHeight)));
+        scale = std::min(scale, std::min(edgeScale, pixelScale));
+        if (!(scale > 0.0) || !std::isfinite(scale)) {
+            scale = 1.0;
+        }
+        int targetWidth = static_cast<int>(std::lround(static_cast<double>(nativeWidth) * scale));
+        int targetHeight =
+            static_cast<int>(std::lround(static_cast<double>(nativeHeight) * scale));
+        outputWidth = std::max(1, std::min(nativeWidth, targetWidth));
+        outputHeight = std::max(1, std::min(nativeHeight, targetHeight));
+    }
+
     bool convertLayout(const unsigned char *data, size_t size, bool semiPlanar, int64_t ptsUs,
                        Frame &out) {
         int32_t croppedWidth = cropRight - cropLeft + 1;
@@ -1208,29 +1276,38 @@ struct Player::Impl {
         }
 
         bool rotate = rotationDegrees == 90 || rotationDegrees == 270;
-        int outputWidth = rotate ? croppedHeight : croppedWidth;
-        int outputHeight = rotate ? croppedWidth : croppedHeight;
+        int nativeWidth = rotate ? croppedHeight : croppedWidth;
+        int nativeHeight = rotate ? croppedWidth : croppedHeight;
+        int outputWidth = 0;
+        int outputHeight = 0;
+        computeTargetSize(nativeWidth, nativeHeight, outputWidth, outputHeight);
         out.width = outputWidth;
         out.height = outputHeight;
         out.ptsUs = ptsUs;
         out.rgba.resize(static_cast<size_t>(outputWidth) * static_cast<size_t>(outputHeight) * 4);
 
         for (int y = 0; y < outputHeight; ++y) {
+            int rotatedY = static_cast<int>(
+                static_cast<int64_t>(y) * static_cast<int64_t>(nativeHeight) /
+                static_cast<int64_t>(outputHeight));
             for (int x = 0; x < outputWidth; ++x) {
-                int sx = x;
-                int sy = y;
+                int rotatedX = static_cast<int>(
+                    static_cast<int64_t>(x) * static_cast<int64_t>(nativeWidth) /
+                    static_cast<int64_t>(outputWidth));
+                int sx = rotatedX;
+                int sy = rotatedY;
                 switch (rotationDegrees) {
                     case 90:
-                        sx = y;
-                        sy = croppedHeight - 1 - x;
+                        sx = rotatedY;
+                        sy = croppedHeight - 1 - rotatedX;
                         break;
                     case 180:
-                        sx = croppedWidth - 1 - x;
-                        sy = croppedHeight - 1 - y;
+                        sx = croppedWidth - 1 - rotatedX;
+                        sy = croppedHeight - 1 - rotatedY;
                         break;
                     case 270:
-                        sx = croppedWidth - 1 - y;
-                        sy = x;
+                        sx = croppedWidth - 1 - rotatedY;
+                        sy = rotatedX;
                         break;
                     default:
                         break;
@@ -1312,7 +1389,7 @@ struct Player::Impl {
         return convertLayout(data, size, false, ptsUs, out);
     }
 
-    bool decodeNextFrame(Frame &out, int64_t timeoutUs) {
+    bool decodeNextFrame(Frame &out, int64_t timeoutUs, int64_t discardBeforeUs = -1) {
         if (!initialized || !codec) {
             return false;
         }
@@ -1387,7 +1464,8 @@ struct Player::Impl {
                     return false;
                 }
                 bool converted = false;
-                if (outputBuffer) {
+                bool discard = static_cast<int64_t>(info.presentationTimeUs) < discardBeforeUs;
+                if (!discard && outputBuffer) {
                     size_t offset = static_cast<size_t>(info.offset);
                     size_t length = static_cast<size_t>(info.size);
                     if (offset + length <= outputSize) {
@@ -1397,6 +1475,9 @@ struct Player::Impl {
                     }
                 }
                 AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(outputIndex), false);
+                if (discard) {
+                    continue;
+                }
                 if (!converted) {
                     error = "unsupported video frame format";
                     return false;
@@ -1490,7 +1571,7 @@ struct Player::Impl {
         int skipped = 0;
         while (skipped < 900) {
             Frame frame;
-            if (!decodeNextFrame(frame, 50000)) {
+            if (!decodeNextFrame(frame, 50000, static_cast<int64_t>(targetUs) - 1000)) {
                 break;
             }
             if (frame.ptsUs < static_cast<int64_t>(targetUs) - 1000) {
@@ -1710,11 +1791,13 @@ struct Player::Impl {
             return;
         }
 
-        int budget = 4;
+        int budget = kVideoDecodeBudget;
+        int64_t discardBefore = static_cast<int64_t>(
+            std::max(0.0, wallPositionUs - std::max(frameIntervalUs * 2.0, 50000.0)));
         while (budget-- > 0) {
             if (!hasPending) {
                 Frame frame;
-                if (!decodeNextFrame(frame, 0)) {
+                if (!decodeNextFrame(frame, 0, discardBefore)) {
                     if (eos) {
                         playing = false;
                         hasLastTick = false;
@@ -1782,11 +1865,9 @@ struct Player::Impl {
             ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize);
             if (!open) {
                 visible = false;
-            }
-            ImGui::TextDisabled("%s", error.c_str());
-            ImGui::Separator();
-            if (ImGui::Button("Exit")) {
-                visible = false;
+                dismissed = true;
+            } else {
+                ImGui::TextDisabled("%s", error.c_str());
             }
             ImGui::End();
         } else {
@@ -1867,12 +1948,6 @@ struct Player::Impl {
                 ImGui::Button("No audio");
                 ImGui::EndDisabled();
             }
-            if (separateWindow) {
-                ImGui::SameLine();
-                if (ImGui::Button("Exit")) {
-                    visible = false;
-                }
-            }
         };
 
         if (separateWindow) {
@@ -1885,8 +1960,10 @@ struct Player::Impl {
             ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize);
             if (!open) {
                 visible = false;
+                dismissed = true;
+            } else {
+                drawControls();
             }
-            drawControls();
             ImGui::End();
         } else {
             drawControls();
@@ -1928,6 +2005,14 @@ void Player::show(bool visible) {
         hide();
         return;
     }
+    unsigned int frame = static_cast<unsigned int>(ImGui::GetFrameCount());
+    bool consecutive = impl_->lastShowFrame != 0 && frame >= impl_->lastShowFrame &&
+                       frame - impl_->lastShowFrame <= 1;
+    impl_->lastShowFrame = frame;
+    if (impl_->dismissed && consecutive) {
+        return;
+    }
+    impl_->dismissed = false;
     impl_->visible = true;
     if (impl_->separateWindow) {
         ani::registerActivePlayer(this);
@@ -1938,6 +2023,8 @@ void Player::show(bool visible) {
 
 void Player::hide() {
     impl_->visible = false;
+    impl_->dismissed = false;
+    impl_->lastShowFrame = 0;
     if (impl_->separateWindow) {
         ani::unregisterActivePlayer(this);
     }

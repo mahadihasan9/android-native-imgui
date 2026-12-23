@@ -11,8 +11,8 @@
 #include "ani/ani.h"
 
 static bool s_inline_video = true;
-static char s_video_path[256] = "sample.mp4";
-static std::string s_active_path = "sample.mp4";
+static char s_video_path[256] = "Lana-Del-Rey.mp4";
+static std::string s_active_path = "Lana-Del-Rey.mp4";
 static std::unique_ptr<ani::video::Player> s_player;
 
 void ui_main() {

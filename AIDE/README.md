@@ -22,6 +22,8 @@ AIDE/
   ...
   jni/example/18_simple_library/jni/    complete AIDE project for example 18
   jni/example/19_video_player/jni/      complete AIDE project for example 19
+  jni/example/20_audio_player/jni/      complete AIDE project for example 20
+  jni/example/21_unityscan_scanner/jni/ complete AIDE project for example 21
   build.sh                              command-line wrapper around ndk-build
 ```
 
@@ -150,7 +152,7 @@ editing `Android.mk`.
 Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
 plus `src/entry.cpp`. It follows local `#include` lines through the project
 headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
-`memory`, `terminal`, `images`, `video`) and library folders to library IDs, then
+`memory`, `terminal`, `images`, `video`, `audio`) and library folders to library IDs, then
 closes over `depends=` metadata. In the make module:
 
 - `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
@@ -170,8 +172,12 @@ closes over `depends=` metadata. In the make module:
 - `ani/video.h` adds `video.cpp`, `-DANI_FEATURE_VIDEO`, `-lmediandk` and
   `-lOpenSLES` (platform `MediaExtractor`/`MediaCodec` plus optional audio
   playback; MP4 runtime paths).
+- `ani/audio.h` adds `audio.cpp`, `-DANI_FEATURE_AUDIO`, `-lmediandk` and
+  `-lOpenSLES` (MP3-only `MediaExtractor`/`MediaCodec` decode with an OpenSL ES
+  PCM queue, Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls, and titlebar
+  minimize/collapse and close buttons in separate windows).
 - `ani/ani.h` includes every feature header, so it selects all of the above
-  (plus `simplemath` when its header is included), preserving compatibility.
+  (plus `examplelibs` when its header is included), preserving compatibility.
 - Header-only libraries only contribute include roots; prebuilt archives and
   `source-static` deps are linked only when their token is selected.
 
@@ -247,29 +253,55 @@ they do not need an edit.
 ### AIDE output versus the CMake build
 
 AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
-`ANI_HAS_EMBEDDED_VIDEOS` and `ANI_HAS_EMBEDDED_CERTS` stay undefined:
+`ANI_HAS_EMBEDDED_VIDEOS`, `ANI_HAS_EMBEDDED_AUDIO` and
+`ANI_HAS_EMBEDDED_CERTS` stay undefined:
 
 - **Images:** `showImage(path, height, width, separateWindow)` treats `path` as a
   runtime PNG or JPEG file instead of an embedded asset. `path` is absolute or
   relative to the process working directory; missing files show `not found:
   <name>`, invalid files show `cannot decode: <name>`, and successful images
   show a `WxH file` info line. `separateWindow = false` draws inline; `true`
-  opens a persistent window with an Exit button (also controlled through
-  `ani::image::Viewer`). Textures are cached by path and cleared on surface
-  recreation. Example 16 shows `sample.png` and `sample.jpg`, so in AIDE either
-  launch from a folder containing those files or edit the paths to absolute
-  locations. The CMake build embeds `assets/images/` into the binary.
+  opens a persistent window with titlebar minimize/collapse and close buttons
+  (close hides it even if `showImage()` is called every frame; also controlled
+  through `ani::image::Viewer`). Textures are cached by path and cleared on
+  surface recreation. Example 16 shows `sample.png` and `sample.jpg`, so in
+  AIDE either launch from a folder containing those files or edit the paths to
+  absolute locations. The CMake build embeds `assets/images/` into the binary.
 - **Video:** `showVideo(path, height, width, separateWindow)` and
   `ani::video::Player` decode MP4 through Android `MediaExtractor` + `MediaCodec`
   (`-lmediandk`); supported audio tracks use `MediaCodec` and OpenSL ES
   (`-lOpenSLES`). Missing/unsupported audio degrades to video-only. Inline mode
-  draws in the current window; separate mode persists and has Exit. Controls are
-  Play/Pause, `-10s`, `+10s` and Audio ON/OFF; the class also has `audioOn()` /
-  `audioOff()`. Example 19 starts at `sample.mp4`; enter a runtime file path in
-  AIDE. `showVideoFile()` forces runtime lookup; in CMake, existing readable
-  files are auto-detected before embedded assets, while `file:`/`path:` and
+  draws in the current window; separate mode persists with titlebar
+  minimize/collapse and close buttons (close stays hidden across repeated
+  `showVideo()` calls). Controls are Play/Pause, `-10s`, `+10s` and Audio
+  ON/OFF; the class also has `audioOn()` / `audioOff()`. Example 19 starts at
+  `Lana-Del-Rey.mp4`; enter a runtime file path in AIDE (or push that file).
+  `showVideoFile()` forces runtime lookup; in CMake, existing readable files are
+  auto-detected before embedded assets, while `file:`/`path:` and
   `asset:`/`embedded:` prefixes select a mode explicitly. CMake embeds
-  `assets/videos/*.mp4` and extracts bytes to a temp file on first use.
+  `assets/videos/*.mp4` up to `ANI_VIDEO_MAX_BYTES` (default 16 MiB; larger
+  files are skipped with a warning and loaded as runtime paths) and extracts
+  bytes to a temp file on first use. The 16 MiB value is a hard embed cutoff
+  only: runtime files can be larger, but large/high-resolution/high-bitrate
+  videos are not guaranteed to render smoothly and may lag, drop frames,
+  exhaust decoder/memory resources or fail on some devices. Keep runtime clips
+  moderate for reliable playback. Decoded frames follow requested size and are
+  capped at a 1280-pixel edge / 1280x720 pixels.
+- **Audio:** `showAudio(path, separateWindow)` and `ani::audio::Player` are a
+  separate MP3-only helper (`audio.h`/`audio.cpp`, `-lmediandk` +
+  `-lOpenSLES`). `MediaExtractor` must find an `audio/mpeg` or `audio/mp3` track;
+  PCM is decoded by `MediaCodec` and played through an OpenSL ES queue. The
+  window shows position/duration and controls **Play/Pause**, **-10s**,
+  **+10s** and **Audio ON/OFF** (Play/Pause pauses/resumes without releasing
+  resources; OFF releases decoder/output and ON reopens/restarts; seeking seeks
+  the extractor, flushes the codec and resets the queue). Separate windows have
+  titlebar minimize/collapse and close buttons (close stays hidden across
+  repeated `showAudio()` calls); the class also exposes `pause()`, `resume()`,
+  `paused()`, `seekBy()` and `seekTo()`. AIDE reads runtime MP3 files or
+  `assets/audio/<basename>`; CMake embeds
+  `assets/audio/*.mp3` up to `ANI_AUDIO_MAX_BYTES` (default 16 MiB; larger files
+  are skipped with a warning) and extracts bytes to a temp file. Example 20
+  starts at `Lana-Del-Rey.mp3`; push the MP3 or edit the path in AIDE.
 - **HTTPS:** AIDE uses only the Android system CA store instead of the embedded
   Mozilla bundle.
 
@@ -298,32 +330,43 @@ menu rendered correctly.
 
 ## Add a library
 
-`libs/simplemath` is the working example. It contains:
+`libs/examplelibs` is the working example. It contains:
 
 ```text
-libs/simplemath/
-  include/simplemath/simplemath.h
-  simplemath.cpp
-  simplemath.txt
+libs/examplelibs/
+  include/examplelibs/examplelibs.h
+  examplelibs.cpp
+  examplelibs.txt
 ```
 
-`simplemath.txt` is the metadata file (`name=Simple Math`, `compile=source-glob`,
-`path=libs/simplemath`, `sources=simplemath.cpp`,
-`includes=libs/simplemath/include`). `make check` lists it. The header declares
-`simplemath::sum(int, int)` and the source implements it. Example 18
+`examplelibs.txt` is the metadata file (`name=Example Libs`, `compile=source-glob`,
+`path=libs/examplelibs`, `sources=examplelibs.cpp`,
+`includes=libs/examplelibs/include`). `make check` lists it. The header declares
+`examplelibs::sum(int, int)` and the source implements it. Example 18
 (`examples/18_simple_library.cpp`) and the default `AIDE/jni/main.cpp` include
 the header; both CMake and AIDE compile and link the library only into
 executables whose include graph reaches that header (including transitive
 `depends=` chains). The ready-to-open AIDE project for the example is
 `AIDE/jni/example/18_simple_library`. `libs/unityscan` is a larger in-tree
 example: it has its own `include/unityscan/unityscan.h`, `unityscan.cpp` and
-`depends=kittymemoryex`; `ani/memory.h` includes its public header.
+`depends=kittymemoryex`; `ani/memory.h` includes its public header. Example 21
+(`examples/21_unityscan_scanner.cpp`) demonstrates attaching to a Unity IL2CPP
+process, resolving a class, scanning objects, and reading/writing fields; its
+ready-to-open AIDE project is `AIDE/jni/example/21_unityscan_scanner`.
+
+To update an existing library, edit its files and/or its `.txt` metadata in
+place, keeping `sources=` relative to `path=` and `includes=` relative to the
+repository root. If you add/remove files or change metadata, rerun
+`cd libs && ./install.sh <name>/<name>.txt` to regenerate wiring and re-sync
+AIDE examples; if only implementation/header content changes, rebuild directly.
+Run `make check` and a real build afterward. Never hand-edit the generated
+`libs/libraries.cmake`, `libs/libraries.mk` or `AIDE/jni/Android.mk`.
 
 To add a library the same way:
 
 1. Put the library files under `libs/<name>/`, for example
    `libs/mylib/mylib.cpp`, `libs/mylib/include/mylib/mylib.h` and
-   `libs/mylib/mylib.txt` metadata (copy `libs/simplemath/simplemath.txt`).
+   `libs/mylib/mylib.txt` metadata (copy `libs/examplelibs/examplelibs.txt`).
    `sources=` entries are relative to `path=`; `includes=` entries are relative
    to the repository root.
 2. Register it with the installer from `libs/` (or call

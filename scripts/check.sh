@@ -138,13 +138,17 @@ check_file "example 16" "examples/16_image_terminal.cpp"
 check_file "example 17" "examples/17_password_terminal.cpp"
 check_file "example 18" "examples/18_simple_library.cpp"
 check_file "example 19" "examples/19_video_player.cpp"
-check_file "simplemath" "libs/simplemath/simplemath.cpp"
-check_file "simplemath header" "libs/simplemath/include/simplemath/simplemath.h"
-check_file "simplemath metadata" "libs/simplemath/simplemath.txt"
+check_file "example 20" "examples/20_audio_player.cpp"
+check_file "example 21" "examples/21_unityscan_scanner.cpp"
+check_file "examplelibs" "libs/examplelibs/examplelibs.cpp"
+check_file "examplelibs header" "libs/examplelibs/include/examplelibs/examplelibs.h"
+check_file "examplelibs metadata" "libs/examplelibs/examplelibs.txt"
 check_file "terminal" "src/ani/terminal.cpp"
 check_file "http client" "src/ani/net.cpp"
 check_file "images" "src/ani/images.cpp"
 check_file "video" "src/ani/video.cpp"
+check_file "audio" "src/ani/audio.cpp"
+check_file "audio header" "include/ani/audio.h"
 check_pattern() {
     local label="$1"
     local file="$2"
@@ -155,18 +159,61 @@ check_pattern() {
         fail "$label" "missing in $file"
     fi
 }
+check_absent() {
+    local label="$1"
+    local file="$2"
+    local pattern="$3"
+    if grep -Eq -- "$pattern" "$ROOT/$file"; then
+        fail "$label" "unexpected in $file"
+    else
+        pass "$label" "ok"
+    fi
+}
 check_pattern "video audio and file APIs" "include/ani/video.h" "showVideoFile|audioOn|audioOff|audioEnabled|hasAudio"
+check_pattern "audio player and file APIs" "include/ani/audio.h" "showAudio|hideAudio|closeAudio|audioVisible|audioOn|audioOff|audioEnabled"
+check_pattern "unityscan example API" "examples/21_unityscan_scanner.cpp" "unityscan::Scanner|findClass|findObjects|readValue|write<"
+check_pattern "MP3-only audio MIME" "src/ani/audio.cpp" "audio/mpeg"
+check_pattern "MP3-only mp3 MIME" "src/ani/audio.cpp" "audio/mp3"
 check_pattern "OpenSL ES video links" "CMakeLists.txt" "mediandk OpenSLES"
+check_pattern "CMake audio feature wiring" "CMakeLists.txt" "src/ani/audio.cpp"
 check_pattern "OpenSL ES AIDE link" "AIDE/jni/Android.mk" "-lmediandk -lOpenSLES"
+check_pattern "AIDE audio feature wiring" "AIDE/jni/Android.mk" "ANI_FEATURE_AUDIO"
+check_pattern "embedded video size cap" "CMakeLists.txt" "ANI_VIDEO_MAX_BYTES.*16777216"
+check_pattern "embed script size cap" "cmake/embed_videos.cmake" "ANI_VIDEO_MAX_BYTES.*16777216"
+check_pattern "embed script size skip warning" "cmake/embed_videos.cmake" "AN[I]_SIZE.*GREATER|ani_size GREATER ANI_VIDEO_MAX_BYTES"
+check_pattern "embedded audio size cap" "CMakeLists.txt" "ANI_AUDIO_MAX_BYTES.*16777216"
+check_pattern "embed audio script size cap" "cmake/embed_audio.cmake" "ANI_AUDIO_MAX_BYTES.*16777216"
+check_pattern "embed audio script size skip warning" "cmake/embed_audio.cmake" "ani_size GREATER ANI_AUDIO_MAX_BYTES"
+check_pattern "CMake embedded audio wiring" "CMakeLists.txt" "ani_embedded_audio"
+check_pattern "example 19 default asset" "examples/19_video_player.cpp" "Lana-Del-Rey\\.mp4"
+check_pattern "example 20 default asset" "examples/20_audio_player.cpp" "Lana-Del-Rey\\.mp3"
+check_pattern "embed video asset signature" "cmake/embed_videos.cmake" "ani_signature"
+check_pattern "embed audio asset signature" "cmake/embed_audio.cmake" "ani_signature"
+check_pattern "video titlebar minimize and close" "src/ani/video.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
+check_pattern "audio titlebar minimize and close" "src/ani/audio.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
+check_pattern "audio play pause controls" "src/ani/audio.cpp" 'Button\(paused \? "Play" : "Pause"\)'
+check_pattern "audio seek back control" "src/ani/audio.cpp" 'Button\("-10s"\)'
+check_pattern "audio seek forward control" "src/ani/audio.cpp" 'Button\("\+10s"\)'
+check_pattern "audio seek extractor call" "src/ani/audio.cpp" 'AMediaExtractor_seekTo'
+check_pattern "audio seek and pause APIs" "include/ani/audio.h" 'paused|seekBy|seekTo|pause|resume'
+check_pattern "image titlebar minimize and close" "src/ani/images.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
+check_pattern "video close persistence" "src/ani/video.cpp" "dismissed && consecutive"
+check_pattern "audio close persistence" "src/ani/audio.cpp" "dismissed && consecutive"
+check_pattern "image close persistence" "src/ani/images.cpp" "dismissed && consecutive"
+check_absent "video no separate Exit" "src/ani/video.cpp" 'Button\("Exit"\)'
+check_absent "audio no separate Exit" "src/ani/audio.cpp" 'Button\("Exit"\)'
+check_absent "image no separate Exit" "src/ani/images.cpp" 'Button\("Exit"\)'
 check_file "logging" "src/ani/log.cpp"
 check_file "embed script" "cmake/embed_images.cmake"
 check_file "embed videos" "cmake/embed_videos.cmake"
+check_file "embed audio" "cmake/embed_audio.cmake"
 check_file "embed certs" "cmake/embed_certs.cmake"
 check_file "mbedtls" "libs/mbedtls/include/mbedtls/ssl.h"
 check_file "ca bundle" "assets/certs/ca-bundle.pem"
 check_file "sample png" "assets/images/sample.png"
 check_file "sample jpg" "assets/images/sample.jpg"
-check_file "sample mp4" "assets/videos/sample.mp4"
+check_file "video asset" "assets/videos/Lana-Del-Rey.mp4"
+check_file "audio asset" "assets/audio/Lana-Del-Rey.mp3"
 check_file "docs" "docs.md"
 check_file "readme" "README.md"
 check_file "note" "note.md"
@@ -197,6 +244,7 @@ probe_features "memory.h selection" "imgui_notify imgui_toggle keystone kittymem
 probe_features "terminal.h selection" "imgui_notify imgui_toggle terminal" "ani/terminal.h"
 probe_features "images.h selection" "images imgui_notify imgui_toggle" "ani/images.h"
 probe_features "video.h selection" "imgui_notify imgui_toggle video" "ani/video.h"
+probe_features "audio.h selection" "audio imgui_notify imgui_toggle" "ani/audio.h"
 probe_features "json header selection" "imgui_notify imgui_toggle nlohmann" "nlohmann/json.hpp"
 
 ani_section "AIDE modules"

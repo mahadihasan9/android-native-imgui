@@ -4,9 +4,9 @@
  * MIT License
  */
 
-#include "simplemath/simplemath.h"
+#include "examplelibs/examplelibs.h"
 
-namespace simplemath {
+namespace examplelibs {
 
 int sum(int a, int b) {
     return a + b;

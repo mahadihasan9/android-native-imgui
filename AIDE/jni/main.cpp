@@ -9,12 +9,12 @@
 
 #include "ani/ui.h"
 #include "ani/config.h"
-#include "simplemath/simplemath.h"
+#include "examplelibs/examplelibs.h"
 
 static bool s_touch_through = false;
 static bool s_block_ss = false;
 static bool s_debug = false;
-static bool s_use_encryption = false;
+static char s_password[64] = "";
 static char s_name[96] = "player";
 static float s_speed = 1.0f;
 static bool s_enabled = true;
@@ -70,18 +70,21 @@ void ui_main() {
     ImGui::Separator();
     ImGui::Text("Config");
 
+    ImGui::InputText("Config password", s_password, sizeof(s_password));
+    const char *config_password = s_password[0] ? s_password : nullptr;
+
     if (ImGui::Button("Save config")) {
         nlohmann::json data;
         data["name"] = s_name;
         data["speed"] = s_speed;
         data["enabled"] = s_enabled;
         data["touch_through"] = s_touch_through;
-        saveConfig(data, s_use_encryption);
+        saveConfig(data, configPath(), config_password);
         notify("Config saved", 0);
     }
     ImGui::SameLine();
     if (ImGui::Button("Load config")) {
-        nlohmann::json data = loadConfig();
+        nlohmann::json data = loadConfig(config_password, configPath());
         if (data.is_object() && !data.empty()) {
             s_name[0] = '\0';
             std::string name = data.value("name", std::string("player"));
@@ -95,13 +98,11 @@ void ui_main() {
             notify("No config found", 1);
         }
     }
-    ImGui::SameLine();
-    ImGui::Toggle("Encrypt", &s_use_encryption);
 
     ImGui::TextDisabled("%s", configPath().c_str());
 
     ImGui::Separator();
-    ImGui::Text("Simple Math: simplemath::sum(12, 30) = %d", simplemath::sum(12, 30));
+    ImGui::Text("Example Libs: examplelibs::sum(12, 30) = %d", examplelibs::sum(12, 30));
 
     ImGui::Separator();
     ImGui::Text("Memory");

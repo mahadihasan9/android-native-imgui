@@ -6,7 +6,7 @@
 
 #pragma once
 
-namespace simplemath {
+namespace examplelibs {
 
 int sum(int a, int b);
 
