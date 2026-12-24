@@ -168,8 +168,11 @@ These behaviors are implemented and verified in the current tree:
   `.ttf`/`.otf`/`.ttc` and the header, rejects reserved aliases, and copies to
   `assets/fonts/<name>.<ext>`. Example 22
   (`examples/22_font_languages.cpp`) demonstrates aliases and a dynamic runtime
-  lookup. ImGui has no HarfBuzz/bidi, so Bangla/Hindi/Arabic/Urdu shaping and
-  RTL order are limited; Latin/Cyrillic/Turkish/CJK glyph mapping works.
+  lookup. Bundled HarfBuzz 15.2.0 and MIT bidi libraries power shaping and
+  right-to-left ordering for Bangla/Hindi/Arabic/Urdu through minimal ImGui
+  measure/wrap/render hooks; plain Latin/Cyrillic/Turkish/CJK stays on the
+  existing fast path. Single-source aliases do not merge missing scripts, and
+  InputText cursor/editing remains UTF-8 code-point based.
 - Library wiring comes only from metadata via `libs/install.sh` /
   `libs/remove.sh`; Keystone is linked from prebuilt archives only.
 - `unityscan` (Unity IL2CPP heap scanner) is an in-tree library wired through
@@ -473,13 +476,13 @@ binary.
   hundreds of milliseconds. Example 21 is compile-verified for arm64-v8a
   CMake/AIDE; its attach/scan/read/write menu still needs a device pass against
   a live Unity IL2CPP game.
-- Fonts: ImGui's default engine has no HarfBuzz or bidi, so Bangla/Hindi
-  conjuncts and matras, and Arabic/Urdu joining and right-to-left order, are
-  not shaped correctly even when the Noto fonts load; Latin/Cyrillic/Turkish/CJK
-  glyph mapping works. CMake fails to embed dynamic `get(variable)` names and
-  files over `ANI_FONT_MAX_BYTES` (warning); AIDE needs the runtime font files
-  on its search paths. The bundled fonts add ~20 MB to a target that embeds all
-  six files.
+- Fonts: HarfBuzz/bidi shaping runs automatically for complex/RTL text in
+  ImGui widgets, including painted InputText content; each alias loads one Noto
+  file, so missing scripts use the fallback glyph and InputText cursor/editing
+  stays UTF-8 code-point based. CMake fails to embed dynamic `get(variable)`
+  names and files over `ANI_FONT_MAX_BYTES` (warning); AIDE needs the runtime
+  font files on its search paths. The bundled fonts add ~20 MB to a target that
+  embeds all six files, plus ~5.9 MB of vendored HarfBuzz/bidi source.
 
 ## 3. Repository layout
 
@@ -1693,9 +1696,10 @@ also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
   source path is consumed as an argument instead of being built.
 - `assets/fonts/` contains the six Noto fonts and `OFL.txt` (SIL OFL 1.1).
   `ANI_FONT_MAX_BYTES` is a CMake cache variable; AIDE never embeds fonts
-  (`font.cpp` is compiled with `-DANI_FEATURE_FONT` only) and reads runtime
-  files via the search paths above. Complex-script shaping/bidi is not provided
-  by ImGui's default engine; see `docs.md` section 5.15.
+  (`font.cpp` and `shaping.cpp` are compiled with `-DANI_FEATURE_FONT`) and
+  reads runtime files via the search paths above. HarfBuzz (15.2.0, Old MIT)
+  and bidi (MIT) are vendored as `libs/harfbuzz` and `libs/bidi` `source-static`
+  libraries and selected only by the `font` feature; see `docs.md` section 5.15.
 
 ## 11. Change recipes
 

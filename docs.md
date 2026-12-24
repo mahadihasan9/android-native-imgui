@@ -1328,10 +1328,13 @@ the destination name, rejects reserved alias names, copies the file into
 selection, and loading a runtime font by name.
 
 > [!IMPORTANT]
-> ImGui's default text engine has no HarfBuzz or bidirectional layout. Fonts
-> alone cannot shape complex scripts correctly: Bangla conjuncts/matras, Hindi
-> conjuncts, and Arabic/Urdu joining and right-to-left order remain limited or
-> incorrect. Latin, Cyrillic, Turkish and CJK glyph mapping works.
+> The `font` feature bundles HarfBuzz 15.2.0 and the MIT `bidi` library and
+> hooks ImGui's text measure, wrap and render paths for complex-script and
+> right-to-left text. Bangla, Devanagari, Arabic and Urdu conjuncts, ligatures,
+> marks and bidi runs shape before drawing; plain Latin, Cyrillic and CJK stays
+> on ImGui's fast path. Each alias loads one Noto source, so unsupported scripts
+> use the fallback glyph, and `InputText` editing remains UTF-8 code-point based
+> even though its text is shaped on screen.
 
 ---
 
@@ -1840,8 +1843,8 @@ literal aliases (all six Noto files for this example); AIDE loads them from
 runtime search paths, so push `assets/fonts/` to the device or run from a
 folder containing it. A second field accepts a custom font name and loads it
 at runtime; dynamic names are not auto-embedded in CMake. The window also
-warns that ImGui lacks HarfBuzz/bidi shaping for Bangla, Hindi, Arabic and
-Urdu; Latin, Cyrillic, Turkish and CJK glyph mapping works.
+shows shaped Bangla, Hindi, Arabic and Urdu samples alongside a mixed
+right-to-left/number preview using the bundled HarfBuzz/bidi layout hooks.
 
 ---
 
@@ -2030,7 +2033,7 @@ sources or include paths by hand in `CMakeLists.txt` or
 | --- | --- | --- |
 | `header-only` | only `.h`/`.hpp` files | include directory added only to targets whose include graph reaches the library |
 | `source-glob` | `.c`/`.cpp` files compiled from source | sources compiled into the target's feature-selected core / AIDE module only when selected |
-| `source-static` | C sources that need a separate quiet static library (mbedTLS) | separate CMake static target linked only when selected; AIDE compiles its sources only when selected |
+| `source-static` | C/C++ sources that need a separate quiet static library (mbedTLS, HarfBuzz, bidi) | separate CMake static target linked only when selected; AIDE compiles its sources only when selected |
 | `built-in` | code lives in `src/ani/` and is already part of the engine | feature token mapping in `scripts/features.py` plus include entry |
 | `prebuilt-archive` | a prebuilt `.a` per ABI | imported CMake target / AIDE link flag emitted only when selected |
 
@@ -2599,9 +2602,10 @@ service or a detached `nohup` process.
   `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`.
   Push `assets/fonts/` to `/data/local/tmp/assets/` or run from a folder that
   contains it, and check logcat for `font: not found: <name>`.
-- The default ImGui engine has no HarfBuzz/bidi shaping: Bangla, Hindi, Arabic
-  and Urdu conjunct/matra/joining and RTL order can be wrong even when the font
-  loads. Latin, Cyrillic, Turkish and CJK glyph mapping works.
+- Shaping covers Bangla, Hindi, Arabic and Urdu conjuncts, marks, ligatures
+  and bidi order in ImGui text widgets; each alias still loads a single Noto
+  file, so scripts missing from that file fall back instead of merging, and
+  `InputText` cursor/selection editing remains UTF-8 code-point based.
 
 ### The config is not found
 

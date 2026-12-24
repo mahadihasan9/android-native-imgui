@@ -1,0 +1,7 @@
+name=bidi
+compile=source-static
+kind=library
+path=libs/bidi
+sources=src/bidi.cpp, src/detail/*.cpp
+includes=libs/bidi/include, libs/bidi/src, libs/bidi/src/detail
+notes=Unicode Bidirectional Algorithm (UAX #9) library (MIT license) used for mixed left-to-right and right-to-left text layout.

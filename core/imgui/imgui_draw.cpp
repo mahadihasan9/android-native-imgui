@@ -36,6 +36,9 @@ Index of this file:
 #include "imgui.h"
 #ifndef IMGUI_DISABLE
 #include "imgui_internal.h"
+#ifdef ANI_FEATURE_FONT
+#include "ani/shaping.h"
+#endif
 #ifdef IMGUI_ENABLE_FREETYPE
 #include "misc/freetype/imgui_freetype.h"
 #endif
@@ -7081,6 +7084,13 @@ void ImTextInitClassifiers()
 // Refer to imgui_test_suite's "drawlist_text_wordwrap_1" for tests.
 const char* ImFontCalcWordWrapPositionEx(ImFont* font, float size, const char* text, const char* text_end, float wrap_width, ImDrawTextFlags flags)
 {
+#ifdef ANI_FEATURE_FONT
+    {
+        const char* shaped_pos = NULL;
+        if (ani::shape::calcWordWrap(text, text_end, wrap_width, flags, font, size, &shaped_pos))
+            return shaped_pos;
+    }
+#endif
     // For references, possible wrap point marked with ^
     //  "aaa bbb, ccc,ddd. eee   fff. ggg!"
     //      ^    ^    ^   ^   ^__    ^    ^
@@ -7201,6 +7211,13 @@ const char* ImFont::CalcWordWrapPosition(float size, const char* text, const cha
 
 ImVec2 ImFontCalcTextSizeEx(ImFont* font, float size, float max_width, float wrap_width, const char* text_begin, const char* text_end_display, const char* text_end, const char** out_remaining, ImVec2* out_offset, ImDrawTextFlags flags)
 {
+#ifdef ANI_FEATURE_FONT
+    {
+        ImVec2 shaped_size;
+        if (ani::shape::calcTextSize(size, max_width, wrap_width, text_begin, text_end_display, text_end, out_remaining, out_offset, flags, font, &shaped_size))
+            return shaped_size;
+    }
+#endif
     if (!text_end)
         text_end = text_begin + ImStrlen(text_begin); // FIXME-OPT: Need to avoid this.
     if (!text_end_display)
@@ -7343,6 +7360,10 @@ void ImFont::RenderChar(ImDrawList* draw_list, float size, const ImVec2& pos, Im
 // DO NOT CALL DIRECTLY THIS WILL CHANGE WILDLY IN 2026. Use ImDrawList::AddText().
 void ImFont::RenderText(ImDrawList* draw_list, float size, const ImVec2& pos, ImU32 col, const ImVec4& clip_rect, const char* text_begin, const char* text_end, float wrap_width, ImDrawTextFlags flags)
 {
+#ifdef ANI_FEATURE_FONT
+    if (ani::shape::renderText(draw_list, size, pos, col, clip_rect, text_begin, text_end, wrap_width, flags, this))
+        return;
+#endif
 begin:
     // Align to be pixel perfect
     float x = pos.x;

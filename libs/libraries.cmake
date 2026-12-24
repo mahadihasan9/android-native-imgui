@@ -2,11 +2,37 @@
 # islammdmahadi943@gmail.com
 # MIT License
 
+set(ANI_LIB_BIDI_KIND "source-static")
+set(ANI_LIB_BIDI_INCLUDES "")
+list(APPEND ANI_LIB_BIDI_INCLUDES "${ANI_ROOT}/libs/bidi/include")
+list(APPEND ANI_LIB_BIDI_INCLUDES "${ANI_ROOT}/libs/bidi/src")
+list(APPEND ANI_LIB_BIDI_INCLUDES "${ANI_ROOT}/libs/bidi/src/detail")
+set(ANI_LIB_BIDI_SOURCES "")
+list(APPEND ANI_LIB_BIDI_SOURCES "${ANI_ROOT}/libs/bidi/src/bidi.cpp")
+file(GLOB ANI_LIB_BIDI_PART_1 CONFIGURE_DEPENDS "${ANI_ROOT}/libs/bidi/src/detail/*.cpp")
+list(APPEND ANI_LIB_BIDI_SOURCES ${ANI_LIB_BIDI_PART_1})
+add_library(ani_lib_bidi STATIC EXCLUDE_FROM_ALL ${ANI_LIB_BIDI_SOURCES})
+target_include_directories(ani_lib_bidi PUBLIC "${ANI_ROOT}/libs/bidi/include")
+target_include_directories(ani_lib_bidi PUBLIC "${ANI_ROOT}/libs/bidi/src")
+target_include_directories(ani_lib_bidi PUBLIC "${ANI_ROOT}/libs/bidi/src/detail")
+target_compile_options(ani_lib_bidi PRIVATE -O2 -w)
+set(ANI_LIB_BIDI_TARGET "ani_lib_bidi")
+
 set(ANI_LIB_EXAMPLELIBS_KIND "source-glob")
 set(ANI_LIB_EXAMPLELIBS_INCLUDES "")
 list(APPEND ANI_LIB_EXAMPLELIBS_INCLUDES "${ANI_ROOT}/libs/examplelibs/include")
 set(ANI_LIB_EXAMPLELIBS_SOURCES "")
 list(APPEND ANI_LIB_EXAMPLELIBS_SOURCES "${ANI_ROOT}/libs/examplelibs/examplelibs.cpp")
+
+set(ANI_LIB_HARFBUZZ_KIND "source-static")
+set(ANI_LIB_HARFBUZZ_INCLUDES "")
+list(APPEND ANI_LIB_HARFBUZZ_INCLUDES "${ANI_ROOT}/libs/harfbuzz/src")
+set(ANI_LIB_HARFBUZZ_SOURCES "")
+list(APPEND ANI_LIB_HARFBUZZ_SOURCES "${ANI_ROOT}/libs/harfbuzz/src/harfbuzz.cc")
+add_library(ani_lib_harfbuzz STATIC EXCLUDE_FROM_ALL ${ANI_LIB_HARFBUZZ_SOURCES})
+target_include_directories(ani_lib_harfbuzz PUBLIC "${ANI_ROOT}/libs/harfbuzz/src")
+target_compile_options(ani_lib_harfbuzz PRIVATE -O2 -w)
+set(ANI_LIB_HARFBUZZ_TARGET "ani_lib_harfbuzz")
 
 set(ANI_LIB_HTTP_KIND "built-in")
 set(ANI_LIB_HTTP_INCLUDES "")

@@ -1,0 +1,7 @@
+name=HarfBuzz
+compile=source-static
+kind=library
+path=libs/harfbuzz
+sources=src/harfbuzz.cc
+includes=libs/harfbuzz/src
+notes=HarfBuzz 15.2.0 OpenType shaping library (Old MIT license) compiled as a single amalgamation for Bangla, Devanagari, Arabic, Urdu and other complex scripts.

@@ -6,6 +6,7 @@
 
 #include "ani/font.h"
 #include "ani/internal.h"
+#include "ani/shaping.h"
 
 #include <algorithm>
 #include <cctype>
@@ -243,6 +244,7 @@ static bool createEmbeddedFont(const std::string &key, float size_px, ImFont *&o
 
 void resetFontCache() {
     s_fonts.clear();
+    ani::shape::reset();
 }
 
 bool init() {

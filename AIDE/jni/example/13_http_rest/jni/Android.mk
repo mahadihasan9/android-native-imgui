@@ -40,6 +40,7 @@ LOCAL_SRC_FILES := \
     $(if $(filter video,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/video.cpp) \
     $(if $(filter audio,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/audio.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/font.cpp) \
+    $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/shaping.cpp) \
     $(PROJECT_ROOT)/core/imgui/imgui.cpp \
     $(PROJECT_ROOT)/core/imgui/imgui_draw.cpp \
     $(PROJECT_ROOT)/core/imgui/imgui_tables.cpp \
