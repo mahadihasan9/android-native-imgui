@@ -70,7 +70,7 @@ set(ANDROID_PLATFORM "android-21" CACHE STRING "" FORCE)
 set(ANDROID_STL "c++_static" CACHE STRING "" FORCE)
 message(STATUS "Using ABI: ${ANDROID_ABI}")
 
-project(android_native_imgui VERSION 1.0.0 LANGUAGES C CXX)
+project(android_native_imgui VERSION 1.0.0 LANGUAGES C CXX ASM)
 
 find_program(ANI_PYTHON NAMES python3 python)
 if(NOT ANI_PYTHON)
@@ -237,6 +237,22 @@ set_source_files_properties("${ANI_CERT_OUTPUT}" PROPERTIES GENERATED TRUE)
 add_library(ani_embedded_certs OBJECT EXCLUDE_FROM_ALL "${ANI_CERT_OUTPUT}")
 target_compile_options(ani_embedded_certs PRIVATE -O2)
 
+set(ANI_FONT_DIR "${ANI_ROOT}/assets/fonts")
+set(ANI_FONT_MAX_BYTES "33554432" CACHE STRING "Largest font file embedded into the executable (bytes)")
+file(GLOB ANI_FONT_FILES CONFIGURE_DEPENDS
+    "${ANI_FONT_DIR}/*.ttf"
+    "${ANI_FONT_DIR}/*.TTF"
+    "${ANI_FONT_DIR}/*.otf"
+    "${ANI_FONT_DIR}/*.OTF"
+    "${ANI_FONT_DIR}/*.ttc"
+    "${ANI_FONT_DIR}/*.TTC"
+)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${ANI_ROOT}/scripts/font_map.py"
+    "${ANI_ROOT}/scripts/select_fonts.py"
+    "${ANI_ROOT}/scripts/embed_fonts.py"
+)
+
 set(ANI_IMGUI_SOURCES
     "${ANI_IMGUI}/imgui.cpp"
     "${ANI_IMGUI}/imgui_draw.cpp"
@@ -329,6 +345,10 @@ function(ani_core_for_features out_var)
         list(APPEND _defs ANI_FEATURE_AUDIO ANI_HAS_EMBEDDED_AUDIO)
         list(APPEND _links mediandk OpenSLES)
     endif()
+    if("font" IN_LIST _tokens)
+        list(APPEND _sources "${ANI_ROOT}/src/ani/font.cpp")
+        list(APPEND _defs ANI_FEATURE_FONT ANI_HAS_EMBEDDED_FONTS)
+    endif()
     foreach(token IN LISTS _tokens)
         string(TOUPPER "${token}" _up)
         if(NOT DEFINED ANI_LIB_${_up}_KIND)
@@ -388,6 +408,70 @@ set(ANI_LINK_OPTIONS
     -s
 )
 
+function(ani_select_fonts out_var)
+    execute_process(
+        COMMAND "${ANI_PYTHON}" "${ANI_ROOT}/scripts/select_fonts.py" "${ANI_ROOT}" ${ARGN}
+        OUTPUT_VARIABLE _output
+        ERROR_VARIABLE _error
+        RESULT_VARIABLE _result
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(NOT _result EQUAL 0)
+        message(FATAL_ERROR "Font scan failed: ${_error}")
+    endif()
+    separate_arguments(_names UNIX_COMMAND "${_output}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ARGN})
+    set(${out_var} "${_names}" PARENT_SCOPE)
+endfunction()
+
+function(ani_add_embedded_fonts out_var target source)
+    ani_select_fonts(_font_names "${source}" "${ANI_ROOT}/src/entry.cpp")
+    set(_font_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/fonts_${target}.cpp")
+    set(_font_asm "${CMAKE_CURRENT_BINARY_DIR}/generated/fonts_${target}.S")
+    add_custom_command(
+        OUTPUT "${_font_cpp}" "${_font_asm}"
+        COMMAND "${ANI_PYTHON}" "${ANI_ROOT}/scripts/embed_fonts.py"
+            --root "${ANI_ROOT}"
+            --output "${_font_cpp}"
+            --asm-output "${_font_asm}"
+            --max-bytes "${ANI_FONT_MAX_BYTES}"
+            ${_font_names}
+        DEPENDS
+            "${ANI_ROOT}/scripts/embed_fonts.py"
+            "${ANI_ROOT}/scripts/font_map.py"
+            ${ANI_FONT_FILES}
+            "${source}"
+            "${ANI_ROOT}/src/entry.cpp"
+        COMMENT "Embedding selected fonts for ${target}"
+        VERBATIM
+    )
+    set_source_files_properties("${_font_cpp}" "${_font_asm}" PROPERTIES GENERATED TRUE)
+    set(_font_target "ani_embedded_fonts_${target}")
+    add_library("${_font_target}" OBJECT EXCLUDE_FROM_ALL "${_font_cpp}" "${_font_asm}")
+    target_include_directories("${_font_target}" PRIVATE
+        "${ANI_ROOT}/include"
+        "${ANI_ROOT}/src"
+        "${ANI_IMGUI}"
+        "${ANI_IMGUI}/backends"
+        "${ANI_ROOT}/core/native_surface"
+        "${ANI_ROOT}/core/stb"
+        "${ANI_ROOT}/libs/imgui-notify"
+        "${ANI_ROOT}/libs/imgui-toggle"
+    )
+    target_compile_definitions("${_font_target}" PRIVATE
+        IMGUI_IMPL_OPENGL_ES3
+        IMGUI_DEFINE_MATH_OPERATORS
+        GLM_FORCE_CTOR_INIT
+    )
+    target_compile_options("${_font_target}" PRIVATE
+        -O2
+        -fexceptions
+        -Wno-unused-parameter
+        -Wno-missing-field-initializers
+    )
+    set(${out_var} "${_font_target}" PARENT_SCOPE)
+endfunction()
+
 function(ani_add_ui_executable target source)
     set(_scan_sources "${source}" "${ANI_ROOT}/src/entry.cpp")
     ani_select_features(_tokens ${_scan_sources})
@@ -405,6 +489,10 @@ function(ani_add_ui_executable target source)
     endif()
     if("audio" IN_LIST _tokens)
         target_link_libraries("${target}" PRIVATE ani_embedded_audio)
+    endif()
+    if("font" IN_LIST _tokens)
+        ani_add_embedded_fonts(_embedded_fonts "${target}" "${source}")
+        target_link_libraries("${target}" PRIVATE "${_embedded_fonts}")
     endif()
     target_link_options("${target}" PRIVATE ${ANI_LINK_OPTIONS})
     message(STATUS "Features for ${target}: ${_tokens}")

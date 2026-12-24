@@ -38,7 +38,7 @@ No Android Studio project. No Gradle. No app package.
 
 | Get started | Reference | Build & integrate |
 | --- | --- | --- |
-| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android version support](#android-version-support) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Images and video](#images-and-video)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
+| [Why this project](#why-this-project)<br>[What is included](#what-is-included)<br>[Requirements](#requirements)<br>[Quick start](#quick-start)<br>[Android version support](#android-version-support) | [Screenshots](#screenshots)<br>[Built-in functions](#built-in-functions)<br>[HTTP and HTTPS](#http-and-https)<br>[Images and video](#images-and-video)<br>[Fonts and languages](#fonts-and-languages)<br>[Terminal input, output and logs](#terminal-input-output-and-logs) | [Build commands](#build-commands)<br>[Output layout](#output-layout)<br>[Run on the device](#run-on-the-device)<br>[Workspaces and examples](#workspaces-and-examples)<br>[Libraries](#libraries)<br>[AIDE](#aide)<br>[GitHub Actions](#github-actions)<br>[Support and help](#support-and-help)<br>[Notes and limits](#notes-and-limits)<br>[License](#license) |
 
 ---
 
@@ -72,7 +72,7 @@ your frame.
 |  |  |  |
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
-| **Text & state**<br>Encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
+| **Text & state**<br>Built-in Noto language fonts (`ani::font::get`), encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
 | **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 Feature selection follows each source's include graph (see
@@ -90,7 +90,7 @@ runtime, which is unavoidable for a normal app process.
 | Rooted Android device | Android 5.0–17 (API 21–37, tested on Android 12 and Android 17); `libgui` symbols are probed at runtime; `arm64-v8a` by default, `armeabi-v7a`, `x86` and `x86_64` are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
-| Python 3 | required by `scripts/features.py` to scan each source's include graph and select only the features/libraries it uses |
+| Python 3 | required by `scripts/features.py` to scan each source's include graph, select only the features/libraries it uses, and by the font selection/embedding scripts |
 | CMake generator | Ninja or Unix Makefiles |
 | Linux, Termux, macOS or Windows | bash and GNU make are used; `git` is needed to clone or pull the repository |
 | C++ standard | C++20 for CMake; C++17 is intentionally used by AIDE/ndk-build |
@@ -249,7 +249,7 @@ Rebuild the binary or examples after pulling:
 
 ```sh
 make main        # workspace/main.cpp and workspace/tmp.cpp, arm64-v8a
-make all         # both workspaces + all 21 examples, arm64-v8a
+make all         # both workspaces + all 22 examples, arm64-v8a
 make ABI=x86_64 main
 ```
 
@@ -301,6 +301,7 @@ artifact, and use `android-native-imgui-arm64-v8a` (or
  21) Example 19 video player
  22) Example 20 audio player
  23) Example 21 unityscan scanner
+ 24) Example 22 font languages
 ```
 
 After you choose a target it asks for the ABI:
@@ -334,6 +335,9 @@ non-interactively:
 | `make add-file` | create a new `workspace/<name>.cpp` file or `AIDE/jni/<name>/` project |
 | `make add-file KIND=workspace NAME=x` | create `workspace/x.cpp` without prompting |
 | `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/` project (`jni/x.cpp` + mk files) without prompting |
+| `make font-add path/myfont.ttf` | copy a TTF/OTF/TTC into `assets/fonts/myfont.ttf` for `ani::font::get("myfont")` |
+| `make font-add path/myfont.ttf NAME=x` | store it as `assets/fonts/x.<ext>` (`NAME` overrides the file stem) |
+| `make font-add path/myfont.ttf FORCE=1` | replace an existing `assets/fonts/<name>.<ext>` |
 | `make aide` | show the AIDE target list and build with ndk-build |
 | `make aide ITEM=0` | build all AIDE projects (main, added projects, examples) |
 | `make aide ITEM=n` | build one AIDE list entry without prompting |
@@ -394,6 +398,8 @@ build/<abi>/generated/embedded_images.cpp         generated image registry
 build/<abi>/generated/embedded_videos.cpp         generated video registry (size-capped)
 build/<abi>/generated/embedded_audio.cpp          generated audio registry (size-capped)
 build/<abi>/generated/embedded_certs.cpp          generated CA bundle
+build/<abi>/generated/fonts_<target>.{cpp,S}      selected fonts for a workspace/root target
+build/<abi>/examples-build/generated/fonts_<name>.{cpp,S} selected fonts for one example
 build/aide/<abi>/libs/<abi>/                      make aide main output
 build/aide/<abi>/added/<name>/libs/<abi>/         make aide added project output
 build/aide/<abi>/examples/<name>/libs/<abi>/      make aide example output
@@ -452,7 +458,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 21 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md)):
+`examples/` holds 22 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -477,7 +483,8 @@ with the same Exit button already included.
 | 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, audio toggle, inline/separate windows, `video::Player` |
 | 20 | `20_audio_player.cpp` | MP3-only audio player with Play/Pause, ±10s seek and Audio ON/OFF controls |
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write with `unityscan::Scanner` |
-| 22 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
+| 22 | `22_font_languages.cpp` | built-in language fonts via `ani::font::get()`, alias switching and runtime font name lookup |
+| 23 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -489,11 +496,11 @@ void ui_main();
 `ani/ani.h` is the compatibility umbrella header: it already includes ImGui,
 `imgui_internal.h`, notifications, toggles, nlohmann/json, KittyMemoryEx, and
 the feature headers for the UI, keyboard, logging, config, HTTP, memory,
-terminal, image, video and audio helpers. New code can include a lighter feature
+terminal, image, video, audio and font helpers. New code can include a lighter feature
 header instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` —
 `ani/net.h` remains as its compatibility alias — `ani/memory.h`,
 `ani/terminal.h`, `ani/images.h`, `ani/video.h`, `ani/audio.h`,
-`ani/keyboard.h`). Both CMake and AIDE/ndk-build run
+`ani/font.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build run
 `scripts/features.py` on each executable's source plus `src/entry.cpp`, follow
 the local `#include` graph and compile only the selected engine feature files
 and libraries. A `ui.h`-only workspace therefore builds the base engine and
@@ -1212,6 +1219,105 @@ for details.
 
 ---
 
+## Fonts and languages
+
+`ani/font.h` adds a small font registry on top of Dear ImGui. Six Noto fonts
+live in `assets/fonts/` (about 20 MB total, SIL OFL 1.1, see
+`assets/fonts/OFL.txt`) and are only embedded into targets that actually ask
+for them:
+
+```cpp
+#include "ani/font.h"
+#include "ani/ui.h"
+
+ImFont *f = ani::font::get("bangla");
+if (f) {
+    ImGui::PushFont(f, 0.0f);
+    ImGui::Text("বাংলা sample");
+    ImGui::PopFont();
+}
+```
+
+`ani::font::init()` is optional and idempotent; `ani::font::get(name)` calls it
+lazily and returns a cached `ImFont*`, or `nullptr` when the font cannot be
+loaded. `PushFont(f, 0.0f)` keeps the current font size; pass an explicit size
+if you want a different one. The cache is cleared when the surface/ImGui
+context is recreated, and `ani::font::get()` adds fonts on demand through
+ImGui 1.93's dynamic font atlas, so no `ImFontAtlas::Build()` call is needed.
+
+| Alias | Font file | Face |
+| --- | --- | --- |
+| `latin`, `cyrillic`, `russian`, `turkish` | `NotoSans-Regular.ttf` | 0 |
+| `bangla`, `bengali` | `NotoSansBengali-Regular.ttf` | 0 |
+| `hindi`, `devanagari` | `NotoSansDevanagari-Regular.ttf` | 0 |
+| `arabic` | `NotoSansArabic-Regular.ttf` | 0 |
+| `urdu` | `NotoNastaliqUrdu-Regular.ttf` | 0 |
+| `cjk`, `japanese` | `NotoSansCJK-Regular.ttc` | 0 (JP) |
+| `chinese` | `NotoSansCJK-Regular.ttc` | 2 (SC) |
+| `korean` | `NotoSansCJK-Regular.ttc` | 1 (KR) |
+
+Names are case-insensitive and trimmed. A custom font is looked up by its
+filename, basename or stem (`myfont`, `myfont.ttf`), and a name containing `/`
+is opened as a direct runtime file path.
+
+### CMake embedding
+
+When a target includes `ani/font.h` (or `ani/ani.h`), CMake scans the target
+source and its local includes for **literal** calls such as
+`ani::font::get("bangla")`. Only fonts referenced that way are embedded: a
+target with no `font.h` gets no font code or data, and a target that only calls
+`get("latin")` embeds just `NotoSans-Regular.ttf` (aliases share one blob). The
+generated registry and assembly blob live under
+`build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
+`build/<abi>/examples-build/generated/`). Font files larger than
+`ANI_FONT_MAX_BYTES` (default 32 MiB) are skipped with a warning and can still
+be loaded at runtime. Dynamic names such as `get(variable)` cannot be detected
+by the build scan; either use a literal call or load the file at runtime.
+
+### AIDE runtime files
+
+AIDE/ndk-build does not embed fonts (`ANI_HAS_EMBEDDED_FONTS` stays undefined).
+Including `ani/font.h` still compiles and links `src/ani/font.cpp` and selects
+the `font` feature, and the same calls load files at runtime from, in order:
+`assets/fonts` and `fonts` under the process working directory, the executable
+directory (itself and its `assets/fonts`/`fonts` subfolders),
+`/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`. An
+absolute path (or any name with `/`) is opened directly. For a device test,
+push the folder, for example
+`adb push assets/fonts /data/local/tmp/assets/`, or run from a directory that
+contains it. Missing names log `font: not found: <name>` and return `nullptr`.
+Aliases use the same basename lookup, so the bundled Noto files work in AIDE
+when those files are present on the device.
+
+### Add a custom font
+
+```sh
+make font-add path/to/MyFont.ttf                  # assets/fonts/myfont.ttf
+make font-add path/to/MyFont.ttf NAME=display     # assets/fonts/display.ttf
+make font-add path/to/MyFont.ttf NAME=display FORCE=1
+```
+
+`make font-add` validates the extension (`.ttf`, `.otf`, `.ttc`) and the file
+header, lowercases the name, rejects built-in alias names, copies the file to
+`assets/fonts/`, and refuses to overwrite without `FORCE=1`. Then call
+`ani::font::get("display")` with a literal string in CMake so the next build
+embeds it, or push it for AIDE/runtime lookup. Custom names may use letters,
+digits, `_` and `-`. Example 22
+(`examples/22_font_languages.cpp`) demonstrates the aliases, a language
+dropdown and the runtime font name field.
+
+> [!IMPORTANT]
+> ImGui's default text engine has no HarfBuzz or bidirectional layout. Font
+> files alone do not implement complex shaping: Bangla conjuncts/matras, Hindi
+> conjuncts, and Arabic/Urdu joining and right-to-left order remain limited or
+> incorrect. Latin, Cyrillic, Turkish and CJK glyph mapping works. Use a
+> shaping-aware text layer if full script layout is required.
+
+See [docs.md, section 5.15](docs.md#515-fonts-and-languages-font) for the API
+reference and workflow.
+
+---
+
 ## Terminal input, output and logs
 
 `readTerminal()` and `writeTerminal()` always use the real process terminal
@@ -1372,6 +1478,7 @@ AIDE/jni/example/18_simple_library/jni/
 AIDE/jni/example/19_video_player/jni/
 AIDE/jni/example/20_audio_player/jni/
 AIDE/jni/example/21_unityscan_scanner/jni/
+AIDE/jni/example/22_font_languages/jni/
 ```
 
 Added projects from `make add-file` use the same complete AIDE project layout:
@@ -1420,7 +1527,7 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 ```
 
 The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every added project
-`AIDE/jni/<name>/` created with `make add-file`, and all 21 ready-to-open AIDE
+`AIDE/jni/<name>/` created with `make add-file`, and all 22 ready-to-open AIDE
 example projects. Each added project stores `<name>.cpp`, `Android.mk` and
 `Application.mk` in `AIDE/jni/<name>/jni/`, generated from the canonical files
 like the example projects with its own source name and relative root. It
@@ -1460,13 +1567,16 @@ work out of the box on all four ABIs.
 AIDE also does not run the CMake embed steps. Its ndk-build module runs the same
 `scripts/features.py` include scan, so feature token selection matches CMake
 but HTTPS uses only the Android system CA store instead of the embedded Mozilla
-bundle. Images, video and audio are not embedded: `showImage()`/`showVideo()`/
+bundle. Images, video, audio and fonts are not embedded: `showImage()`/`showVideo()`/
 `showAudio()` load runtime PNG/JPEG/MP4/MP3 files from the given absolute path
 or a path relative to the process working directory, so example 16 needs
 `sample.png` and `sample.jpg`, example 19 needs `Lana-Del-Rey.mp4`, and example
-20 needs `Lana-Del-Rey.mp3` accessible on the device (or edited paths). CMake
-embeds `assets/images/`, `assets/videos/` and `assets/audio/` instead. See
-[Images and video](#images-and-video).
+20 needs `Lana-Del-Rey.mp3` accessible on the device (or edited paths). Example
+22 loads its Noto fonts from the runtime search paths (`assets/fonts`,
+`/data/local/tmp/assets/fonts` and others); push `assets/fonts/` there for
+AIDE. CMake embeds `assets/images/`, `assets/videos/`, `assets/audio/` and the
+fonts selected by literal `ani::font::get()` calls instead. See
+[Images and video](#images-and-video) and [Fonts and languages](#fonts-and-languages).
 
 Adding a library with `libs/install.sh`, removing one with `libs/remove.sh`,
 per-example build steps and troubleshooting are covered in
@@ -1478,7 +1588,7 @@ per-example build steps and troubleshooting are covered in
 
 `.github/workflows/build.yaml` runs on every push, pull request and manual
 dispatch. It downloads NDK r28c, builds all four ABIs with `make allcpu JOBS=4`,
-validates both workspaces and all 21 examples for arm64, and uploads one
+validates both workspaces and all 22 examples for arm64, and uploads one
 artifact:
 
 ```text
@@ -1538,9 +1648,10 @@ or logcat.
   cookies, proxies and streaming are not implemented.
 - **AIDE builds have no embedded assets.** They do not run the CMake embed steps,
   so `showImage()`/`showVideo()` load PNG/JPEG/MP4 files from runtime paths
-  (absolute or relative to the process working directory) and HTTPS relies only
-  on the Android system CA store. Use the CMake build for embedded media bytes
-  and the portable Mozilla bundle.
+  (absolute or relative to the process working directory), `showAudio()` reads
+  runtime MP3 files, `ani::font::get()` reads runtime font files from its search
+  directories, and HTTPS relies only on the Android system CA store. Use the
+  CMake build for embedded media/font bytes and the portable Mozilla bundle.
 - **Images** are decoded with stb_image; only PNG and JPEG are supported. CMake
   compiles bytes from `assets/images/` into the binary; AIDE reads runtime files
   through the same `showImage()` call. `showImage(..., false)` draws inline in the
@@ -1567,6 +1678,13 @@ or logcat.
   reopens them, and seeking flushes/repositions the decoder. Separate windows
   have titlebar minimize/collapse and close buttons. Other codecs/containers
   are rejected.
+- **Fonts and complex scripts.** `ani::font.h` embeds only literal
+  `ani::font::get("name")` calls selected from `assets/fonts/` in CMake; dynamic
+  names load at runtime. `ANI_FONT_MAX_BYTES` (default 32 MiB) caps one embedded
+  font file. ImGui's default engine has no HarfBuzz/bidi, so Bangla, Hindi,
+  Arabic and Urdu shaping/right-to-left order are limited even with the Noto
+  fonts; Latin, Cyrillic, Turkish and CJK glyph mapping works. AIDE loads fonts
+  from runtime search paths only.
 - **Assembly patches need Keystone.** The prebuilt archives and headers are in
   `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;
   there is no Keystone source build or `kNO_KEYSTONE` fallback.

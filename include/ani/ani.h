@@ -28,3 +28,4 @@
 #include "ani/images.h"
 #include "ani/video.h"
 #include "ani/audio.h"
+#include "ani/font.h"

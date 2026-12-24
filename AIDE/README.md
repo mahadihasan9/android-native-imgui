@@ -24,6 +24,7 @@ AIDE/
   jni/example/19_video_player/jni/      complete AIDE project for example 19
   jni/example/20_audio_player/jni/      complete AIDE project for example 20
   jni/example/21_unityscan_scanner/jni/ complete AIDE project for example 21
+  jni/example/22_font_languages/jni/    complete AIDE project for example 22
   build.sh                              command-line wrapper around ndk-build
 ```
 
@@ -152,7 +153,7 @@ editing `Android.mk`.
 Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
 plus `src/entry.cpp`. It follows local `#include` lines through the project
 headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
-`memory`, `terminal`, `images`, `video`, `audio`) and library folders to library IDs, then
+`memory`, `terminal`, `images`, `video`, `audio`, `font`) and library folders to library IDs, then
 closes over `depends=` metadata. In the make module:
 
 - `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
@@ -176,6 +177,9 @@ closes over `depends=` metadata. In the make module:
   `-lOpenSLES` (MP3-only `MediaExtractor`/`MediaCodec` decode with an OpenSL ES
   PCM queue, Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls, and titlebar
   minimize/collapse and close buttons in separate windows).
+- `ani/font.h` adds `font.cpp` and `-DANI_FEATURE_FONT` (aliases and
+  `ani::font::get()`; no CMake font embed in AIDE, so fonts load from runtime
+  search paths or direct file paths).
 - `ani/ani.h` includes every feature header, so it selects all of the above
   (plus `examplelibs` when its header is included), preserving compatibility.
 - Header-only libraries only contribute include roots; prebuilt archives and
@@ -183,8 +187,11 @@ closes over `depends=` metadata. In the make module:
 
 CMake additionally caches one object-library core per unique token signature,
 so all full-umbrella examples share one core compile, while a UI-only workspace
-reuses a separate lightweight core. Generated embedded image/video/cert object
-targets are linked only for targets selecting `images`/`video`/`http`.
+reuses a separate lightweight core. Generated embedded image/video/audio/cert
+object targets are linked only for targets selecting
+`images`/`video`/`audio`/`http`; each target selecting `font` gets its own
+generated font registry and `.incbin` blob containing only its literal
+`ani::font::get("...")` fonts.
 
 ## Open and build in the AIDE app
 
@@ -253,8 +260,8 @@ they do not need an edit.
 ### AIDE output versus the CMake build
 
 AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
-`ANI_HAS_EMBEDDED_VIDEOS`, `ANI_HAS_EMBEDDED_AUDIO` and
-`ANI_HAS_EMBEDDED_CERTS` stay undefined:
+`ANI_HAS_EMBEDDED_VIDEOS`, `ANI_HAS_EMBEDDED_AUDIO`,
+`ANI_HAS_EMBEDDED_FONTS` and `ANI_HAS_EMBEDDED_CERTS` stay undefined:
 
 - **Images:** `showImage(path, height, width, separateWindow)` treats `path` as a
   runtime PNG or JPEG file instead of an embedded asset. `path` is absolute or
@@ -302,10 +309,24 @@ AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
   `assets/audio/*.mp3` up to `ANI_AUDIO_MAX_BYTES` (default 16 MiB; larger files
   are skipped with a warning) and extracts bytes to a temp file. Example 20
   starts at `Lana-Del-Rey.mp3`; push the MP3 or edit the path in AIDE.
+- **Fonts:** `ani::font::get()` loads runtime TTF/OTF/TTC files only; no font
+  bytes are embedded. Aliases (`latin`, `bangla`, `hindi`, `arabic`, `urdu`,
+  `cjk`, `japanese`, `korean`, `chinese`, plus `cyrillic`/`russian`/`turkish`
+  and `bengali`/`devanagari`) map to the bundled Noto basenames under
+  `assets/fonts/`. `get()` searches `assets/fonts` and `fonts` under the process
+  working directory, the executable directory and its `assets/fonts`/`fonts`
+  subfolders, `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and
+  `/system/fonts`; a name containing `/` is opened directly. Example 22
+  (`examples/22_font_languages.cpp`) needs `assets/fonts/` on the device, for
+  example via `adb push assets/fonts /data/local/tmp/assets/`, or run it from a
+  folder containing `assets/fonts/`. CMake embeds only the font files selected
+  by literal `get("...")` calls in the target source. See
+  [Fonts and languages](#fonts-and-languages) in the main README and
+  `docs.md` section 5.15.
 - **HTTPS:** AIDE uses only the Android system CA store instead of the embedded
   Mozilla bundle.
 
-Use the CMake build when you need embedded media bytes or the portable CA
+Use the CMake build when you need embedded media/font bytes or the portable CA
 bundle.
 
 Example 17 waits for terminal input before it opens its window. Run it from an
@@ -543,5 +564,6 @@ works in AIDE builds as well. UI-only AIDE projects skip mbedTLS and `net.cpp`.
 | Added AIDE project is not in `make push` / `make run` | Expected: the push/run file menu lists only CMake workspace, example and Sniper 3D mode-menu targets. Build AIDE projects with `make aide` (select `AIDE · <name>`) or the AIDE app, then push the binary manually if needed |
 | Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
 | Images do not appear in example 16 | AIDE builds load runtime files: place `sample.png` and `sample.jpg` in the process working directory or pass absolute paths in the example; `not found` / `cannot decode` windows show the reason. Use CMake for embedded images |
+| Fonts are unavailable in example 22 | AIDE does not embed fonts: copy `assets/fonts/` to the device (for example `/data/local/tmp/assets/fonts/`) or run the binary from a directory that contains `assets/fonts/`; check logcat for `font: not found`. Use CMake for embedded fonts selected by literal `ani::font::get("name")` calls |
 | Example 17 shows nothing | It needs stdin; run it from a terminal or pipe `admin` |
 | AIDE only offers APK projects | Use `make aide` or `AIDE/build.sh` on that AIDE version |

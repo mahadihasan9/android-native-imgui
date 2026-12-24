@@ -82,6 +82,9 @@ static const char *findSystemFont() {
 
 void initFonts() {
     ImGuiIO &io = ImGui::GetIO();
+#ifdef ANI_FEATURE_FONT
+    font::resetFontCache();
+#endif
     io.Fonts->Clear();
 
     float scale = uiScale();

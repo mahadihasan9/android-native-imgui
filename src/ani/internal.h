@@ -97,6 +97,15 @@ struct Audio {
 };
 const Audio *findAudio(const char *path);
 const Audio *audioList(size_t &count);
+
+struct Font {
+    const char *name;
+    const char *filename;
+    const unsigned char *data;
+    size_t size;
+    int face;
+};
+const Font *fontList(size_t &count);
 }
 
 void resetImages();
@@ -122,6 +131,9 @@ void shutdownRenderer();
 void presentFrame();
 
 void initFonts();
+namespace font {
+void resetFontCache();
+}
 void applyTheme();
 
 void requestSurfaceRecreate();

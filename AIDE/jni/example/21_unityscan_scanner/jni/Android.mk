@@ -16,7 +16,7 @@ include $(PROJECT_ROOT)/libs/libraries.mk
 
 ANI_FEATURES := $(shell "$(ANI_PYTHON)" "$(PROJECT_ROOT)/scripts/features.py" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
 ifeq ($(strip $(ANI_FEATURES)),)
-ANI_FEATURES := config http images log memory terminal video audio $(ANI_LIBRARY_IDS)
+ANI_FEATURES := config font http images log memory terminal video audio $(ANI_LIBRARY_IDS)
 endif
 
 include $(CLEAR_VARS)
@@ -39,6 +39,7 @@ LOCAL_SRC_FILES := \
     $(if $(filter images,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/images.cpp) \
     $(if $(filter video,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/video.cpp) \
     $(if $(filter audio,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/audio.cpp) \
+    $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/font.cpp) \
     $(PROJECT_ROOT)/core/imgui/imgui.cpp \
     $(PROJECT_ROOT)/core/imgui/imgui_draw.cpp \
     $(PROJECT_ROOT)/core/imgui/imgui_tables.cpp \
@@ -80,6 +81,10 @@ endif
 
 ifneq ($(filter audio,$(ANI_FEATURES)),)
 LOCAL_CPPFLAGS += -DANI_FEATURE_AUDIO
+endif
+
+ifneq ($(filter font,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_FONT
 endif
 
 LOCAL_LDLIBS := -landroid -llog -lEGL -lGLESv3 -ldl -lz -lm

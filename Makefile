@@ -18,6 +18,15 @@ DEVICE ?=
 BINARY ?=
 KIND ?=
 NAME ?=
+FONT_SOURCE := $(word 2,$(MAKECMDGOALS))
+
+ifneq ($(filter font-add,$(MAKECMDGOALS)),)
+ifneq ($(strip $(FONT_SOURCE)),)
+.PHONY: $(FONT_SOURCE)
+$(FONT_SOURCE):
+	@:
+endif
+endif
 
 CMAKE_FLAGS ?=
 COMMON_FLAGS := -DCMAKE_BUILD_TYPE=Release $(CMAKE_FLAGS)
@@ -29,7 +38,7 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide push run add-file clean check help ndk
+.PHONY: menu all main examples build allcpu aide push run add-file font-add clean check help ndk
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)" "$(ABI_WAS_SET)"
@@ -95,6 +104,9 @@ run:
 add-file:
 	@bash "$(ROOT)/scripts/add_file.sh" "$(KIND)" "$(NAME)"
 
+font-add:
+	@bash "$(ROOT)/scripts/add_font.sh" "$(FONT_SOURCE)" "$(NAME)" "$(FORCE)"
+
 ndk:
 	@source "$(ROOT)/scripts/colors.sh"; \
 	ndk="$$(bash "$(ROOT)/scripts/find_ndk.sh" 2>/dev/null || true)"; \
@@ -126,6 +138,8 @@ help:
 	ani_help_item "make add-file" "Create a new workspace file or AIDE project"; \
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
 	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/jni/ project with cpp and mk files"; \
+	ani_help_item "make font-add path/font.ttf" "Add a font to assets/fonts (NAME=name, FORCE=1)"; \
+	ani_help_item "make font-add path/font.ttf NAME=x" "Choose the get(\"x\") name explicitly"; \
 	ani_section "Device"; \
 	ani_help_item "make push" "Select file (build if needed) and device, push"; \
 	ani_help_item "make run" "Select file and device, push, chmod 755 and run"; \
@@ -135,4 +149,4 @@ help:
 	ani_help_item "make check" "Validate environment, metadata and wiring"; \
 	ani_help_item "make ndk" "Print the detected NDK path"; \
 	ani_help_item "make clean" "Remove build outputs"; \
-	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · ITEM=<n> · DEVICE=<serial> · BINARY=<name> · KIND=<workspace|aide> · NAME=<name> · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"
+	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · ITEM=<n> · DEVICE=<serial> · BINARY=<name> · KIND=<workspace|aide> · NAME=<name> · FORCE=1 · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"
