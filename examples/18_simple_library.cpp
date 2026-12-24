@@ -4,7 +4,7 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/ui.h"
 #include "examplelibs/examplelibs.h"
 
 static int s_a = 12;

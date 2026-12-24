@@ -3,17 +3,27 @@
 # MIT License
 
 ANI_LIBRARY_IDS :=
+ANI_LIBRARY_IDS += audio
 ANI_LIBRARY_IDS += bidi
 ANI_LIBRARY_IDS += examplelibs
 ANI_LIBRARY_IDS += harfbuzz
 ANI_LIBRARY_IDS += http
 ANI_LIBRARY_IDS += mbedtls
+ANI_LIBRARY_IDS += images
 ANI_LIBRARY_IDS += imgui_notify
 ANI_LIBRARY_IDS += imgui_toggle
 ANI_LIBRARY_IDS += keystone
 ANI_LIBRARY_IDS += kittymemoryex
 ANI_LIBRARY_IDS += nlohmann
 ANI_LIBRARY_IDS += unityscan
+ANI_LIBRARY_IDS += video
+
+ANI_LIB_audio_KIND := source-glob
+ANI_LIB_audio_SOURCES :=
+ANI_LIB_audio_INCLUDES :=
+ANI_LIB_audio_LDLIBS :=
+ANI_LIB_audio_SOURCES += $(PROJECT_ROOT)/libs/audio/audio.cpp
+ANI_LIB_audio_INCLUDES += $(PROJECT_ROOT)/include/ani
 
 ANI_LIB_bidi_KIND := source-static
 ANI_LIB_bidi_SOURCES :=
@@ -51,6 +61,14 @@ ANI_LIB_mbedtls_INCLUDES :=
 ANI_LIB_mbedtls_LDLIBS :=
 ANI_LIB_mbedtls_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/mbedtls/library/*.c)
 ANI_LIB_mbedtls_INCLUDES += $(PROJECT_ROOT)/libs/mbedtls/include
+
+ANI_LIB_images_KIND := source-glob
+ANI_LIB_images_SOURCES :=
+ANI_LIB_images_INCLUDES :=
+ANI_LIB_images_LDLIBS :=
+ANI_LIB_images_SOURCES += $(PROJECT_ROOT)/libs/images/images.cpp
+ANI_LIB_images_INCLUDES += $(PROJECT_ROOT)/include/ani
+ANI_LIB_images_INCLUDES += $(PROJECT_ROOT)/libs/images/stb
 
 ANI_LIB_imgui_notify_KIND := header-only
 ANI_LIB_imgui_notify_SOURCES :=
@@ -91,3 +109,10 @@ ANI_LIB_unityscan_INCLUDES :=
 ANI_LIB_unityscan_LDLIBS :=
 ANI_LIB_unityscan_SOURCES += $(PROJECT_ROOT)/libs/unityscan/unityscan.cpp
 ANI_LIB_unityscan_INCLUDES += $(PROJECT_ROOT)/libs/unityscan/include
+
+ANI_LIB_video_KIND := source-glob
+ANI_LIB_video_SOURCES :=
+ANI_LIB_video_INCLUDES :=
+ANI_LIB_video_LDLIBS :=
+ANI_LIB_video_SOURCES += $(PROJECT_ROOT)/libs/video/video.cpp
+ANI_LIB_video_INCLUDES += $(PROJECT_ROOT)/include/ani

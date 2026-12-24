@@ -153,14 +153,16 @@ editing `Android.mk`.
 Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
 plus `src/entry.cpp`. It follows local `#include` lines through the project
 headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
-`memory`, `terminal`, `images`, `video`, `audio`, `font`) and library folders to library IDs, then
-closes over `depends=` metadata. In the make module:
+`memory`, `terminal`, `images`, `video`, `audio`), detects actual font API calls
+(`ani::font::get` / `ani::font::init`) for the `font` token, and maps library
+folders to library IDs, then closes over `depends=` metadata. In the make module:
 
 - `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
   `fonts`), ImGui sources and `imgui-toggle` sources; `imgui-notify` only adds
   its include directory. It does not compile `config.cpp`/`crypto.cpp`,
-  `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx, `log.cpp`, `terminal.cpp` or
-  `images.cpp`, and does not link Keystone.
+  `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx, `log.cpp`, `terminal.cpp`,
+  `libs/images/images.cpp`, `libs/video/video.cpp` or `libs/audio/audio.cpp`,
+  and does not link Keystone.
 - `ani/config.h` adds `config.cpp`/`crypto.cpp`, nlohmann include and
   `nlohmann/json.hpp` consumers.
 - `ani/http.h` (or `ani/net.h`) adds `net.cpp`, mbedTLS sources/include and
@@ -168,27 +170,36 @@ closes over `depends=` metadata. In the make module:
 - `ani/memory.h` adds `memory.cpp`, KittyMemoryEx sources/include, `unityscan`
   sources/include (through its `depends=kittymemoryex`) and the Keystone
   headers/archive.
-- `ani/images.h` adds `images.cpp` and `-DANI_FEATURE_IMAGES` (still runtime
-  files in AIDE; no embed step).
-- `ani/video.h` adds `video.cpp`, `-DANI_FEATURE_VIDEO`, `-lmediandk` and
-  `-lOpenSLES` (platform `MediaExtractor`/`MediaCodec` plus optional audio
-  playback; MP4 runtime paths).
-- `ani/audio.h` adds `audio.cpp`, `-DANI_FEATURE_AUDIO`, `-lmediandk` and
-  `-lOpenSLES` (MP3-only `MediaExtractor`/`MediaCodec` decode with an OpenSL ES
-  PCM queue, Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls, and titlebar
-  minimize/collapse and close buttons in separate windows).
-- `ani/font.h` adds `font.cpp`, `shaping.cpp`, the `harfbuzz` and `bidi`
+- `ani/images.h` selects the `images` metadata library (`libs/images/images.cpp`
+  plus `libs/images/stb`) and `-DANI_FEATURE_IMAGES` (still runtime files in
+  AIDE; no embed step).
+- `ani/video.h` selects the `video` metadata library (`libs/video/video.cpp`),
+  `-DANI_FEATURE_VIDEO`, `-lmediandk` and `-lOpenSLES` (platform
+  `MediaExtractor`/`MediaCodec` plus optional audio playback; MP4 runtime paths).
+- `ani/audio.h` selects the `audio` metadata library (`libs/audio/audio.cpp`),
+  `-DANI_FEATURE_AUDIO`, `-lmediandk` and `-lOpenSLES` (MP3-only
+  `MediaExtractor`/`MediaCodec` decode with an OpenSL ES PCM queue, Play/Pause,
+  `-10s`, `+10s` and Audio ON/OFF controls, and titlebar minimize/collapse and
+  close buttons in separate windows).
+- `ani/font.h` only exposes declarations. Calling `ani::font::get()` or
+  `ani::font::init()` adds `font.cpp`, `shaping.cpp`, the `harfbuzz` and `bidi`
   static libraries and `-DANI_FEATURE_FONT` (aliases, `ani::font::get()` and
   automatic complex-script/RTL shaping; no CMake font embed in AIDE, so fonts
-  load from runtime search paths or direct file paths).
-- `ani/ani.h` includes every feature header, so it selects all of the above
-  (plus `examplelibs` when its header is included), preserving compatibility.
+  load from runtime search paths or direct file paths). Merely including
+  `ani/font.h` or `ani/ani.h` does not compile font code.
+- `ani/ani.h` includes every feature header, so it selects all media features
+  and, when font calls are present, the font feature (plus `examplelibs` when
+  its header is included), preserving compatibility.
+- Prefer lightweight headers in new code. `ani/ani.h` is the compatibility
+  umbrella and pulls every feature header and media library into the build,
+  increasing compile time; the synced examples, workspaces and generated
+  `make add-file` templates include only the headers they use.
 - Header-only libraries only contribute include roots; prebuilt archives and
   `source-static` deps are linked only when their token is selected.
 
 CMake additionally caches one object-library core per unique token signature,
-so all full-umbrella examples share one core compile, while a UI-only workspace
-reuses a separate lightweight core. Generated embedded image/video/audio/cert
+so targets with the same feature set share one core compile, while a UI-only
+target reuses a separate lightweight core. Generated embedded image/video/audio/cert
 object targets are linked only for targets selecting
 `images`/`video`/`audio`/`http`; each target selecting `font` gets its own
 generated font registry and `.incbin` blob containing only its literal
@@ -296,7 +307,7 @@ AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
   moderate for reliable playback. Decoded frames follow requested size and are
   capped at a 1280-pixel edge / 1280x720 pixels.
 - **Audio:** `showAudio(path, separateWindow)` and `ani::audio::Player` are a
-  separate MP3-only helper (`audio.h`/`audio.cpp`, `-lmediandk` +
+  separate MP3-only helper (`audio.h` / `libs/audio/audio.cpp`, `-lmediandk` +
   `-lOpenSLES`). `MediaExtractor` must find an `audio/mpeg` or `audio/mp3` track;
   PCM is decoded by `MediaCodec` and played through an OpenSL ES queue. The
   window shows position/duration and controls **Play/Pause**, **-10s**,

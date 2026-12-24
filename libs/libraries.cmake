@@ -2,6 +2,12 @@
 # islammdmahadi943@gmail.com
 # MIT License
 
+set(ANI_LIB_AUDIO_KIND "source-glob")
+set(ANI_LIB_AUDIO_INCLUDES "")
+list(APPEND ANI_LIB_AUDIO_INCLUDES "${ANI_ROOT}/include/ani")
+set(ANI_LIB_AUDIO_SOURCES "")
+list(APPEND ANI_LIB_AUDIO_SOURCES "${ANI_ROOT}/libs/audio/audio.cpp")
+
 set(ANI_LIB_BIDI_KIND "source-static")
 set(ANI_LIB_BIDI_INCLUDES "")
 list(APPEND ANI_LIB_BIDI_INCLUDES "${ANI_ROOT}/libs/bidi/include")
@@ -49,6 +55,13 @@ target_include_directories(ani_lib_mbedtls PUBLIC "${ANI_ROOT}/libs/mbedtls/incl
 target_compile_options(ani_lib_mbedtls PRIVATE -O2 -w)
 set(ANI_LIB_MBEDTLS_TARGET "ani_lib_mbedtls")
 
+set(ANI_LIB_IMAGES_KIND "source-glob")
+set(ANI_LIB_IMAGES_INCLUDES "")
+list(APPEND ANI_LIB_IMAGES_INCLUDES "${ANI_ROOT}/include/ani")
+list(APPEND ANI_LIB_IMAGES_INCLUDES "${ANI_ROOT}/libs/images/stb")
+set(ANI_LIB_IMAGES_SOURCES "")
+list(APPEND ANI_LIB_IMAGES_SOURCES "${ANI_ROOT}/libs/images/images.cpp")
+
 set(ANI_LIB_IMGUI_NOTIFY_KIND "header-only")
 set(ANI_LIB_IMGUI_NOTIFY_INCLUDES "")
 list(APPEND ANI_LIB_IMGUI_NOTIFY_INCLUDES "${ANI_ROOT}/libs/imgui-notify")
@@ -90,3 +103,9 @@ set(ANI_LIB_UNITYSCAN_INCLUDES "")
 list(APPEND ANI_LIB_UNITYSCAN_INCLUDES "${ANI_ROOT}/libs/unityscan/include")
 set(ANI_LIB_UNITYSCAN_SOURCES "")
 list(APPEND ANI_LIB_UNITYSCAN_SOURCES "${ANI_ROOT}/libs/unityscan/unityscan.cpp")
+
+set(ANI_LIB_VIDEO_KIND "source-glob")
+set(ANI_LIB_VIDEO_INCLUDES "")
+list(APPEND ANI_LIB_VIDEO_INCLUDES "${ANI_ROOT}/include/ani")
+set(ANI_LIB_VIDEO_SOURCES "")
+list(APPEND ANI_LIB_VIDEO_SOURCES "${ANI_ROOT}/libs/video/video.cpp")

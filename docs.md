@@ -90,7 +90,16 @@ follow the local `#include` graph, and compile only the engine features and
 libraries that source actually reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips config, HTTP/mbedTLS, KittyMemoryEx,
 Keystone, `unityscan`, terminal, logging, images, video and audio; including `ani/ani.h`
-still selects everything for compatibility.
+still selects every feature header and media library for compatibility, while
+font code and HarfBuzz/bidi compile only when the source calls
+`ani::font::get()` or `ani::font::init()`.
+
+Do not include `ani/ani.h` by default. It is the compatibility umbrella that
+pulls every feature header and media library into the translation unit, which
+increases compile time and binary inputs even for a simple ImGui window. All
+22 examples, workspaces and generated `make add-file` templates instead include
+only the lightweight headers they need (`ani/ui.h`, plus a feature header such
+as `ani/config.h`, `ani/http.h` or `ani/images.h` when required).
 
 Create a new workspace file or AIDE project with an Exit button already wired:
 
@@ -231,35 +240,10 @@ ImVec2 pos(24.0f, 120.0f);
 ImVec4 red(1.0f, 0.2f, 0.2f, 1.0f);
 ```
 
-You do not need to include ImGui yourself. `ani/ani.h` already includes:
-
-```cpp
-#include <cstdint>
-#include <string>
-#include <nlohmann/json.hpp>
-#include "imgui.h"
-#include "imgui_internal.h"
-#include "imgui_notify.h"
-#include "imgui_toggle.h"
-#include "KittyMemoryMgr.hpp"
-#include "ani/ui.h"
-#include "ani/keyboard.h"
-#include "ani/log.h"
-#include "ani/config.h"
-#include "ani/http.h"
-#include "ani/memory.h"
-#include "ani/terminal.h"
-#include "ani/images.h"
-#include "ani/video.h"
-#include "ani/audio.h"
-#include "ani/font.h"
-```
-
-So `ImGui::`, `ImGui::Toggle`, `notify`, `ani::http`, `KittyMemoryEx` and the
-built-ins are all available after `#include "ani/ani.h"`.
-
-`ani/ani.h` is the compatibility umbrella header. New code can include only the
-feature header it needs to keep compile times down:
+You do not need to include ImGui yourself. For UI-only code include
+`ani/ui.h`, which already includes `imgui.h`, `imgui_notify.h` and
+`imgui_toggle.h`. Include only the feature headers a source actually uses to
+keep compile times down:
 
 | Header | Declares | Pulls in |
 | --- | --- | --- |
@@ -277,14 +261,24 @@ feature header it needs to keep compile times down:
 | `ani/audio.h` | `ani::audio::Player` and `showAudio()`/`hideAudio()`/`closeAudio()`/`audioVisible()` | `<memory>`, `<string>` |
 | `ani/font.h` | `ani::font::init()` and `ani::font::get()` | `imgui.h` |
 
-A feature header does not include `ani/ani.h`, and existing
+So `ImGui::`, `ImGui::Toggle`, `notify` and the lifecycle/display helpers are
+available after `#include "ani/ui.h"`; add the matching feature header for
+`ani::http`, `KittyMemoryEx`, images, video, audio, fonts and the rest.
+
+The compatibility umbrella `ani/ani.h` includes `imgui.h`, `imgui_internal.h`,
+`imgui_notify.h`, `imgui_toggle.h`, `KittyMemoryMgr.hpp`, `<cstdint>`,
+`<string>`, `<nlohmann/json.hpp>` and every feature header above. Avoid it as a
+default: it pulls every feature header and media library into the translation
+unit, increasing compile time and link inputs even for a simple ImGui window.
+Keep `#include "ani/ani.h"` for compatibility or files that genuinely need
+many features. A feature header does not include `ani/ani.h`, and existing
 `#include "ani/ani.h"` or `#include "ani/net.h"` code continues to compile
 unchanged.
 
 ### 4.2 The smallest window
 
 ```cpp
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 void ui_main() {
     ImGui::Begin("Hello");
@@ -508,12 +502,13 @@ after `ui_main()`, so it stays above finger-sized controls.
 
 ## 5. Built-in functions
 
-Everything below is available after `#include "ani/ani.h"`. The public
-declarations are split across lightweight headers under `include/ani/`
-(`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h` with `net.h` as its
-compatibility alias, `memory.h`, `terminal.h`, `images.h`, `video.h`,
-`audio.h` and `font.h`); the umbrella `ani.h` includes them all. Include the feature header you need if you want a
-lighter translation unit. Functions in `namespace ani` must be written as
+Everything below is available from the matching lightweight header under
+`include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h` with
+`net.h` as its compatibility alias, `memory.h`, `terminal.h`, `images.h`,
+`video.h`, `audio.h` and `font.h`). The compatibility umbrella `ani/ani.h`
+includes all of them plus `nlohmann/json.hpp` and `KittyMemoryMgr.hpp`, which
+selects every feature/media library and slows compilation; include only the
+specific headers a source uses. Functions in `namespace ani` must be written as
 `ani::...`; the remaining helpers are at global scope.
 
 ### 5.1 Lifecycle, display and touch injection
@@ -1308,18 +1303,24 @@ Custom fonts under `assets/fonts/` are addressed by filename, file name with
 extension, or stem (`myfont`, `myfont.ttf`). A string containing `/` is treated
 as a direct runtime file path.
 
-**CMake embedding.** When a target selects the `font` feature, CMake scans the
-target source and its local includes for literal
-`ani::font::get("name")` calls and embeds only the needed font files. Aliases
-that map to the same file share one blob, and targets without `font.h` compile
-no font code or data. The generated registry and assembly blob are
+**CMake embedding.** The `font` feature is selected only when the target source
+or its local includes actually calls `ani::font::get()` or `ani::font::init()`.
+Including `ani/font.h` or `ani/ani.h` alone compiles no font code, shaping code,
+HarfBuzz, bidi or font data. When the feature is selected, CMake scans the
+target source and its local includes for literal `ani::font::get("name")` calls
+and embeds only the needed font files. Aliases that map to the same file share
+one blob, and targets that never call the font API compile no font code or
+data. The generated registry and assembly blob are
 `build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
 `build/<abi>/examples-build/generated/`). Files larger than
 `ANI_FONT_MAX_BYTES` (default 32 MiB) are skipped with a warning; dynamic names
 are not detected and can still be loaded at runtime.
 
 **AIDE runtime files.** AIDE/ndk-build does not embed fonts
-(`ANI_HAS_EMBEDDED_FONTS` stays undefined). `get()` searches `assets/fonts` and
+(`ANI_HAS_EMBEDDED_FONTS` stays undefined). Calling `ani::font::get()` or
+`ani::font::init()` selects the `font` feature and compiles and links
+`src/ani/font.cpp`, `src/ani/shaping.cpp`, HarfBuzz and bidi; merely including
+`ani/font.h` or `ani/ani.h` does not. `get()` searches `assets/fonts` and
 `fonts` under the working directory, the executable directory and its
 `assets/fonts`/`fonts` subfolders, `/data/local/tmp/assets/fonts`,
 `/data/local/tmp/fonts` and `/system/fonts`. Push `assets/fonts/` to one of
@@ -1488,9 +1489,9 @@ same `showImage()` and `showVideo()` calls.
 Put PNG or JPEG files in `assets/images/`, run `make`, and the CMake script
 `cmake/embed_images.cmake` converts them into C++ byte arrays inside
 `build/<abi>/generated/embedded_images.cpp`. The file is compiled and linked
-only into executables whose include graph selects images (`ani/images.h` or
+only into executables that select the `images` library (`ani/images.h` or
 `ani/ani.h`); a UI-only build does not run the embed step or compile
-`images.cpp`.
+`libs/images/images.cpp`.
 
 ```text
 assets/images/*.png|jpg|jpeg
@@ -1563,7 +1564,8 @@ so the same UI source can run in CMake and AIDE without conditional code. See
 
 MP4 files in `assets/videos/` are compiled by `cmake/embed_videos.cmake` into
 `build/<abi>/generated/embedded_videos.cpp` and linked only into executables
-selecting video (`ani/video.h` or `ani/ani.h`). On first use the embedded bytes
+selecting the `video` library (`ani/video.h` or `ani/ani.h`), built from
+`libs/video/video.cpp`. On first use the embedded bytes
 are extracted to a temporary file so `AMediaExtractor` can open them:
 
 ```text
@@ -1632,8 +1634,9 @@ AIDE builds use runtime paths only. The embed target checks asset size and
 timestamps on each build and regenerates on add/remove/replace changes.
 `Lana-Del-Rey.mp3` (4,247,478 bytes) is the default CMake audio asset.
 
-`audio.cpp` opens the runtime file, `assets/audio/<basename>`, or materialized
-embedded bytes, selects the first audio track from `MediaExtractor`, rejects
+`libs/audio/audio.cpp` opens the runtime file, `assets/audio/<basename>`, or
+materialized embedded bytes, selects the first audio track from
+`MediaExtractor`, rejects
 anything except MP3 MIME (`audio/mpeg` / `audio/mp3`), decodes with `MediaCodec`
 and queues 16-bit PCM to OpenSL ES (`libmediandk` + `libOpenSLES`). The
 separate window has titlebar minimize/collapse and close buttons when it has
@@ -1652,19 +1655,22 @@ CMake configures C++20; AIDE/ndk-build intentionally sets `-std=c++17` so the
 same sources compile cleanly in AIDE. Keep shared source compatible with both
 standards. Config code uses portable POSIX/Windows APIs and no `<filesystem>`,
 so AIDE, Termux, Linux and desktop builds share the same source compatibility.
-Add a new native source to `AIDE/jni/Android.mk` only when needed, then
-regenerate the example projects with `./scripts/sync_aide_examples.sh`.
+Add a new engine source to `AIDE/jni/Android.mk` only when needed, or add a
+metadata-driven library under `libs/`, then regenerate the example projects
+with `./scripts/sync_aide_examples.sh`.
 
 The canonical AIDE project root is `AIDE/` (it contains `jni/`). In AIDE's file
 browser, navigate to the folder that contains `jni/` and tap `Open this Native
 Executable Project`; browsing into `AIDE/jni` directly gives AIDE Plus no
 project to build. AIDE builds do not run the CMake embed steps, so
-`ANI_HAS_EMBEDDED_IMAGES`, `ANI_HAS_EMBEDDED_VIDEOS` and
-`ANI_HAS_EMBEDDED_CERTS` stay undefined: `showImage()`/`showVideo()` load runtime
-files as described above, and HTTPS uses only the Android system CA store. Use
-the CMake build when you need embedded media bytes or the portable Mozilla CA
-bundle. Ready-made AIDE projects for all
-examples live in `AIDE/jni/example/`; see [AIDE/README.md](AIDE/README.md).
+`ANI_HAS_EMBEDDED_IMAGES`, `ANI_HAS_EMBEDDED_VIDEOS`,
+`ANI_HAS_EMBEDDED_AUDIO`, `ANI_HAS_EMBEDDED_FONTS` and
+`ANI_HAS_EMBEDDED_CERTS` stay undefined: `showImage()`/`showVideo()`/`showAudio()`
+load runtime files as described above, `font` loads runtime font files, and
+HTTPS uses only the Android system CA store. Use the CMake build when you need
+embedded media or font bytes or the portable Mozilla CA bundle. Ready-made AIDE
+projects for all examples live in `AIDE/jni/example/`; see
+[AIDE/README.md](AIDE/README.md).
 
 Both CMake and AIDE Plus builds compile the same `core/native_surface`
 sources, so runtime `libgui` probing for Android 5–17 (including Android 16 QPR
@@ -1865,7 +1871,7 @@ right-to-left/number preview using the bundled HarfBuzz/bidi layout hooks.
 A complete, copy-pasteable example:
 
 ```cpp
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 static bool show_details = false;
 
@@ -1955,12 +1961,14 @@ make add-file KIND=aide NAME=demo        # creates AIDE/jni/demo/
 You can also create the file manually:
 
 1. Create a `.cpp` file in `examples/` or `workspace/`.
-2. Include `ani/ani.h`.
+2. Include `ani/ui.h` plus any specific feature header you use (avoid the
+   `ani/ani.h` umbrella unless you need many features, because it pulls every
+   feature and media library into the build).
 3. Implement `void ui_main()`.
 4. Run `make` and pick the new menu entry, or `make all`.
 
 ```cpp
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 void ui_main() {
     ImGui::Begin("My example");
@@ -2267,9 +2275,11 @@ shows a `examplelibs::sum()` line.
 ## 13. Add a new built-in function
 
 A built-in is a C++ function declared in the matching lightweight header under
-`include/ani/` (for example `ui.h`, `images.h`, `http.h`, `memory.h`) and
-implemented in `src/ani/*.cpp`. `include/ani/ani.h` is the compatibility umbrella
-header: include a new feature header there too, and keep existing
+`include/ani/` (for example `ui.h`, `http.h`, `memory.h`) and implemented in
+`src/ani/*.cpp`. Feature implementations with their own metadata and support
+files, such as `images`, `video` and `audio`, live under `libs/<name>/` and are
+wired through `libs/<name>/<name>.txt`. `include/ani/ani.h` is the compatibility
+umbrella header: include a new feature header there too, and keep existing
 `#include "ani/ani.h"` code compiling.
 
 ### Steps
@@ -2700,21 +2710,22 @@ android-native-imgui/
       net.cpp                 HTTP/1.1 + mbedTLS HTTPS client
       memory.cpp              KittyMemoryEx initialization and helpers
       terminal.cpp            non-blocking stdin/stdout helpers
-      images.cpp              embedded/runtime image decode and GL textures
-      video.cpp               MediaExtractor/MediaCodec MP4 playback
-      audio.cpp               MediaExtractor/MediaCodec MP3 + OpenSL ES output
       font.cpp                lazy ani::font::get() registry, aliases, embedded/runtime lookup
       log.cpp                 LOGI/LOGW/LOGE/LOGD
       internal.h              engine-private declarations
   core/
     imgui/                    Dear ImGui 1.93
-    stb/                      stb_image
     native_surface/           ANativeWindowCreator
   libs/
     libraries.cmake            generated per-library CMake wiring, filtered per target
     libraries.mk               generated per-library AIDE wiring, filtered per project
     install.sh                 register a library and sync AIDE examples
     remove.sh                  unregister/delete a library and sync AIDE
+    images/                    image viewer source, metadata and stb_image (libs/images/stb)
+    video/                     video player source and metadata
+    audio/                     MP3 player source and metadata
+    harfbuzz/                  HarfBuzz 15.2.0 source-static shaping library (selected by font)
+    bidi/                      Unicode bidi source-static library (selected by font)
     kittymemoryex/             memory patch library (depends=keystone)
     keystone/                  prebuilt libkeystone.a per ABI + public headers
     mbedtls/                   TLS 1.2 source build

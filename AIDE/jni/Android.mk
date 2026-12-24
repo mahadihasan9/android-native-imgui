@@ -38,9 +38,6 @@ LOCAL_SRC_FILES := \
     $(if $(filter memory,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/memory.cpp) \
     $(if $(filter log,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/log.cpp) \
     $(if $(filter terminal,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/terminal.cpp) \
-    $(if $(filter images,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/images.cpp) \
-    $(if $(filter video,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/video.cpp) \
-    $(if $(filter audio,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/audio.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/font.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/shaping.cpp) \
     $(PROJECT_ROOT)/core/imgui/imgui.cpp \
@@ -57,8 +54,7 @@ LOCAL_C_INCLUDES := \
     $(PROJECT_ROOT)/src \
     $(PROJECT_ROOT)/core/imgui \
     $(PROJECT_ROOT)/core/imgui/backends \
-    $(PROJECT_ROOT)/core/native_surface \
-    $(PROJECT_ROOT)/core/stb
+    $(PROJECT_ROOT)/core/native_surface
 
 LOCAL_C_INCLUDES += $(foreach lib,$(filter $(ANI_LIBRARY_IDS),$(ANI_FEATURES)),$(ANI_LIB_$(lib)_INCLUDES))
 

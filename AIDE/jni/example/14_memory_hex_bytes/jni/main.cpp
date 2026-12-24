@@ -11,7 +11,8 @@
 
 #include <unistd.h>
 
-#include "ani/ani.h"
+#include "ani/memory.h"
+#include "ani/ui.h"
 
 static unsigned int s_value = 0x11223344;
 static char s_address[32] = "";

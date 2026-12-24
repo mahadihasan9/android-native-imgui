@@ -7,7 +7,8 @@
 #include <cstdlib>
 #include <unistd.h>
 
-#include "ani/ani.h"
+#include "ani/memory.h"
+#include "ani/ui.h"
 
 static char s_address[32] = "";
 static char s_asm[256] = "ret";

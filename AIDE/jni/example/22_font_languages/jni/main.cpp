@@ -94,9 +94,8 @@ void ui_main() {
         ImGui::EndCombo();
     }
     ImGui::Text("Alias: %s", kAliases[s_language]);
-    ImGui::TextWrapped("ImGui's default font engine has no HarfBuzz or bidi. Bangla, Hindi, "
-                       "Arabic and Urdu glyph shaping and right-to-left order are limited; "
-                       "Latin, Cyrillic, Turkish and CJK glyph mapping works.");
+    ImGui::TextWrapped("HarfBuzz shapes OpenType conjuncts, ligatures and marks, and bidi orders "
+                       "mixed left-to-right and right-to-left text before ImGui draws it.");
 
     ImGui::Separator();
     ImFont *font = languageFont(s_language);
@@ -108,6 +107,24 @@ void ui_main() {
     } else {
         ImGui::Text("Font unavailable: %s", kLanguages[s_language]);
         ImGui::TextDisabled("CMake embeds literal names from assets/fonts; AIDE needs runtime font files.");
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Shaping preview");
+    for (int i = 1; i <= 4; ++i) {
+        ImFont *preview = languageFont(i);
+        if (!preview) {
+            continue;
+        }
+        ImGui::PushFont(preview, 0.0f);
+        ImGui::TextWrapped("%s", kSamples[i]);
+        ImGui::PopFont();
+    }
+    ImFont *mixed = languageFont(4);
+    if (mixed) {
+        ImGui::PushFont(mixed, 0.0f);
+        ImGui::TextWrapped("اردو 12345، اور 67 ساتھ میں");
+        ImGui::PopFont();
     }
 
     ImGui::Separator();

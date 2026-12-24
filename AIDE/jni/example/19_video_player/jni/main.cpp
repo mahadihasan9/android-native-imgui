@@ -8,7 +8,8 @@
 #include <memory>
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/video.h"
+#include "ani/ui.h"
 
 static bool s_inline_video = true;
 static char s_video_path[256] = "Lana-Del-Rey.mp4";

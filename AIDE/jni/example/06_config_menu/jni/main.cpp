@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/config.h"
+#include "ani/ui.h"
 
 static char s_name[64] = "player";
 static int s_level = 3;

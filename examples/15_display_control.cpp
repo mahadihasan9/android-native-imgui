@@ -4,7 +4,8 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/config.h"
+#include "ani/ui.h"
 
 static bool s_touch_through = false;
 static bool s_block = false;

@@ -6,7 +6,8 @@
 
 #include <cstdio>
 
-#include "ani/ani.h"
+#include "ani/http.h"
+#include "ani/ui.h"
 
 static char s_url[256] = "http://example.com/";
 static std::string s_status = "idle";

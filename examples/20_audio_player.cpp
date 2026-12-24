@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/audio.h"
+#include "ani/ui.h"
 
 static char s_audio_path[256] = "Lana-Del-Rey.mp3";
 static std::string s_active_path;

@@ -166,9 +166,15 @@ check_file "examplelibs header" "libs/examplelibs/include/examplelibs/examplelib
 check_file "examplelibs metadata" "libs/examplelibs/examplelibs.txt"
 check_file "terminal" "src/ani/terminal.cpp"
 check_file "http client" "src/ani/net.cpp"
-check_file "images" "src/ani/images.cpp"
-check_file "video" "src/ani/video.cpp"
-check_file "audio" "src/ani/audio.cpp"
+check_file "images" "libs/images/images.cpp"
+check_file "images metadata" "libs/images/images.txt"
+check_file "images header" "include/ani/images.h"
+check_file "images stb" "libs/images/stb/stb_image.h"
+check_file "video" "libs/video/video.cpp"
+check_file "video metadata" "libs/video/video.txt"
+check_file "video header" "include/ani/video.h"
+check_file "audio" "libs/audio/audio.cpp"
+check_file "audio metadata" "libs/audio/audio.txt"
 check_file "audio header" "include/ani/audio.h"
 check_pattern() {
     local label="$1"
@@ -205,12 +211,22 @@ check_pattern "font map CJK faces" "scripts/font_map.py" 'NotoSansCJK-Regular\.t
 check_pattern "AIDE font feature wiring" "AIDE/jni/Android.mk" "ANI_FEATURE_FONT"
 check_pattern "AIDE shaping wiring" "AIDE/jni/Android.mk" "src/ani/shaping.cpp"
 check_pattern "Makefile font-add" "Makefile" "font-add:"
-check_pattern "MP3-only audio MIME" "src/ani/audio.cpp" "audio/mpeg"
-check_pattern "MP3-only mp3 MIME" "src/ani/audio.cpp" "audio/mp3"
+check_pattern "MP3-only audio MIME" "libs/audio/audio.cpp" "audio/mpeg"
+check_pattern "MP3-only mp3 MIME" "libs/audio/audio.cpp" "audio/mp3"
 check_pattern "OpenSL ES video links" "CMakeLists.txt" "mediandk OpenSLES"
-check_pattern "CMake audio feature wiring" "CMakeLists.txt" "src/ani/audio.cpp"
+check_pattern "CMake audio feature wiring" "CMakeLists.txt" "ANI_FEATURE_AUDIO"
+check_pattern "CMake video feature wiring" "CMakeLists.txt" "ANI_FEATURE_VIDEO"
+check_pattern "CMake images feature wiring" "CMakeLists.txt" "ANI_FEATURE_IMAGES"
 check_pattern "OpenSL ES AIDE link" "AIDE/jni/Android.mk" "-lmediandk -lOpenSLES"
 check_pattern "AIDE audio feature wiring" "AIDE/jni/Android.mk" "ANI_FEATURE_AUDIO"
+check_pattern "AIDE video feature wiring" "AIDE/jni/Android.mk" "ANI_FEATURE_VIDEO"
+check_pattern "AIDE images feature wiring" "AIDE/jni/Android.mk" "ANI_FEATURE_IMAGES"
+check_absent "CMake images source not hand-wired" "CMakeLists.txt" 'images/images\.cpp|src/ani/images\.cpp'
+check_absent "CMake video source not hand-wired" "CMakeLists.txt" 'video/video\.cpp|src/ani/video\.cpp'
+check_absent "CMake audio source not hand-wired" "CMakeLists.txt" 'audio/audio\.cpp|src/ani/audio\.cpp'
+check_absent "AIDE images source not hand-wired" "AIDE/jni/Android.mk" 'images/images\.cpp|src/ani/images\.cpp'
+check_absent "AIDE video source not hand-wired" "AIDE/jni/Android.mk" 'video/video\.cpp|src/ani/video\.cpp'
+check_absent "AIDE audio source not hand-wired" "AIDE/jni/Android.mk" 'audio/audio\.cpp|src/ani/audio\.cpp'
 check_pattern "embedded video size cap" "CMakeLists.txt" "ANI_VIDEO_MAX_BYTES.*16777216"
 check_pattern "embed script size cap" "cmake/embed_videos.cmake" "ANI_VIDEO_MAX_BYTES.*16777216"
 check_pattern "embed script size skip warning" "cmake/embed_videos.cmake" "AN[I]_SIZE.*GREATER|ani_size GREATER ANI_VIDEO_MAX_BYTES"
@@ -222,20 +238,20 @@ check_pattern "example 19 default asset" "examples/19_video_player.cpp" "Lana-De
 check_pattern "example 20 default asset" "examples/20_audio_player.cpp" "Lana-Del-Rey\\.mp3"
 check_pattern "embed video asset signature" "cmake/embed_videos.cmake" "ani_signature"
 check_pattern "embed audio asset signature" "cmake/embed_audio.cmake" "ani_signature"
-check_pattern "video titlebar minimize and close" "src/ani/video.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
-check_pattern "audio titlebar minimize and close" "src/ani/audio.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
-check_pattern "audio play pause controls" "src/ani/audio.cpp" 'Button\(paused \? "Play" : "Pause"\)'
-check_pattern "audio seek back control" "src/ani/audio.cpp" 'Button\("-10s"\)'
-check_pattern "audio seek forward control" "src/ani/audio.cpp" 'Button\("\+10s"\)'
-check_pattern "audio seek extractor call" "src/ani/audio.cpp" 'AMediaExtractor_seekTo'
+check_pattern "video titlebar minimize and close" "libs/video/video.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
+check_pattern "audio titlebar minimize and close" "libs/audio/audio.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
+check_pattern "audio play pause controls" "libs/audio/audio.cpp" 'Button\(paused \? "Play" : "Pause"\)'
+check_pattern "audio seek back control" "libs/audio/audio.cpp" 'Button\("-10s"\)'
+check_pattern "audio seek forward control" "libs/audio/audio.cpp" 'Button\("\+10s"\)'
+check_pattern "audio seek extractor call" "libs/audio/audio.cpp" 'AMediaExtractor_seekTo'
 check_pattern "audio seek and pause APIs" "include/ani/audio.h" 'paused|seekBy|seekTo|pause|resume'
-check_pattern "image titlebar minimize and close" "src/ani/images.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
-check_pattern "video close persistence" "src/ani/video.cpp" "dismissed && consecutive"
-check_pattern "audio close persistence" "src/ani/audio.cpp" "dismissed && consecutive"
-check_pattern "image close persistence" "src/ani/images.cpp" "dismissed && consecutive"
-check_absent "video no separate Exit" "src/ani/video.cpp" 'Button\("Exit"\)'
-check_absent "audio no separate Exit" "src/ani/audio.cpp" 'Button\("Exit"\)'
-check_absent "image no separate Exit" "src/ani/images.cpp" 'Button\("Exit"\)'
+check_pattern "image titlebar minimize and close" "libs/images/images.cpp" 'ImGui::Begin\(title\.c_str\(\), &open, ImGuiWindowFlags_AlwaysAutoResize\)'
+check_pattern "video close persistence" "libs/video/video.cpp" "dismissed && consecutive"
+check_pattern "audio close persistence" "libs/audio/audio.cpp" "dismissed && consecutive"
+check_pattern "image close persistence" "libs/images/images.cpp" "dismissed && consecutive"
+check_absent "video no separate Exit" "libs/video/video.cpp" 'Button\("Exit"\)'
+check_absent "audio no separate Exit" "libs/audio/audio.cpp" 'Button\("Exit"\)'
+check_absent "image no separate Exit" "libs/images/images.cpp" 'Button\("Exit"\)'
 check_file "logging" "src/ani/log.cpp"
 check_file "embed script" "cmake/embed_images.cmake"
 check_file "embed videos" "cmake/embed_videos.cmake"
@@ -269,6 +285,23 @@ probe_features() {
     fi
 }
 
+probe_font_code() {
+    local label="$1"
+    local expected="$2"
+    local code="$3"
+    local dir probe got
+    dir="$(mktemp -d)"
+    probe="$dir/probe.cpp"
+    printf '#include "ani/font.h"\nvoid ui_main() { %s; }\n' "$code" > "$probe"
+    got="$(python3 "$ROOT/scripts/features.py" "$ROOT" "$probe" "$ROOT/src/entry.cpp" 2>/dev/null || true)"
+    rm -rf "$dir"
+    if [ "$got" = "$expected" ]; then
+        pass "$label" "$got"
+    else
+        fail "$label" "got: ${got:-nothing}"
+    fi
+}
+
 probe_features "ui.h selection" "imgui_notify imgui_toggle" "ani/ui.h"
 probe_features "log.h selection" "imgui_notify imgui_toggle log" "ani/log.h"
 probe_features "config.h selection" "config imgui_notify imgui_toggle nlohmann" "ani/config.h"
@@ -278,8 +311,13 @@ probe_features "terminal.h selection" "imgui_notify imgui_toggle terminal" "ani/
 probe_features "images.h selection" "images imgui_notify imgui_toggle" "ani/images.h"
 probe_features "video.h selection" "imgui_notify imgui_toggle video" "ani/video.h"
 probe_features "audio.h selection" "audio imgui_notify imgui_toggle" "ani/audio.h"
-probe_features "font.h selection" "bidi font harfbuzz imgui_notify imgui_toggle" "ani/font.h"
+probe_features "font.h selection" "imgui_notify imgui_toggle" "ani/font.h"
 probe_features "json header selection" "imgui_notify imgui_toggle nlohmann" "nlohmann/json.hpp"
+probe_features "ani.h selection" "audio config http images imgui_notify imgui_toggle keystone kittymemoryex log mbedtls memory nlohmann terminal unityscan video" "ani/ani.h"
+probe_font_code "font get usage selection" "bidi font harfbuzz imgui_notify imgui_toggle" 'ani::font::get("bangla")'
+probe_font_code "font dynamic get selection" "bidi font harfbuzz imgui_notify imgui_toggle" 'ani::font::get(name)'
+probe_font_code "font init usage selection" "bidi font harfbuzz imgui_notify imgui_toggle" 'ani::font::init()'
+probe_font_code "font comment ignored" "imgui_notify imgui_toggle" '/* ani::font::get("x") */'
 
 ani_section "AIDE modules"
 aide_root_probe() {
@@ -317,6 +355,7 @@ check_aide_module() {
 if command -v make >/dev/null 2>&1; then
     check_aide_module "AIDE canonical" "$ROOT/AIDE/jni/Android.mk"
     check_aide_module "AIDE workspace" "$ROOT/workspace/jni/Android.mk"
+    check_aide_module "AIDE Sniper 3D" "$ROOT/example-mode-menu/sniper_3d/jni/Android.mk"
     for file in "$ROOT"/AIDE/jni/example/*/jni/Android.mk; do
         [ -f "$file" ] || continue
         name="$(basename "$(dirname "$(dirname "$file")")")"

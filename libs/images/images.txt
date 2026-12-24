@@ -1,0 +1,8 @@
+name=ani images
+compile=source-glob
+kind=library
+path=libs/images
+sources=images.cpp
+includes=include/ani, libs/images/stb
+header=include/ani/images.h
+notes=Embedded/runtime PNG and JPEG viewer with stb_image and OpenGL ES 3 textures. Selected by including ani/images.h or the umbrella header.

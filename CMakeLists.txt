@@ -128,7 +128,6 @@ target_include_directories(ani_embedded_images PRIVATE
     "${ANI_IMGUI}"
     "${ANI_IMGUI}/backends"
     "${ANI_ROOT}/core/native_surface"
-    "${ANI_ROOT}/core/stb"
     "${ANI_ROOT}/libs/imgui-notify"
     "${ANI_ROOT}/libs/imgui-toggle"
 )
@@ -156,7 +155,6 @@ target_include_directories(ani_embedded_videos PRIVATE
     "${ANI_IMGUI}"
     "${ANI_IMGUI}/backends"
     "${ANI_ROOT}/core/native_surface"
-    "${ANI_ROOT}/core/stb"
     "${ANI_ROOT}/libs/imgui-notify"
     "${ANI_ROOT}/libs/imgui-toggle"
 )
@@ -194,7 +192,6 @@ target_include_directories(ani_embedded_audio PRIVATE
     "${ANI_IMGUI}"
     "${ANI_IMGUI}/backends"
     "${ANI_ROOT}/core/native_surface"
-    "${ANI_ROOT}/core/stb"
     "${ANI_ROOT}/libs/imgui-notify"
     "${ANI_ROOT}/libs/imgui-toggle"
 )
@@ -332,16 +329,13 @@ function(ani_core_for_features out_var)
         list(APPEND _sources "${ANI_ROOT}/src/ani/terminal.cpp")
     endif()
     if("images" IN_LIST _tokens)
-        list(APPEND _sources "${ANI_ROOT}/src/ani/images.cpp")
         list(APPEND _defs ANI_FEATURE_IMAGES ANI_HAS_EMBEDDED_IMAGES)
     endif()
     if("video" IN_LIST _tokens)
-        list(APPEND _sources "${ANI_ROOT}/src/ani/video.cpp")
         list(APPEND _defs ANI_FEATURE_VIDEO ANI_HAS_EMBEDDED_VIDEOS)
         list(APPEND _links mediandk OpenSLES)
     endif()
     if("audio" IN_LIST _tokens)
-        list(APPEND _sources "${ANI_ROOT}/src/ani/audio.cpp")
         list(APPEND _defs ANI_FEATURE_AUDIO ANI_HAS_EMBEDDED_AUDIO)
         list(APPEND _links mediandk OpenSLES)
     endif()
@@ -375,7 +369,6 @@ function(ani_core_for_features out_var)
             "${ANI_IMGUI}"
             "${ANI_IMGUI}/backends"
             "${ANI_ROOT}/core/native_surface"
-            "${ANI_ROOT}/core/stb"
             ${_includes}
         )
         target_compile_definitions("${_target}" PUBLIC ${_defs})
@@ -454,7 +447,6 @@ function(ani_add_embedded_fonts out_var target source)
         "${ANI_IMGUI}"
         "${ANI_IMGUI}/backends"
         "${ANI_ROOT}/core/native_surface"
-        "${ANI_ROOT}/core/stb"
         "${ANI_ROOT}/libs/imgui-notify"
         "${ANI_ROOT}/libs/imgui-toggle"
     )

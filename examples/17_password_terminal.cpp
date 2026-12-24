@@ -6,7 +6,8 @@
 
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/terminal.h"
+#include "ani/ui.h"
 
 static bool s_authenticated = false;
 static bool s_prompt_shown = false;

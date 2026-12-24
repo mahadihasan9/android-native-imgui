@@ -8,7 +8,10 @@
 #include <memory>
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/images.h"
+#include "ani/log.h"
+#include "ani/terminal.h"
+#include "ani/ui.h"
 
 static bool s_inline_png = true;
 static bool s_announced = false;

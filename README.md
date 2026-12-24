@@ -49,7 +49,7 @@ install. This project takes the direct route: your entire UI is one C++ function
 `ui_main()`, compiled into one executable you can push anywhere and run with `su`.
 
 ```cpp
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 void ui_main() {
     ImGui::Begin("My menu");
@@ -64,6 +64,14 @@ void ui_main() {
 Everything else — the surface, OpenGL ES 3 context, input, fonts, theme,
 keyboard, config and networking — is handled by the engine before and after
 your frame.
+
+`ani/ui.h` is the lightweight header for UI-only code. Prefer it over
+`#include "ani/ani.h"`: the umbrella header includes every feature header and
+media library, so using it pulls config, HTTP/mbedTLS, KittyMemoryEx/Keystone,
+terminal, images, video and audio declarations into the translation unit and
+slows compilation. Keep `ani/ani.h` only for compatibility or files that
+genuinely need many features, and include only the specific feature headers a
+file uses.
 
 ---
 
@@ -503,9 +511,22 @@ header instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` —
 `ani/font.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build run
 `scripts/features.py` on each executable's source plus `src/entry.cpp`, follow
 the local `#include` graph and compile only the selected engine feature files
-and libraries. A `ui.h`-only workspace therefore builds the base engine and
-ImGui/toggle/notify without compiling config, HTTP/mbedTLS, KittyMemoryEx,
-Keystone, memory, terminal, logs or images. See
+and libraries. Including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
+its metadata library under `libs/images`, `libs/video` or `libs/audio` (the
+umbrella `ani/ani.h` includes them too). Including `ani/font.h` only exposes
+the font declarations: the font feature (`font.cpp`, `shaping.cpp`, HarfBuzz,
+bidi and CMake font blobs) is selected only when the target actually calls
+`ani::font::get()` or `ani::font::init()`. A `ui.h`-only workspace therefore
+builds the base engine and ImGui/toggle/notify without compiling config,
+HTTP/mbedTLS, KittyMemoryEx, Keystone, memory, terminal, logs, images, video,
+audio, HarfBuzz or bidi.
+
+Use the narrowest header that declares what a file calls (`ani/ui.h` for
+ImGui-only windows, `ani/log.h` only for logging, and so on). Do not default to
+`#include "ani/ani.h"`: it is the compatibility umbrella and includes every
+feature header and media library, which makes builds significantly slower.
+All bundled examples, workspaces and generated `make add-file` templates use
+lightweight headers for this reason. See
 [docs.md, section 4.1](docs.md#41-the-imgui-namespace) for the full header
 table.
 
@@ -568,11 +589,13 @@ binaries. Every example is also available as a separate AIDE project under
 
 Full signatures, argument tables and return values are in
 **[docs.md, section 5](docs.md#5-built-in-functions)**. This is the quick
-reference. Everything is reachable through `#include "ani/ani.h"`; the public
-declarations live in the lightweight feature headers under `include/ani/`
-(`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`, `memory.h`, `terminal.h`,
-`images.h`, `video.h`, `audio.h`), with `net.h` kept as a compatibility wrapper
-for `http.h`.
+reference. The public declarations live in lightweight feature headers under
+`include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
+`memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`), with
+`net.h` kept as a compatibility wrapper for `http.h`. Include only the feature
+headers a source actually needs. `#include "ani/ani.h"` keeps older code
+working, but it pulls in every feature header and media library and makes
+compilation slower.
 
 ### Display and lifecycle
 
@@ -1065,8 +1088,9 @@ signature with the added `separateWindow` flag:
 Put PNG or JPEG files in `assets/images/` and rebuild. The CMake step
 `cmake/embed_images.cmake` converts them into C++ byte arrays in
 `build/<abi>/generated/embedded_images.cpp`, which is compiled and linked only
-into executables whose include graph includes `ani/images.h` or `ani/ani.h`.
-A UI-only workspace does not run the embed step or compile `images.cpp`.
+into executables whose include graph selects the `images` library
+(`ani/images.h` or `ani/ani.h`). A UI-only workspace does not run the embed step
+or compile `libs/images/images.cpp`.
 
 ```text
 assets/images/*.png|jpg|jpeg  ->  embedded_images.cpp  ->  showImage("sample.png", h, w, true)
@@ -1084,9 +1108,10 @@ shows `not embedded: <path>`; the info line reads `WxH embedded`.
 ### AIDE builds: runtime image files
 
 AIDE/ndk-build does not run the embed step (`ANI_HAS_EMBEDDED_IMAGES` stays
-undefined). Its feature scan still selects `images.cpp` only when the source
-includes `ani/images.h` (or the umbrella header). The same `showImage()` call
-loads a PNG or JPEG file from disk with stb_image:
+undefined). Its feature scan still selects the metadata-backed `images` library
+(`libs/images/images.cpp` and stb_image) only when the source includes
+`ani/images.h` (or the umbrella header). The same `showImage()` call loads a
+PNG or JPEG file from disk with stb_image:
 
 - `path` is an absolute path or a path relative to the process working
   directory. Use an absolute path or launch from the image folder.
@@ -1266,11 +1291,15 @@ is opened as a direct runtime file path.
 
 ### CMake embedding
 
-When a target includes `ani/font.h` (or `ani/ani.h`), CMake scans the target
-source and its local includes for **literal** calls such as
+The `font` feature is selected only when the target source or its local includes
+actually calls the font API (`ani::font::get()` or `ani::font::init()`).
+Including `ani/font.h` or `ani/ani.h` alone only exposes declarations and
+compiles no font/shaping code, HarfBuzz, bidi or font data. When selected, CMake
+scans the target source and its local includes for **literal** calls such as
 `ani::font::get("bangla")`. Only fonts referenced that way are embedded: a
-target with no `font.h` gets no font code or data, and a target that only calls
-`get("latin")` embeds just `NotoSans-Regular.ttf` (aliases share one blob). The
+target that only calls `get("latin")` embeds just `NotoSans-Regular.ttf` (aliases
+share one blob), while a target with only dynamic `get(name)` calls compiles the
+font runtime layer and embeds no font files. The
 generated registry and assembly blob live under
 `build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
 `build/<abi>/examples-build/generated/`). Font files larger than
@@ -1281,8 +1310,10 @@ by the build scan; either use a literal call or load the file at runtime.
 ### AIDE runtime files
 
 AIDE/ndk-build does not embed fonts (`ANI_HAS_EMBEDDED_FONTS` stays undefined).
-Including `ani/font.h` still compiles and links `src/ani/font.cpp` and selects
-the `font` feature, and the same calls load files at runtime from, in order:
+Calling `ani::font::get()` or `ani::font::init()` selects the `font` feature and
+compiles and links `src/ani/font.cpp`, `src/ani/shaping.cpp`, HarfBuzz and bidi;
+merely including `ani/font.h` or `ani/ani.h` does not. The same calls load files
+at runtime from, in order:
 `assets/fonts` and `fonts` under the process working directory, the executable
 directory (itself and its `assets/fonts`/`fonts` subfolders),
 `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`. An
@@ -1398,7 +1429,6 @@ is refreshed; if only content changes, rebuild directly. Never hand-edit
 | Library | Location | Build rule |
 | --- | --- | --- |
 | Dear ImGui | `core/imgui` | built into the engine |
-| stb_image | `core/stb` | header only |
 | native surface | `core/native_surface` | built into the engine |
 | KittyMemoryEx | `libs/kittymemoryex` | source glob, depends on Keystone |
 | Keystone | `libs/keystone` | prebuilt archives + public headers |
@@ -1407,6 +1437,9 @@ is refreshed; if only content changes, rebuild directly. Never hand-edit
 | ImGui Toggle | `libs/imgui-toggle` | source glob |
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
+| ani Images (`images`) | `libs/images` | source glob + stb_image (`libs/images/stb`) |
+| ani Video (`video`) | `libs/video` | source glob |
+| ani Audio (`audio`) | `libs/audio` | source glob |
 | Example Libs (`examplelibs`) | `libs/examplelibs` | source glob + public header, demo for example 18 |
 | Unity Scan (`unityscan`) | `libs/unityscan` | source glob, depends on KittyMemoryEx |
 | HarfBuzz | `libs/harfbuzz` | source-static amalgamation (15.2.0, Old MIT), selected by `font` |
@@ -1416,7 +1449,11 @@ A source that includes `nlohmann/json.hpp` directly gets only the header-only
 nlohmann include root; including `ani/config.h` selects nlohmann plus
 `config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
 and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
-`unityscan`; including `examplelibs/examplelibs.h` selects `examplelibs.cpp`. The
+`unityscan`; including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
+its metadata library under `libs/`; including `examplelibs/examplelibs.h`
+selects `examplelibs.cpp`. Including `ani/font.h` only exposes declarations;
+calling `ani::font::get()` or `ani::font::init()` selects `font.cpp`,
+`shaping.cpp`, HarfBuzz and bidi. The
 step-by-step library workflow (metadata, `install.sh`/`remove.sh` and verify)
 is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
@@ -1687,13 +1724,17 @@ or logcat.
   reopens them, and seeking flushes/repositions the decoder. Separate windows
   have titlebar minimize/collapse and close buttons. Other codecs/containers
   are rejected.
-- **Fonts and complex scripts.** `ani::font.h` embeds only literal
-  `ani::font::get("name")` calls selected from `assets/fonts/` in CMake; dynamic
-  names load at runtime. `ANI_FONT_MAX_BYTES` (default 32 MiB) caps one embedded
-  font file. The bundled HarfBuzz/bidi shaping hooks handle Bangla, Hindi,
-  Arabic and Urdu conjuncts, marks and bidi order across ImGui text widgets;
-  each alias loads one Noto source, so missing scripts use the fallback glyph,
-  and complex-cluster cursor editing remains code-point based. AIDE loads fonts
+- **Fonts and complex scripts.** The font feature (font source, shaping hooks,
+  HarfBuzz, bidi and embedded font blobs) is built only when a target actually
+  calls `ani::font::get()` or `ani::font::init()`; merely including
+  `ani/font.h` or `ani/ani.h` exposes declarations without compiling that code.
+  CMake embeds only literal `ani::font::get("name")` calls selected from
+  `assets/fonts/`; dynamic names compile the runtime lookup and load at
+  runtime. `ANI_FONT_MAX_BYTES` (default 32 MiB) caps one embedded font file.
+  The bundled HarfBuzz/bidi shaping hooks handle Bangla, Hindi, Arabic and Urdu
+  conjuncts, marks and bidi order across ImGui text widgets; each alias loads
+  one Noto source, so missing scripts use the fallback glyph, and
+  complex-cluster cursor editing remains code-point based. AIDE loads fonts
   from runtime search paths only.
 - **Assembly patches need Keystone.** The prebuilt archives and headers are in
   `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;

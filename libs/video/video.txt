@@ -1,0 +1,8 @@
+name=ani video
+compile=source-glob
+kind=library
+path=libs/video
+sources=video.cpp
+includes=include/ani
+header=include/ani/video.h
+notes=MediaExtractor and MediaCodec MP4 playback with OpenGL ES texture output and optional audio. Selected by including ani/video.h or the umbrella header.

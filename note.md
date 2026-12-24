@@ -53,14 +53,21 @@ patching and terminal helpers.
   `AIDE/jni/Android.mk`.
 - **Public headers are split by feature.** `include/ani/ani.h` stays the
   compatibility umbrella header; `ui.h`, `keyboard.h`, `log.h`, `config.h`,
-  `http.h` (with `net.h` as compatibility alias), `memory.h`, `terminal.h` and
-  `images.h`, `video.h`, `audio.h` are lightweight per-feature headers.
+  `http.h` (with `net.h` as compatibility alias), `memory.h`, `terminal.h`,
+  `images.h`, `video.h`, `audio.h` and `font.h` are lightweight feature headers.
 - **Keystone is prebuilt only.** Archives live at
   `libs/keystone/libs-android/<abi>/libkeystone.a` for all four ABIs.
 - **Feature compilation is selective.** `ui.h`-only code builds base engine,
   ImGui, toggle and notify; `config`, `http`, `memory`, `log`, `terminal` and
-  `images` sources plus selected libs are added only when reached from the
-  include graph. `ani/ani.h` remains the all-features compatibility umbrella.
+  media sources plus selected libs are added only when reached from the include
+  graph. `images`, `video` and `audio` implementations live under `libs/` and
+  are selected by their headers; font code, HarfBuzz, bidi and font blobs
+  compile only when a scanned source calls `ani::font::get()` or
+  `ani::font::init()`. `ani/ani.h` remains the all-features compatibility
+  umbrella (all media, font only on calls), but it is not the default: it
+  increases compile time by selecting every feature/media library, so the
+  examples, workspaces and `make add-file` templates include only the
+  lightweight headers they need.
 
 ### 0.2 Documentation map
 
@@ -82,7 +89,7 @@ make check
 ```
 
 `make check` is fast and validates the environment, NDK detection, metadata,
-paths, feature-token selection and generated wiring (91 checks at the last
+paths, feature-token selection and generated wiring (202 checks at the last
 update). It does **not** compile code. After changes, run the relevant real builds from
 [section 14](#14-verification-matrix-and-quick-commands).
 
@@ -139,8 +146,9 @@ These behaviors are implemented and verified in the current tree:
   and loaded from runtime paths), AIDE uses runtime paths; path prefixes can
   force runtime or embedded selection. Separate video windows also use titlebar
   minimize/collapse and close buttons. `showAudio()` and `ani::audio::Player`
-  are a separate MP3-only helper (`audio.h`/`audio.cpp`, `libmediandk` +
-  `libOpenSLES`) with Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls plus
+  are a separate MP3-only helper (`audio.h` / `libs/audio/audio.cpp`,
+  `libmediandk` + `libOpenSLES`) with Play/Pause, `-10s`, `+10s` and Audio
+  ON/OFF controls plus
   titlebar minimize/collapse and close buttons in separate mode. CMake embeds
   `assets/audio/*.mp3` up to `ANI_AUDIO_MAX_BYTES` (default 16 MiB; larger files
   are skipped with a warning) and extracts bytes to a temp file; runtime files
@@ -159,9 +167,11 @@ These behaviors are implemented and verified in the current tree:
   `ani::font::get("...")` calls (`scripts/select_fonts.py`) and emits only the
   needed fonts via `scripts/embed_fonts.py` into a per-target generated
   registry + `.incbin` `.S` blob under `ANI_FONT_MAX_BYTES` (default 32 MiB),
-  compiled only when the `font` token is selected. AIDE compiles `font.cpp`
-  with `-DANI_FEATURE_FONT` but does not embed (`ANI_HAS_EMBEDDED_FONTS` stays
-  undefined) and loads runtime files from `assets/fonts`/`fonts` in cwd, the
+  compiled only when the `font` token is selected by actual
+  `ani::font::get()`/`ani::font::init()` calls, so including `font.h` alone
+  adds no font code, HarfBuzz, bidi or blobs. AIDE compiles `font.cpp` and
+  `shaping.cpp` with `-DANI_FEATURE_FONT` but does not embed
+  (`ANI_HAS_EMBEDDED_FONTS` stays undefined) and loads runtime files from `assets/fonts`/`fonts` in cwd, the
   executable directory and its subfolders, `/data/local/tmp/assets/fonts`,
   `/data/local/tmp/fonts` and `/system/fonts`, or a direct path containing `/`.
   `make font-add path/font.ttf [NAME=name] [FORCE=1]` validates
@@ -319,12 +329,14 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   "password")` (`ANI2`) and `loadConfig(NULL|"password", path)`. Legacy
   default-path boolean save/zero-argument load overloads are compatibility-only.
 - Selective feature compilation works in CMake and AIDE/ndk-build:
-  `scripts/features.py` tokenizes the include graph, a UI-only build compiles
-  base engine + ImGui + toggle/notify without config/HTTP/mbedTLS/memory/log/
-  terminal/images/video or embedded assets, and umbrella `ani/ani.h` targets
-  still select everything. `CMakeLists.txt` caches one core per token signature;
-  `AIDE/jni/Android.mk` filters the same tokens into ndk-build variables.
-- Video feature (`ani/video.h` / `ani/ani.h`): `src/ani/video.cpp` compiles
+  `scripts/features.py` tokenizes the include graph and detects font API calls;
+  a UI-only build compiles base engine + ImGui + toggle/notify without
+  config/HTTP/mbedTLS/memory/log/terminal, media libraries under `libs/`,
+  font/HarfBuzz/bidi or embedded assets, and umbrella `ani/ani.h` targets still
+  select all media features (font code only when the API is called).
+  `CMakeLists.txt` caches one core per token signature; `AIDE/jni/Android.mk`
+  filters the same tokens into ndk-build variables.
+- Video feature (`ani/video.h` / `ani/ani.h`): `libs/video/video.cpp` compiles
   `MediaExtractor` + `MediaCodec` decoding, size-aware YUV420 to RGBA conversion
   (capped at 1280 edge and 1280x720 pixels, two-buffer decode budget, stale-frame
   discard), GL texture upload, optional MediaCodec audio decode/OpenSL ES
@@ -342,26 +354,31 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   files. CMake links `mediandk` and OpenSLES; AIDE adds `-lmediandk -lOpenSLES`.
   Context creation in `engine.cpp` calls `drawImageWindows()` then
   `drawVideoWindows()` after `ui_main()`; shutdown calls `resetVideos()`.
-- Audio feature (`ani/audio.h` / `ani/ani.h`): `src/ani/audio.cpp` is separate
+- Audio feature (`ani/audio.h` / `ani/ani.h`): `libs/audio/audio.cpp` is separate
   from video and accepts MP3 only (`audio/mpeg`/`audio/mp3`). It uses
   `MediaExtractor` + audio `MediaCodec` + OpenSL ES PCM queue, and shows
   Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls (OFF releases
   decoder/output, ON reopens and restarts, Play/Pause pauses/resumes without
   releasing resources, seeks flush/reposition the decoder and reset the queue),
   supports inline or persistent separate windows, and resolves runtime paths or
-  `assets/audio/<basename>`. CMake selects `src/ani/audio.cpp` and links
+  `assets/audio/<basename>`. CMake selects `libs/audio/audio.cpp` and links
   `mediandk OpenSLES`; AIDE adds `-DANI_FEATURE_AUDIO` and the same libraries.
   `engine.cpp` calls `drawAudioWindows()`/`resetAudios()` when enabled.
-- Font feature (`ani/font.h` / `ani/ani.h`): `src/ani/font.cpp` provides lazy
+- Font feature (`ani/font.h`, declared also through `ani/ani.h` but enabled only
+  on API calls): `src/ani/font.cpp` provides lazy
   `ani::font::init()`/`ani::font::get(name)` with the built-in Noto aliases and
   runtime lookup; CMake scans literal `get("...")` names per target
   (`scripts/select_fonts.py`), generates a per-target registry and `.incbin`
   assembly blob (`scripts/embed_fonts.py`) under `ANI_FONT_MAX_BYTES`
-  (33554432), and compiles `font.cpp` with `ANI_HAS_EMBEDDED_FONTS` when the
-  `font` token is selected. AIDE compiles `font.cpp` with
-  `-DANI_FEATURE_FONT`, leaves `ANI_HAS_EMBEDDED_FONTS` undefined, and reads
-  runtime font files from its search paths. `make font-add` copies validated
-  TTF/OTF/TTC files into `assets/fonts/`. Host verification: arm64-v8a CMake
+  (33554432), and compiles `font.cpp`/`shaping.cpp` with
+  `ANI_HAS_EMBEDDED_FONTS` only when the `font` token is selected by actual
+  `ani::font::get()`/`ani::font::init()` calls. Including `ani/font.h` or
+  `ani/ani.h` alone exposes declarations without compiling font code, HarfBuzz,
+  bidi or embedding font blobs. AIDE compiles `font.cpp`/`shaping.cpp` with
+  `-DANI_FEATURE_FONT` only on those calls, leaves
+  `ANI_HAS_EMBEDDED_FONTS` undefined, and reads runtime font files from its
+  search paths. `make font-add` copies validated TTF/OTF/TTC files into
+  `assets/fonts/`. Host verification: arm64-v8a CMake
   builds of example 22 and an empty-font example succeeded; example 22 embeds
   all six Noto files, example 01 compiles no font data. Example 22's synced
   AIDE project builds with ndk-build.
@@ -401,8 +418,7 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   workspace (no feature sources
   or generated embed outputs), memory/http/config/images variants, default AIDE
   main and UI-only ndk-build, AIDE example 22 (font feature, runtime lookup)
-  and full AIDE example 16 (config, HTTP, mbedTLS, KittyMemoryEx, Keystone
-  link, terminal, log, images, toggle).
+  and AIDE example 16 (terminal, log, images, toggle).
 
 ### 2.2 Verified on real hardware
 
@@ -543,10 +559,8 @@ android-native-imgui/
       net.cpp                 HTTP/1.1 client with mbedTLS HTTPS
       memory.cpp              KittyMemoryEx init and patch helpers
       terminal.cpp            non-blocking stdin and stdout helpers
-      images.cpp              embedded/runtime PNG/JPG decoding and GL textures
-      video.cpp               MediaExtractor/MediaCodec MP4 playback
-      audio.cpp               MediaExtractor/MediaCodec MP3 + OpenSL ES output
       font.cpp                lazy ani::font::get() registry, aliases, embedded/runtime lookup
+      shaping.cpp             HarfBuzz/bidi ImGui shaping hooks
       log.cpp                 LOGI/LOGW/LOGE/LOGD terminal and logcat output
 
   workspace/
@@ -580,13 +594,17 @@ android-native-imgui/
   core/
     imgui/                    Dear ImGui 1.93 + imgui.txt metadata
     native_surface/           ANativeWindowCreator.h (vendored, patched)
-    stb/                      stb_image.h
 
   libs/
     libraries.cmake           generated per-library CMake wiring, selected per feature tokens
     libraries.mk              generated per-library AIDE wiring, selected per feature tokens
     install.sh                register a library, regenerate wiring, sync AIDE
     remove.sh                 remove a library, regenerate wiring, sync AIDE
+    images/                   image viewer source, metadata and stb/stb_image.h
+    video/                    video player source + metadata
+    audio/                    MP3 player source + metadata
+    harfbuzz/                 HarfBuzz 15.2.0 source-static shaping library
+    bidi/                     Unicode bidi source-static library
     kittymemoryex/            KittyMemoryEx source + metadata (depends=keystone)
     keystone/                 prebuilt libkeystone.a per ABI + public headers
     imgui-notify/             flattened notify headers + metadata
@@ -989,8 +1007,10 @@ ASCII letters plus the symbol table, no IME composition, no clipboard.
 
 ## 7. Public API
 
-Everything is available from `#include "ani/ani.h"`, which includes the
-lightweight feature headers in `include/ani/`:
+Everything is available from the lightweight feature headers in `include/ani/`
+(include only the headers a source uses). The compatibility umbrella
+`#include "ani/ani.h"` includes all of them and selects every feature/media
+library, so prefer the specific headers to keep compile times down:
 
 ```text
 ui.h        imgui.h, imgui_notify.h, imgui_toggle.h
@@ -1165,8 +1185,10 @@ demonstrates both.
 Images: `assets/images/*.png|jpg|jpeg` are converted by
 `cmake/embed_images.cmake` into `generated/embedded_images.cpp`, compiled by
 the separate `ani_embedded_images` object target and linked only into CMake
-executables whose include graph selects images (`ani/images.h` or
-`ani/ani.h`). `showImage()` looks up the generated registry
+executables that select the `images` library (`ani/images.h` or
+`ani/ani.h`). The implementation lives in `libs/images/images.cpp` with
+`stb_image.h` under `libs/images/stb`; both are compiled only for that token.
+`showImage()` looks up the generated registry
 by full path, suffix at a directory boundary or file name, decodes the bytes
 with stb_image, uploads one GL texture per image and caches it under the image
 path. No image file is opened after the build; the info line ends in `embedded`
@@ -1227,8 +1249,8 @@ files above 16 MiB are not guaranteed to render smoothly: large/high-resolution
 or high-bitrate clips can lag, drop frames, exhaust memory/decoder resources or
 fail on some devices, so keep them reasonably encoded.
 
-Audio: `audio.h`/`audio.cpp` is separate from video and accepts MP3 only
-(`audio/mpeg`/`audio/mp3`). `showAudio(path, separateWindow = true)` manages
+Audio: `audio.h` / `libs/audio/audio.cpp` is separate from video and accepts
+MP3 only (`audio/mpeg`/`audio/mp3`). `showAudio(path, separateWindow = true)` manages
 `ani::audio::Player` instances keyed by source and window mode. CMake embeds
 `assets/audio/*.mp3` via `cmake/embed_audio.cmake` into
 `generated/embedded_audio.cpp` with `ANI_AUDIO_MAX_BYTES` (default 16777216 =
@@ -1364,10 +1386,11 @@ Unknown metadata keys are rejected.
 `scripts/features.py` walks local `#include` resolution from each target's
 source plus `src/entry.cpp`, maps built-in headers (`log.h`, `config.h`,
 `crypto.h`, `http.h`/`net.h`, `memory.h`, `terminal.h`, `images.h`, `video.h`,
-`audio.h`) and libraries to tokens, then closes over library `depends=`. `CMakeLists.txt`
-creates one cached `OBJECT` core per feature-token signature and links only
-selected library targets; generated embedded image/cert targets are linked
-conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with the same
+`audio.h`) and libraries to tokens, detects font API calls (`ani::font::get` /
+`ani::font::init`, comments and strings ignored), then closes over library
+`depends=`. `CMakeLists.txt` creates one cached `OBJECT` core per feature-token
+signature and links only selected library targets; generated embedded
+image/cert targets are linked conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with the same
 script and filters `LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS`
 before `include $(BUILD_EXECUTABLE)`. The canonical module is used by the main
 AIDE project, `workspace/jni/Android.mk` and copied into every AIDE example
@@ -1695,8 +1718,10 @@ also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
   literals, matches `(ani::)?font::get("literal")`, follows local `#include`s
   under `include/`, `workspace/`, `examples/`, `src/` (skipping `core/`,
   `libs/`, `build/`, `assets/`), and deduplicates names preserving order. The
-  `font` feature token is selected by including `ani/font.h` (directly or via
-  `ani/ani.h`), see `scripts/features.py`.
+  `font` feature token is selected only by actual `ani::font::get()` or
+  `ani::font::init()` calls in scanned code (comments and strings ignored),
+  see `scripts/features.py`; including `ani/font.h` or `ani/ani.h` alone does
+  not select it.
 - `scripts/add_font.sh` / `make font-add` validate extension and the 4-byte
   header, reject reserved aliases, lowercase the destination name, and copy to
   `assets/fonts/`; `FORCE=1` is required to overwrite. The `Makefile` uses
@@ -1704,8 +1729,9 @@ also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
   source path is consumed as an argument instead of being built.
 - `assets/fonts/` contains the six Noto fonts and `OFL.txt` (SIL OFL 1.1).
   `ANI_FONT_MAX_BYTES` is a CMake cache variable; AIDE never embeds fonts
-  (`font.cpp` and `shaping.cpp` are compiled with `-DANI_FEATURE_FONT`) and
-  reads runtime files via the search paths above. HarfBuzz (15.2.0, Old MIT)
+  (`font.cpp` and `shaping.cpp` are compiled with `-DANI_FEATURE_FONT` only
+  when a font API call is detected) and reads runtime files via the search
+  paths above. HarfBuzz (15.2.0, Old MIT)
   and bidi (MIT) are vendored as `libs/harfbuzz` and `libs/bidi` `source-static`
   libraries and selected only by the `font` feature; see `docs.md` section 5.15.
 
@@ -1777,9 +1803,10 @@ Rules when changing the generator (`scripts/add_file.sh`):
    `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
    `memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) and, if adding a new feature header,
    include it from the umbrella `include/ani/ani.h`. Implement in
-   `src/ani/engine.cpp` or a new feature-gated `src/ani/myhelper.cpp` (include
-   the specific feature header you need plus `ani/internal.h` and the MIT
-   header; no comments). Keep shared code C++17-compatible for AIDE.
+   `src/ani/engine.cpp` or a new feature-gated `src/ani/myhelper.cpp`, or add a
+   metadata-driven library under `libs/<name>/` (include the specific feature
+   header you need plus `ani/internal.h` and the MIT header; no comments). Keep
+   shared code C++17-compatible for AIDE.
 2. Register the source in `CMakeLists.txt` (`ani_core_for_features` token
    condition/macros), in the canonical `AIDE/jni/Android.mk`
    `LOCAL_SRC_FILES`/`LOCAL_CPPFLAGS` filters, and, for a new built-in header

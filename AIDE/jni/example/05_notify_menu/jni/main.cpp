@@ -4,7 +4,7 @@
  * MIT License
  */
 
-#include "ani/ani.h"
+#include "ani/ui.h"
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(120, 160), ImGuiCond_FirstUseEver);

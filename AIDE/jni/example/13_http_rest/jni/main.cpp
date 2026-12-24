@@ -6,7 +6,8 @@
 
 #include <string>
 
-#include "ani/ani.h"
+#include "ani/http.h"
+#include "ani/ui.h"
 
 static char s_url[256] = "https://httpbin.org/anything";
 static std::string s_status = "idle";

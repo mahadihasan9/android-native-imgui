@@ -1,0 +1,8 @@
+name=ani audio
+compile=source-glob
+kind=library
+path=libs/audio
+sources=audio.cpp
+includes=include/ani
+header=include/ani/audio.h
+notes=MediaExtractor, MediaCodec and OpenSL ES MP3 playback. Selected by including ani/audio.h or the umbrella header.

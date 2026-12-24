@@ -35,7 +35,9 @@
 #include <thread>
 #include <vector>
 
-#include "ani/ani.h"
+#include "ani/log.h"
+#include "ani/memory.h"
+#include "ani/ui.h"
 
 namespace {
 
