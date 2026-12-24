@@ -13,14 +13,12 @@ namespace unityscan {
 namespace {
 
 constexpr size_t kChunkSize = 1u << 20;
-constexpr size_t kMaxHeapMapSize = 64u << 20;
 constexpr uintptr_t kClassStructSpan = 0x1300;
 constexpr uintptr_t kObjectMonitorOffset = 0x8;
 constexpr uint8_t kIl2CppTypeClass = 0x12;
 
 bool isHeapMap(const KittyMemoryEx::ProcMap &map) {
     if (!map.isValid() || !map.readable || !map.writeable) return false;
-    if (map.length > kMaxHeapMapSize) return false;
 
     static const char *const skip[] = {
         "dalvik", "jit", "zygote", "stack", "cfi",
