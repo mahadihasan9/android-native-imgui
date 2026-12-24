@@ -965,24 +965,29 @@ whose first pointer is that class pointer.
 
 #### How the scan works
 
-1. Read every readable `global-metadata.dat` mapping and collect the addresses
-   of exact NUL-terminated class-name strings.
-2. Scan writable heap mappings for a pointer to that string. A hit at `A` is a
-   candidate `Il2CppClass*` at `A - 0x10`; `unityscan` validates `name`,
-   `namespaze`, the `byval_arg`/`this_arg` type words (`0x12` = class) and the
-   `image` pointer.
-3. Scan writable heap mappings for the class pointer. A hit is an object
-   pointer whose first qword is the class pointer. `unityscan` also rejects
-   candidates with a non-zero object monitor at `+0x8` and calls the optional
-   `validate` callback.
+1. Read every readable `global-metadata.dat` mapping in fixed-size chunks and
+   collect the addresses of exact NUL-terminated class-name strings. If no
+   such mapping exists, `unityscan` locates the metadata magic header in a
+   writable or anonymous heap mapping instead. Metadata is never copied whole.
+2. Scan writable heap mappings once for a pointer to any candidate string,
+   checking anonymous mappings largest first. A hit at `A` is a candidate
+   `Il2CppClass*` at `A - 0x10`; `unityscan` validates `name`, `namespaze`,
+   the `byval_arg`/`this_arg` type words (`0x12` = class) and the `image`
+   pointer. The scan stops at the first valid class.
+3. Scan writable heap mappings in 64 KiB chunks for the class pointer. A hit
+   is an object pointer whose first qword is the class pointer. `unityscan`
+   also rejects candidates with a non-zero object monitor at `+0x8` and calls
+   the optional `validate` callback. `findObject()` stops at the first accepted
+   object; `findObjects()` returns all matches in address order.
 4. Read static fields from `ClassInfo::staticFields + offset`; read instance
    fields from `object + offset`.
 
 Class and object addresses are only valid for the current launch. Call
 `findClass()` once and cache its result, then reuse `ClassInfo::klass` with
-`findObjects(klass, ...)` instead of repeating the class lookup. Full heap
-scans can take hundreds of milliseconds, so run them on a button or a timer,
-not every frame.
+`findObjects(klass, ...)` instead of repeating the class lookup. Class lookup
+stops at the first validated match; full object scans still walk the writable
+heap in 64 KiB chunks and can take around a second on large games, so run them
+on a button or a timer, not every frame.
 
 #### `ClassInfo` and `Scanner`
 
@@ -1066,9 +1071,11 @@ void ui_main() {
 
 `examples/21_unityscan_scanner.cpp` packages the workflow in a standalone
 menu (AIDE project `AIDE/jni/example/21_unityscan_scanner`): attach by process
-name or PID, refresh maps, resolve a class, scan objects with an optional
-field validator, and read/write static and instance `int32` fields at an
-editable hex offset.
+name or PID, refresh maps, resolve a class, inspect matching metadata strings,
+scan the first or all objects with an optional field validator, and read/write
+static and instance `int32` fields at an editable hex offset. Its collapsible
+**unityscan API used by this demo** panel lists the exact scanner calls behind
+each control.
 
 For a gameplay-valid count, pass a `validate` callback and inspect fields with
 `read<T>()`. For example, a filter for hostile, spawned, alive `AI` objects
@@ -1821,17 +1828,22 @@ enter another runtime MP3 path. The same helper is available from
 `21_unityscan_scanner.cpp` is a rooted-device external scanner demo for Unity
 IL2CPP games. Enter a process name (for example `com.example.unitygame`) or a
 PID and press **Attach**, then **Refresh maps** if needed. Enter a class name
-and optional namespace, press **Find class**, and press **Find objects** to
-scan writable heap maps for live instances of the cached `Il2CppClass*`.
+and optional namespace. **Find class** resolves and caches `ClassInfo`;
+**Inspect metadata** lists addresses returned by `findMetadataStrings(name)`;
+**Find first object** calls `findObject(name, nameSpace, validate)`; and
+**Find objects** calls `findObjects(klass, validate)` for the cached class.
 The optional **Filter objects with field != 0** checkbox passes a `validate`
-callback that reads the field at the configured hex offset. Static fields are
+callback that reads `read<int32_t>(object + offset, 0) != 0`. Static fields are
 read/written at `ClassInfo::staticFields + offset`; the first matching object
 is read/written at `object + offset`, both as `int32`. The window shows the
 class pointer, image, parent, static field block, instance size, an object
-address preview and operation status. Use the offset from `dump.cs` and scan
-on buttons only; addresses change every launch and full heap scans can take
-hundreds of milliseconds. Only external reads/writes are supported (no Unity
-method calls), and root/ptrace access to the target process is required.
+address preview and operation status. A collapsible **unityscan API used by
+this demo** panel lists the exact calls (`memory.initialize`, `Scanner`,
+`findClass`, `findMetadataStrings`, `findObject`, `findObjects`, `readValue`,
+`write`, `refresh`). Use the offset from `dump.cs` and scan on buttons only;
+addresses change every launch and full heap scans can take around a second on
+large games. Only external reads/writes are supported (no Unity method calls),
+and root/ptrace access to the target process is required.
 
 ### 22: fonts and languages
 

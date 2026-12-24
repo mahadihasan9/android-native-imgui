@@ -73,16 +73,36 @@ public:
     bool readableAddr(uintptr_t address) const;
 
 private:
+    struct MetadataRange {
+        uintptr_t mapStart = 0;
+        uintptr_t start = 0;
+        uintptr_t end = 0;
+    };
+
     const KittyMemoryMgr &memory_;
     pid_t pid_ = 0;
     std::vector<KittyMemoryEx::ProcMap> maps_;
+    mutable bool metadataLocated_ = false;
+    mutable std::vector<MetadataRange> metadataRanges_;
 
     bool readBytes(uintptr_t address, void *buffer, size_t length) const;
-    std::string readCString(uintptr_t address) const;
-    void forEachQword(uintptr_t target, const std::function<void(uintptr_t)> &onHit) const;
-    ClassInfo tryClassFromNameString(uintptr_t nameString,
-                                     const std::string &name,
-                                     const std::string &nameSpace) const;
+    const KittyMemoryEx::ProcMap *mapAt(uintptr_t address) const;
+    const std::vector<MetadataRange> &metadataRanges() const;
+    bool readCString(uintptr_t address, std::string &value) const;
+    bool validateClass(uintptr_t hit,
+                       uintptr_t nameString,
+                       const std::string &name,
+                       const std::string &nameSpace,
+                       ClassInfo &result) const;
+    uintptr_t findObjectForClass(
+        uintptr_t klass,
+        const std::function<bool(uintptr_t)> &validate) const;
+    void forEachQword(
+        uintptr_t target,
+        const std::function<bool(uintptr_t)> &onHit) const;
+    void forEachQwordAny(
+        const std::vector<uintptr_t> &targets,
+        const std::function<bool(uintptr_t, uintptr_t)> &onHit) const;
 };
 
 ClassInfo findClass(const KittyMemoryMgr &memory, pid_t pid,

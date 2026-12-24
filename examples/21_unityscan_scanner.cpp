@@ -28,6 +28,7 @@ static unityscan::ClassInfo s_class;
 static std::vector<uintptr_t> s_objects;
 static std::string s_scan_status = "idle";
 static std::string s_field_status = "idle";
+static std::string s_metadata_status = "idle";
 static int32_t s_static_value = 0;
 static int32_t s_instance_value = 0;
 
@@ -78,6 +79,7 @@ static void detachProcess() {
     s_instance_value = 0;
     s_scan_status = "idle";
     s_field_status = "idle";
+    s_metadata_status = "idle";
     s_attach_status = "not attached";
 }
 
@@ -108,6 +110,7 @@ static void attachProcess() {
     s_instance_value = 0;
     s_scan_status = "idle";
     s_field_status = "idle";
+    s_metadata_status = "idle";
     s_attach_status = "attached to " + s_memory.processName() + " (" +
                       std::to_string(static_cast<long long>(pid)) + ")";
     notify("attached", 0);
@@ -123,8 +126,55 @@ static void findClass() {
     s_static_value = 0;
     s_instance_value = 0;
     s_field_status = "idle";
+    s_metadata_status = "idle";
     s_scan_status = s_class.klass ? "class found" : "class not found";
     notify(s_scan_status.c_str(), s_class.klass ? 0 : 2);
+}
+
+static void inspectMetadata() {
+    if (!s_scanner) {
+        s_metadata_status = "attach first";
+        return;
+    }
+    if (!s_class_name[0]) {
+        s_metadata_status = "enter class name";
+        return;
+    }
+    std::vector<uintptr_t> strings =
+        s_scanner->findMetadataStrings(s_class_name);
+    if (strings.empty()) {
+        s_metadata_status = "no metadata string matches";
+        return;
+    }
+    s_metadata_status = std::to_string(strings.size()) + " string(s)";
+    for (size_t i = 0; i < strings.size() && i < 2; ++i) {
+        s_metadata_status += " " + hexAddress(strings[i]);
+    }
+}
+
+static void findFirstObject() {
+    if (!s_scanner) {
+        s_scan_status = "attach first";
+        return;
+    }
+    const uintptr_t offset = fieldOffset();
+    uintptr_t object = 0;
+    if (s_filter_nonzero) {
+        object = s_scanner->findObject(
+            s_class_name, s_class_namespace,
+            [&](uintptr_t candidate) {
+                return s_scanner->read<int32_t>(candidate + offset, 0) != 0;
+            });
+    } else {
+        object = s_scanner->findObject(s_class_name, s_class_namespace);
+    }
+    s_objects.clear();
+    if (object) {
+        s_objects.push_back(object);
+    }
+    s_instance_value = 0;
+    s_field_status = "idle";
+    s_scan_status = object ? "first object found" : "object not found";
 }
 
 static void findObjects() {
@@ -211,8 +261,24 @@ void ui_main() {
     ImGui::Begin("Unity IL2CPP scanner");
 
     ImGui::TextWrapped("External unityscan demo for rooted devices. Attach to a "
-                       "running Unity IL2CPP game by process name or PID.");
-    ImGui::TextDisabled("Scan only on button presses; heap scans can take time.");
+                       "running Unity IL2CPP game, resolve a class, then scan "
+                       "live objects and read or write int32 fields.");
+    ImGui::TextDisabled("1. Enter process name or PID, then press Attach.");
+    ImGui::TextDisabled("2. Enter class and namespace, then press Find class.");
+    ImGui::TextDisabled("3. Use field offset from dump.cs; scan on buttons only.");
+    if (ImGui::CollapsingHeader("unityscan API used by this demo")) {
+        ImGui::TextDisabled("memory.initialize(pid, EK_MEM_OP_SYSCALL, true)");
+        ImGui::TextDisabled("scanner = Scanner(memory, pid); scanner.valid()");
+        ImGui::TextDisabled("classInfo = scanner.findClass(name, nameSpace)");
+        ImGui::TextDisabled("metadata = scanner.findMetadataStrings(name)");
+        ImGui::TextDisabled("objects = scanner.findObjects(klass, validate)");
+        ImGui::TextDisabled("first = scanner.findObject(name, nameSpace, validate)");
+        ImGui::TextDisabled("ok = scanner.readValue<int32_t>(address, value)");
+        ImGui::TextDisabled("ok = scanner.write<int32_t>(address, value)");
+        ImGui::TextDisabled("static address = classInfo.staticFields + offset");
+        ImGui::TextDisabled("instance address = object + offset");
+        ImGui::TextDisabled("scanner.refresh() after scene or memory map changes");
+    }
 
     ImGui::Separator();
     ImGui::InputText("Process", s_process, sizeof(s_process));
@@ -243,15 +309,30 @@ void ui_main() {
     ImGui::InputText("Field offset", s_field_offset, sizeof(s_field_offset));
     ImGui::InputText("Write int32", s_write_value, sizeof(s_write_value));
     ImGui::Checkbox("Filter objects with field != 0", &s_filter_nonzero);
+    if (s_filter_nonzero) {
+        ImGui::TextDisabled(
+            "validate(object): read<int32_t>(object + offset, 0) != 0");
+    }
 
     if (ImGui::Button("Find class")) {
         findClass();
     }
     ImGui::SameLine();
+    if (ImGui::Button("Find first object")) {
+        findFirstObject();
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Find objects")) {
         findObjects();
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Inspect metadata")) {
+        inspectMetadata();
+    }
     ImGui::Text("Scan: %s", s_scan_status.c_str());
+    ImGui::TextDisabled(
+        "API: findClass() / findObject() / findObjects(klass, validate)");
+    ImGui::Text("Metadata: %s", s_metadata_status.c_str());
 
     if (s_class.klass) {
         const std::string fullName =

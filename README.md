@@ -927,13 +927,17 @@ Assembly helpers use the prebuilt Keystone archive and headers in
 
 `ani/memory.h` also includes `unityscan`, an external Unity IL2CPP heap scanner
 for rooted devices. It resolves a class name to an `Il2CppClass*` through
-`global-metadata.dat`, then scans writable heap maps for object pointers that
-start with that class pointer. `unityscan::Scanner` provides `findClass()`,
-`findObjects()`, `findObject()`, `read<T>()`, `readValue()`, `write()` and
-`refresh()`. Example 21 (`21_unityscan_scanner.cpp`) wraps the API in a menu:
-attach by process name or PID, refresh maps, find a class, scan live objects
-with an optional field filter, and read/write an `int32` static or instance
-field at an editable hex offset. Its AIDE project is
+`global-metadata.dat` (or a magic-tagged metadata buffer in heap memory), then
+scans writable heap maps in chunks for object pointers that start with that
+class pointer. Class lookups stop at the first validated match and
+`findObject()` stops at the first accepted object. `unityscan::Scanner`
+provides `findClass()`, `findObjects()`, `findObject()`, `read<T>()`,
+`readValue()`, `write()` and `refresh()`. Example 21 (`21_unityscan_scanner.cpp`) wraps the API in a menu:
+attach by process name or PID, refresh maps, find a class, inspect metadata
+strings, scan first or all objects with an optional field filter, and
+read/write an `int32` static or instance field at an editable hex offset. An
+expandable guide lists the exact `unityscan` calls used by the controls. Its
+AIDE project is
 `AIDE/jni/example/21_unityscan_scanner`. See
 [docs.md, section 5.12](docs.md#512-unity-il2cpp-heap-scanner-unityscan) for the
 API table, a complete example and limits.

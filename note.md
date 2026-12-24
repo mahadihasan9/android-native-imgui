@@ -178,7 +178,9 @@ These behaviors are implemented and verified in the current tree:
 - `unityscan` (Unity IL2CPP heap scanner) is an in-tree library wired through
   `libs/unityscan/unityscan.txt`; `ani/memory.h` includes its public header and
   selects it with KittyMemoryEx. Example 21 (`examples/21_unityscan_scanner.cpp`)
-  demonstrates attaching, class lookup, object scans and field read/write.
+  demonstrates attaching, class lookup, metadata string inspection, first/all
+  object scans, optional field validation, field read/write and a collapsible
+  API guide.
 
 ### 0.6 Hard rules and invariants
 
@@ -370,7 +372,8 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   library with `depends=kittymemoryex`; `ani/memory.h` includes
   `unityscan/unityscan.h` and feature selection includes the `unityscan` token.
   Example 21 (`examples/21_unityscan_scanner.cpp`) wraps attach, class lookup,
-  heap object scans, optional field validation and `int32` field read/write.
+  metadata string inspection, first/all heap object scans, optional field
+  validation, `int32` field read/write and a collapsible API guide.
   Host verification: `make check` reports ready and arm64-v8a CMake/AIDE probe
   builds including `ani/memory.h` compile and link `unityscan.cpp`, and
   example 21 plus its synced AIDE project compile and link.
@@ -1135,19 +1138,24 @@ uintptr_t findObject(const KittyMemoryMgr &memory, pid_t pid,
 }
 ```
 
-`Scanner` loads `getAllMaps(pid)` in its constructor and again on `refresh()`.
-`findClass()` scans readable `global-metadata.dat` maps for exact NUL-terminated
-class-name strings, scans writable heap maps for pointers to the string, and
-validates the candidate `Il2CppClass*` (`name`, `namespaze`, `byval_arg` and
-`this_arg` type words `0x12`, readable `image`). `findObjects()` scans writable
-heap maps for the class pointer, rejects an object whose monitor pointer at
-`+0x8` is non-zero, then calls the optional `validate` callback. Static fields
-are read from `ClassInfo::staticFields + offset`, instance fields from
+`Scanner` loads and sorts `getAllMaps(pid)` in its constructor and again on
+`refresh()`. `findClass()` streams readable `global-metadata.dat` maps in 1 MiB
+chunks (or, when no named metadata mapping exists, locates the metadata magic
+header in a writable or anonymous heap mapping), collects exact NUL-terminated
+class-name strings with `memchr`, then scans writable heap maps once in 64 KiB
+chunks for pointers to any candidate string, checking anonymous maps largest
+first and stopping at the first validated `Il2CppClass*` (`name`, `namespaze`,
+`byval_arg` and `this_arg` type words `0x12`, readable `image`). Map lookups
+use a sorted binary search and strings are read without per-call allocation.
+`findObjects()` scans all writable heap maps for the class pointer, rejects an
+object whose monitor pointer at `+0x8` is non-zero, then calls the optional
+`validate` callback; `findObject()` stops at the first accepted object. Static
+fields are read from `ClassInfo::staticFields + offset`, instance fields from
 `object + offset`. Addresses are valid only for the current process launch and
-full scans are expensive; cache class pointers and scan on demand. This is an
-external reader for Unity IL2CPP games on rooted devices; it does not call Unity
-methods such as `Transform.get_position`. See `docs.md` section 5.12 for the
-complete example and limits.
+full object scans are expensive; cache class pointers and scan on demand. This
+is an external reader for Unity IL2CPP games on rooted devices; it does not
+call Unity methods such as `Transform.get_position`. See `docs.md` section 5.12
+for the complete example and limits.
 
 Terminal: `readTerminal()` uses `poll()` on stdin and only returns a complete
 line, so the render loop never blocks. `writeTerminal()` writes to stdout and
