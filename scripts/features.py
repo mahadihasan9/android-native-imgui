@@ -29,6 +29,7 @@ BUILTIN_HEADERS = {
 
 BUILTIN_DEPENDENCIES = {
     "memory": ("kittymemoryex",),
+    "font": ("harfbuzz", "bidi"),
 }
 
 COMPILED_KINDS = {"source-glob", "source-static", "prebuilt-archive"}

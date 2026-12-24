@@ -3,7 +3,9 @@
 # MIT License
 
 ANI_LIBRARY_IDS :=
+ANI_LIBRARY_IDS += bidi
 ANI_LIBRARY_IDS += examplelibs
+ANI_LIBRARY_IDS += harfbuzz
 ANI_LIBRARY_IDS += http
 ANI_LIBRARY_IDS += mbedtls
 ANI_LIBRARY_IDS += imgui_notify
@@ -13,12 +15,29 @@ ANI_LIBRARY_IDS += kittymemoryex
 ANI_LIBRARY_IDS += nlohmann
 ANI_LIBRARY_IDS += unityscan
 
+ANI_LIB_bidi_KIND := source-static
+ANI_LIB_bidi_SOURCES :=
+ANI_LIB_bidi_INCLUDES :=
+ANI_LIB_bidi_LDLIBS :=
+ANI_LIB_bidi_SOURCES += $(PROJECT_ROOT)/libs/bidi/src/bidi.cpp
+ANI_LIB_bidi_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/bidi/src/detail/*.cpp)
+ANI_LIB_bidi_INCLUDES += $(PROJECT_ROOT)/libs/bidi/include
+ANI_LIB_bidi_INCLUDES += $(PROJECT_ROOT)/libs/bidi/src
+ANI_LIB_bidi_INCLUDES += $(PROJECT_ROOT)/libs/bidi/src/detail
+
 ANI_LIB_examplelibs_KIND := source-glob
 ANI_LIB_examplelibs_SOURCES :=
 ANI_LIB_examplelibs_INCLUDES :=
 ANI_LIB_examplelibs_LDLIBS :=
 ANI_LIB_examplelibs_SOURCES += $(PROJECT_ROOT)/libs/examplelibs/examplelibs.cpp
 ANI_LIB_examplelibs_INCLUDES += $(PROJECT_ROOT)/libs/examplelibs/include
+
+ANI_LIB_harfbuzz_KIND := source-static
+ANI_LIB_harfbuzz_SOURCES :=
+ANI_LIB_harfbuzz_INCLUDES :=
+ANI_LIB_harfbuzz_LDLIBS :=
+ANI_LIB_harfbuzz_SOURCES += $(PROJECT_ROOT)/libs/harfbuzz/src/harfbuzz.cc
+ANI_LIB_harfbuzz_INCLUDES += $(PROJECT_ROOT)/libs/harfbuzz/src
 
 ANI_LIB_http_KIND := built-in
 ANI_LIB_http_SOURCES :=

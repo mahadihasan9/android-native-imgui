@@ -1307,11 +1307,14 @@ digits, `_` and `-`. Example 22
 dropdown and the runtime font name field.
 
 > [!IMPORTANT]
-> ImGui's default text engine has no HarfBuzz or bidirectional layout. Font
-> files alone do not implement complex shaping: Bangla conjuncts/matras, Hindi
-> conjuncts, and Arabic/Urdu joining and right-to-left order remain limited or
-> incorrect. Latin, Cyrillic, Turkish and CJK glyph mapping works. Use a
-> shaping-aware text layer if full script layout is required.
+> The `font` feature bundles HarfBuzz 15.2.0 and the MIT `bidi` library and
+> hooks ImGui's text measure, word-wrap and render paths for complex-script
+> and right-to-left strings. Bangla, Devanagari, Arabic and Urdu conjuncts,
+> ligatures, marks and bidi runs are shaped before drawing; plain Latin,
+> Cyrillic and CJK text stays on ImGui's fast path. Each bundled alias loads
+> one Noto file, so scripts not present in that file use ImGui's fallback glyph
+> until a merged source is added. `InputText` renders shaped text; byte-level
+> cursor movement and editing still follow UTF-8 code points.
 
 See [docs.md, section 5.15](docs.md#515-fonts-and-languages-font) for the API
 reference and workflow.
@@ -1402,6 +1405,8 @@ is refreshed; if only content changes, rebuild directly. Never hand-edit
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | Example Libs (`examplelibs`) | `libs/examplelibs` | source glob + public header, demo for example 18 |
 | Unity Scan (`unityscan`) | `libs/unityscan` | source glob, depends on KittyMemoryEx |
+| HarfBuzz | `libs/harfbuzz` | source-static amalgamation (15.2.0, Old MIT), selected by `font` |
+| bidi | `libs/bidi` | source-static Unicode bidi library (MIT), selected by `font` |
 
 A source that includes `nlohmann/json.hpp` directly gets only the header-only
 nlohmann include root; including `ani/config.h` selects nlohmann plus
@@ -1681,9 +1686,10 @@ or logcat.
 - **Fonts and complex scripts.** `ani::font.h` embeds only literal
   `ani::font::get("name")` calls selected from `assets/fonts/` in CMake; dynamic
   names load at runtime. `ANI_FONT_MAX_BYTES` (default 32 MiB) caps one embedded
-  font file. ImGui's default engine has no HarfBuzz/bidi, so Bangla, Hindi,
-  Arabic and Urdu shaping/right-to-left order are limited even with the Noto
-  fonts; Latin, Cyrillic, Turkish and CJK glyph mapping works. AIDE loads fonts
+  font file. The bundled HarfBuzz/bidi shaping hooks handle Bangla, Hindi,
+  Arabic and Urdu conjuncts, marks and bidi order across ImGui text widgets;
+  each alias loads one Noto source, so missing scripts use the fallback glyph,
+  and complex-cluster cursor editing remains code-point based. AIDE loads fonts
   from runtime search paths only.
 - **Assembly patches need Keystone.** The prebuilt archives and headers are in
   `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;

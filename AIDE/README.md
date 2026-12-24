@@ -177,9 +177,10 @@ closes over `depends=` metadata. In the make module:
   `-lOpenSLES` (MP3-only `MediaExtractor`/`MediaCodec` decode with an OpenSL ES
   PCM queue, Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls, and titlebar
   minimize/collapse and close buttons in separate windows).
-- `ani/font.h` adds `font.cpp` and `-DANI_FEATURE_FONT` (aliases and
-  `ani::font::get()`; no CMake font embed in AIDE, so fonts load from runtime
-  search paths or direct file paths).
+- `ani/font.h` adds `font.cpp`, `shaping.cpp`, the `harfbuzz` and `bidi`
+  static libraries and `-DANI_FEATURE_FONT` (aliases, `ani::font::get()` and
+  automatic complex-script/RTL shaping; no CMake font embed in AIDE, so fonts
+  load from runtime search paths or direct file paths).
 - `ani/ani.h` includes every feature header, so it selects all of the above
   (plus `examplelibs` when its header is included), preserving compatibility.
 - Header-only libraries only contribute include roots; prebuilt archives and
@@ -319,8 +320,10 @@ AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
   `/system/fonts`; a name containing `/` is opened directly. Example 22
   (`examples/22_font_languages.cpp`) needs `assets/fonts/` on the device, for
   example via `adb push assets/fonts /data/local/tmp/assets/`, or run it from a
-  folder containing `assets/fonts/`. CMake embeds only the font files selected
-  by literal `get("...")` calls in the target source. See
+  folder containing `assets/fonts/`. HarfBuzz/bidi shaping is compiled into
+  the `font` feature for complex-script and RTL text; each alias still loads
+  one file, so missing scripts use the fallback glyph. CMake embeds only the
+  font files selected by literal `get("...")` calls in the target source. See
   [Fonts and languages](#fonts-and-languages) in the main README and
   `docs.md` section 5.15.
 - **HTTPS:** AIDE uses only the Android system CA store instead of the embedded
