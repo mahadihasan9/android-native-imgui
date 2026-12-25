@@ -10,8 +10,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <map>
 #include <string>
+#include <vector>
 
 #include <dirent.h>
 #include <unistd.h>
@@ -43,8 +47,13 @@ static const Alias kAliases[] = {
 };
 
 static std::map<std::string, ImFont *> s_fonts;
+static std::map<std::string, std::string> s_font_list;
+static bool s_font_list_loaded = false;
 static ImGuiContext *s_context = nullptr;
 static bool s_initialized = false;
+
+static const float kReferenceHheaRatio = 1.362f;
+static const float kScaleThreshold = 1.6f;
 
 static std::string lowerText(const std::string &value) {
     std::string out;
@@ -119,6 +128,217 @@ static std::string fileStem(const std::string &name) {
     return dot == std::string::npos ? base : base.substr(0, dot);
 }
 
+static uint16_t readBE16(const unsigned char *p) {
+    return static_cast<uint16_t>((static_cast<unsigned int>(p[0]) << 8) | p[1]);
+}
+
+static uint32_t readBE32(const unsigned char *p) {
+    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+}
+
+static float visualScaleFromMetrics(int upem, int ascender, int descender) {
+    if (upem <= 0 || ascender - descender <= 0) {
+        return 1.0f;
+    }
+    float ratio = static_cast<float>(ascender - descender) / static_cast<float>(upem);
+    if (ratio <= kScaleThreshold) {
+        return 1.0f;
+    }
+    return std::clamp(ratio / kReferenceHheaRatio, 1.0f, 2.5f);
+}
+
+static bool findTableInDirectory(const unsigned char *directory, uint16_t numTables, uint32_t tag,
+                                 uint32_t &offset, uint32_t &length) {
+    for (uint16_t i = 0; i < numTables; ++i) {
+        const unsigned char *record = directory + static_cast<size_t>(i) * 16;
+        if (readBE32(record) == tag) {
+            offset = readBE32(record + 8);
+            length = readBE32(record + 12);
+            return true;
+        }
+    }
+    return false;
+}
+
+static float visualScaleFromMemory(const unsigned char *data, size_t size, int face) {
+    if (!data || size < 12) {
+        return 1.0f;
+    }
+    uint32_t dirOffset = 0;
+    if (readBE32(data) == 0x74746366u) {
+        if (face < 0 || size < 12 + static_cast<size_t>(face + 1) * 4) {
+            return 1.0f;
+        }
+        uint32_t numFonts = readBE32(data + 8);
+        if (static_cast<uint32_t>(face) >= numFonts) {
+            return 1.0f;
+        }
+        dirOffset = readBE32(data + 12 + static_cast<size_t>(face) * 4);
+    }
+    if (static_cast<size_t>(dirOffset) + 12 > size) {
+        return 1.0f;
+    }
+    uint16_t numTables = readBE16(data + dirOffset + 4);
+    size_t records = static_cast<size_t>(numTables) * 16;
+    if (static_cast<size_t>(dirOffset) + 12 + records > size) {
+        return 1.0f;
+    }
+    const unsigned char *directory = data + dirOffset + 12;
+    uint32_t headOffset = 0, headLength = 0, hheaOffset = 0, hheaLength = 0;
+    if (!findTableInDirectory(directory, numTables, 0x68656164u, headOffset, headLength) ||
+        !findTableInDirectory(directory, numTables, 0x68686561u, hheaOffset, hheaLength)) {
+        return 1.0f;
+    }
+    if (headLength < 20 || hheaLength < 8 || static_cast<size_t>(headOffset) + 20 > size ||
+        static_cast<size_t>(hheaOffset) + 8 > size) {
+        return 1.0f;
+    }
+    int upem = readBE16(data + headOffset + 18);
+    int ascender = static_cast<int16_t>(readBE16(data + hheaOffset + 4));
+    int descender = static_cast<int16_t>(readBE16(data + hheaOffset + 6));
+    return visualScaleFromMetrics(upem, ascender, descender);
+}
+
+static bool readFileAt(FILE *file, uint32_t offset, unsigned char *buffer, size_t length) {
+    if (fseek(file, static_cast<long>(offset), SEEK_SET) != 0) {
+        return false;
+    }
+    return fread(buffer, 1, length, file) == length;
+}
+
+static float visualScaleFromFile(const std::string &path, int face) {
+    FILE *file = fopen(path.c_str(), "rb");
+    if (!file) {
+        return 1.0f;
+    }
+    unsigned char header[12];
+    if (fread(header, 1, sizeof(header), file) != sizeof(header)) {
+        fclose(file);
+        return 1.0f;
+    }
+    uint32_t dirOffset = 0;
+    if (readBE32(header) == 0x74746366u) {
+        uint32_t numFonts = readBE32(header + 8);
+        if (face < 0 || static_cast<uint32_t>(face) >= numFonts) {
+            fclose(file);
+            return 1.0f;
+        }
+        unsigned char entry[4];
+        if (!readFileAt(file, 12 + static_cast<uint32_t>(face) * 4, entry, sizeof(entry))) {
+            fclose(file);
+            return 1.0f;
+        }
+        dirOffset = readBE32(entry);
+    }
+    unsigned char dirHeader[12];
+    if (!readFileAt(file, dirOffset, dirHeader, sizeof(dirHeader))) {
+        fclose(file);
+        return 1.0f;
+    }
+    uint16_t numTables = readBE16(dirHeader + 4);
+    std::vector<unsigned char> records(static_cast<size_t>(numTables) * 16);
+    if (!records.empty() &&
+        !readFileAt(file, dirOffset + 12, records.data(), records.size())) {
+        fclose(file);
+        return 1.0f;
+    }
+    uint32_t headOffset = 0, headLength = 0, hheaOffset = 0, hheaLength = 0;
+    if (!findTableInDirectory(records.data(), numTables, 0x68656164u, headOffset, headLength) ||
+        !findTableInDirectory(records.data(), numTables, 0x68686561u, hheaOffset, hheaLength) ||
+        headLength < 20 || hheaLength < 8) {
+        fclose(file);
+        return 1.0f;
+    }
+    unsigned char head[20];
+    unsigned char hhea[8];
+    if (!readFileAt(file, headOffset, head, sizeof(head)) ||
+        !readFileAt(file, hheaOffset, hhea, sizeof(hhea))) {
+        fclose(file);
+        return 1.0f;
+    }
+    fclose(file);
+    int upem = readBE16(head + 18);
+    int ascender = static_cast<int16_t>(readBE16(hhea + 4));
+    int descender = static_cast<int16_t>(readBE16(hhea + 6));
+    return visualScaleFromMetrics(upem, ascender, descender);
+}
+
+static std::string projectRoot() {
+#ifdef ANI_PROJECT_ROOT_PATH
+    return ANI_PROJECT_ROOT_PATH;
+#else
+    return "";
+#endif
+}
+
+static std::vector<std::string> candidateRoots() {
+    std::vector<std::string> roots;
+    auto add = [&roots](const std::string &path) {
+        if (path.empty()) {
+            return;
+        }
+        if (std::find(roots.begin(), roots.end(), path) == roots.end()) {
+            roots.push_back(path);
+        }
+    };
+    add(projectRoot());
+    char cwd[4096];
+    if (getcwd(cwd, sizeof(cwd))) {
+        add(cwd);
+    }
+    std::string current = executableDirectory();
+    for (int i = 0; i < 8 && !current.empty(); ++i) {
+        add(current);
+        size_t slash = current.find_last_of('/');
+        if (slash == std::string::npos || slash == 0) {
+            break;
+        }
+        current = current.substr(0, slash);
+    }
+    add("/data/local/tmp");
+    return roots;
+}
+
+static void loadFontList() {
+    if (s_font_list_loaded) {
+        return;
+    }
+    s_font_list_loaded = true;
+    s_font_list.clear();
+    for (const std::string &root : candidateRoots()) {
+        std::string listPath = root + "/FontList.txt";
+        FILE *file = fopen(listPath.c_str(), "rb");
+        if (!file) {
+            continue;
+        }
+        char buffer[4096];
+        while (fgets(buffer, sizeof(buffer), file)) {
+            std::string line = trimText(buffer);
+            if (line.empty() || line[0] == '#' || line[0] == ';') {
+                continue;
+            }
+            size_t equals = line.find('=');
+            if (equals == std::string::npos) {
+                continue;
+            }
+            std::string name = lowerText(trimText(line.substr(0, equals)));
+            std::string value = trimText(line.substr(equals + 1));
+            if (value.size() >= 2 && value.front() == value.back() &&
+                (value.front() == '"' || value.front() == '\'')) {
+                value = trimText(value.substr(1, value.size() - 2));
+            }
+            if (!name.empty() && !value.empty()) {
+                s_font_list[name] = value;
+            }
+        }
+        fclose(file);
+        if (!s_font_list.empty()) {
+            break;
+        }
+    }
+}
+
 static bool findInDirectory(const std::string &directory, const std::string &wanted,
                             std::string &outPath) {
     if (directory.empty()) {
@@ -149,6 +369,62 @@ static bool findInDirectory(const std::string &directory, const std::string &wan
     return found;
 }
 
+static bool resolveListedPath(const std::string &value, std::string &outPath) {
+    if (value.empty()) {
+        return false;
+    }
+    if (value.find('/') != std::string::npos) {
+        if (value[0] == '/' && readableFile(value)) {
+            outPath = value;
+            return true;
+        }
+        std::string relative = value[0] == '/' ? value.substr(1) : value;
+        for (const std::string &root : candidateRoots()) {
+            if (readableFile(root + "/" + relative)) {
+                outPath = root + "/" + relative;
+                return true;
+            }
+            if (relative.rfind("assets/font/", 0) == 0) {
+                std::string alternate = "assets/fonts/" + relative.substr(12);
+                if (readableFile(root + "/" + alternate)) {
+                    outPath = root + "/" + alternate;
+                    return true;
+                }
+            } else if (relative.rfind("assets/fonts/", 0) == 0) {
+                std::string alternate = "assets/font/" + relative.substr(13);
+                if (readableFile(root + "/" + alternate)) {
+                    outPath = root + "/" + alternate;
+                    return true;
+                }
+            }
+        }
+    } else {
+        for (const std::string &root : candidateRoots()) {
+            if (readableFile(root + "/assets/fonts/" + value)) {
+                outPath = root + "/assets/fonts/" + value;
+                return true;
+            }
+            if (readableFile(root + "/assets/font/" + value)) {
+                outPath = root + "/assets/font/" + value;
+                return true;
+            }
+        }
+    }
+    size_t slash = value.find_last_of("/\\");
+    std::string base = slash == std::string::npos ? value : value.substr(slash + 1);
+    std::string stem = fileStem(base);
+    for (const std::string &root : candidateRoots()) {
+        const char *directories[] = {"assets/fonts", "assets/font", "fonts"};
+        for (const char *directory : directories) {
+            std::string full = root + "/" + directory;
+            if (findInDirectory(full, base, outPath) || findInDirectory(full, stem, outPath)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static bool findRuntimeFont(const std::string &name, std::string &outPath, int &outFace) {
     outFace = 0;
     if (name.find('/') != std::string::npos) {
@@ -156,24 +432,47 @@ static bool findRuntimeFont(const std::string &name, std::string &outPath, int &
             outPath = name;
             return true;
         }
-        return false;
+        return resolveListedPath(name, outPath);
+    }
+    loadFontList();
+    auto listed = s_font_list.find(name);
+    if (listed != s_font_list.end()) {
+        if (resolveListedPath(listed->second, outPath)) {
+            const Alias *alias = findAlias(name);
+            size_t slash = outPath.find_last_of("/\\");
+            std::string base = slash == std::string::npos ? outPath : outPath.substr(slash + 1);
+            if (alias && sameText(alias->file, base)) {
+                outFace = alias->face;
+            }
+            return true;
+        }
     }
     const Alias *alias = findAlias(name);
     std::string wanted = alias ? alias->file : name;
     if (alias) {
         outFace = alias->face;
     }
-    const std::string exec_dir = executableDirectory();
-    const std::string directories[] = {
-        "assets/fonts",
-        "fonts",
-        exec_dir.empty() ? std::string() : exec_dir + "/assets/fonts",
-        exec_dir.empty() ? std::string() : exec_dir + "/fonts",
-        exec_dir,
-        "/data/local/tmp/assets/fonts",
-        "/data/local/tmp/fonts",
-        "/system/fonts",
+    std::vector<std::string> directories;
+    auto addDirectory = [&directories](const std::string &path) {
+        if (!path.empty() && std::find(directories.begin(), directories.end(), path) ==
+                                 directories.end()) {
+            directories.push_back(path);
+        }
     };
+    for (const std::string &root : candidateRoots()) {
+        addDirectory(root + "/assets/fonts");
+        addDirectory(root + "/assets/font");
+        addDirectory(root + "/fonts");
+    }
+    const std::string exec_dir = executableDirectory();
+    addDirectory("assets/fonts");
+    addDirectory("fonts");
+    addDirectory(exec_dir.empty() ? std::string() : exec_dir + "/assets/fonts");
+    addDirectory(exec_dir.empty() ? std::string() : exec_dir + "/fonts");
+    addDirectory(exec_dir);
+    addDirectory("/data/local/tmp/assets/fonts");
+    addDirectory("/data/local/tmp/fonts");
+    addDirectory("/system/fonts");
     for (const std::string &directory : directories) {
         if (findInDirectory(directory, wanted, outPath)) {
             return true;
@@ -182,9 +481,6 @@ static bool findRuntimeFont(const std::string &name, std::string &outPath, int &
     if (!alias && name.find('.') == std::string::npos) {
         const char *extensions[] = {".ttf", ".otf", ".ttc"};
         for (const std::string &directory : directories) {
-            if (directory.empty()) {
-                continue;
-            }
             for (const char *extension : extensions) {
                 std::string candidate = directory + "/" + name + extension;
                 if (readableFile(candidate)) {
@@ -223,6 +519,7 @@ static bool createEmbeddedFont(const std::string &key, float size_px, ImFont *&o
         config.OversampleV = 2;
         config.PixelSnapH = true;
         config.FontNo = item.face;
+        config.ExtraSizeScale = visualScaleFromMemory(item.data, item.size, item.face);
         config.FontDataOwnedByAtlas = false;
         outFont = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
             const_cast<unsigned char *>(item.data), static_cast<int>(item.size),
@@ -244,6 +541,8 @@ static bool createEmbeddedFont(const std::string &key, float size_px, ImFont *&o
 
 void resetFontCache() {
     s_fonts.clear();
+    s_font_list.clear();
+    s_font_list_loaded = false;
     ani::shape::reset();
 }
 
@@ -287,6 +586,7 @@ ImFont *get(const char *name) {
             config.OversampleV = 2;
             config.PixelSnapH = true;
             config.FontNo = face;
+            config.ExtraSizeScale = visualScaleFromFile(path, face);
             font = ImGui::GetIO().Fonts->AddFontFromFileTTF(
                 path.c_str(), size_px, &config, nullptr);
             if (font) {

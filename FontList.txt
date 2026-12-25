@@ -1,0 +1,18 @@
+# android-native-imgui font list
+# Format: name = path
+# Paths are relative to the project root; font files live under assets/fonts/.
+# Use: ImFont *font = ani::font::get("name");
+latin = assets/fonts/NotoSans-Regular.ttf
+cyrillic = assets/fonts/NotoSans-Regular.ttf
+russian = assets/fonts/NotoSans-Regular.ttf
+turkish = assets/fonts/NotoSans-Regular.ttf
+bangla = assets/fonts/NotoSansBengali-Regular.ttf
+bengali = assets/fonts/NotoSansBengali-Regular.ttf
+hindi = assets/fonts/NotoSansDevanagari-Regular.ttf
+devanagari = assets/fonts/NotoSansDevanagari-Regular.ttf
+arabic = assets/fonts/NotoSansArabic-Regular.ttf
+urdu = assets/fonts/NotoNastaliqUrdu-Regular.ttf
+cjk = assets/fonts/NotoSansCJK-Regular.ttc
+japanese = assets/fonts/NotoSansCJK-Regular.ttc
+korean = assets/fonts/NotoSansCJK-Regular.ttc
+chinese = assets/fonts/NotoSansCJK-Regular.ttc

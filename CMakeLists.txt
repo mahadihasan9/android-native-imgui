@@ -306,6 +306,7 @@ function(ani_core_for_features out_var)
         IMGUI_IMPL_OPENGL_ES3
         IMGUI_DEFINE_MATH_OPERATORS
         GLM_FORCE_CTOR_INIT
+        ANI_PROJECT_ROOT_PATH="${ANI_ROOT}"
     )
     set(_links "")
     set(_includes "")

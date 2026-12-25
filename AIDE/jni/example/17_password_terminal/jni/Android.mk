@@ -66,6 +66,7 @@ LOCAL_CPPFLAGS := \
     -std=c++17 \
     -DIMGUI_IMPL_OPENGL_ES3 \
     -DIMGUI_DEFINE_MATH_OPERATORS \
+    -DANI_PROJECT_ROOT_PATH=\"$(PROJECT_ROOT)\" \
     -Wno-error=format-security \
     -Wno-format-security \
     -Wno-unused-parameter \

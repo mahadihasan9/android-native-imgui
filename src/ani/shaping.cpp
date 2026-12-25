@@ -314,6 +314,15 @@ FontEntry *ensureFontEntry(ImFont *font, int srcIdx) {
     return raw;
 }
 
+float fontLineHeight(ImFont *font, float size, ImFontBaked *baked) {
+    float lineHeight = size;
+    if (font && baked && font->Sources.Size > 0 && font->Sources[0] &&
+        font->Sources[0]->ExtraSizeScale > 1.0f) {
+        lineHeight = std::max(size, baked->Ascent - baked->Descent);
+    }
+    return lineHeight;
+}
+
 float sourcePixelPerUnit(ImFont *font, int srcIdx, const FontEntry *entry, ImFontBaked *baked) {
     ImFontConfig *src = font->Sources[srcIdx];
     float scale = 1.0f / static_cast<float>(entry->hheaHeight);
@@ -735,7 +744,8 @@ bool calcTextSize(float size, float max_width, float wrap_width, const char *tex
         return false;
     }
 
-    const float lineHeight = size;
+    ImFontBaked *baked = font->GetFontBaked(size);
+    const float lineHeight = fontLineHeight(font, size, baked);
     float completedHeight = 0.0f;
     float lineWidth = 0.0f;
     float maxLineWidth = 0.0f;
@@ -852,7 +862,7 @@ bool renderText(ImDrawList *draw_list, float size, const ImVec2 &pos, ImU32 col,
         return false;
     }
     const float scale = size / baked->Size;
-    const float lineHeight = size;
+    const float lineHeight = fontLineHeight(font, size, baked);
     const bool wordWrapEnabled = wrap_width > 0.0f;
     ImDrawTextFlags renderFlags = flags | draw_list->Flags;
 

@@ -18,12 +18,17 @@ DEVICE ?=
 BINARY ?=
 KIND ?=
 NAME ?=
-FONT_SOURCE := $(word 2,$(MAKECMDGOALS))
+FONT_TARGETS := font-add font-rename font-remove
+FONT_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+FONT_SOURCE := $(word 1,$(FONT_ARGS))
+FONT_OLD := $(if $(word 1,$(FONT_ARGS)),$(word 1,$(FONT_ARGS)),$(OLD))
+FONT_NEW := $(if $(word 2,$(FONT_ARGS)),$(word 2,$(FONT_ARGS)),$(if $(strip $(NAME)),$(NAME),$(NEW)))
+FONT_REMOVE_NAME := $(if $(word 1,$(FONT_ARGS)),$(word 1,$(FONT_ARGS)),$(NAME))
 
-ifneq ($(filter font-add,$(MAKECMDGOALS)),)
-ifneq ($(strip $(FONT_SOURCE)),)
-.PHONY: $(FONT_SOURCE)
-$(FONT_SOURCE):
+ifneq ($(filter $(FONT_TARGETS),$(MAKECMDGOALS)),)
+ifneq ($(strip $(FONT_ARGS)),)
+.PHONY: $(FONT_ARGS)
+$(FONT_ARGS):
 	@:
 endif
 endif
@@ -38,7 +43,7 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide push run add-file font-add clean check help ndk
+.PHONY: menu all main examples build allcpu aide push run add-file font-add font-rename font-remove clean check help ndk
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)" "$(ABI_WAS_SET)"
@@ -107,6 +112,12 @@ add-file:
 font-add:
 	@bash "$(ROOT)/scripts/add_font.sh" "$(FONT_SOURCE)" "$(NAME)" "$(FORCE)"
 
+font-rename:
+	@bash "$(ROOT)/scripts/rename_font.sh" "$(FONT_OLD)" "$(FONT_NEW)"
+
+font-remove:
+	@bash "$(ROOT)/scripts/remove_font.sh" "$(FONT_REMOVE_NAME)"
+
 ndk:
 	@source "$(ROOT)/scripts/colors.sh"; \
 	ndk="$$(bash "$(ROOT)/scripts/find_ndk.sh" 2>/dev/null || true)"; \
@@ -138,8 +149,10 @@ help:
 	ani_help_item "make add-file" "Create a new workspace file or AIDE project"; \
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
 	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/jni/ project with cpp and mk files"; \
-	ani_help_item "make font-add path/font.ttf" "Add a font to assets/fonts (NAME=name, FORCE=1)"; \
+	ani_help_item "make font-add path/font.ttf" "Add a font to assets/fonts and FontList.txt (NAME=name, FORCE=1)"; \
 	ani_help_item "make font-add path/font.ttf NAME=x" "Choose the get(\"x\") name explicitly"; \
+	ani_help_item "make font-rename OLD NEW" "Rename a custom font file and its FontList.txt entry"; \
+	ani_help_item "make font-remove NAME" "Remove a custom font from assets/fonts and FontList.txt"; \
 	ani_section "Device"; \
 	ani_help_item "make push" "Select file (build if needed) and device, push"; \
 	ani_help_item "make run" "Select file and device, push, chmod 755 and run"; \
