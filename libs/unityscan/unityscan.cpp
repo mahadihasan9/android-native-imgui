@@ -7,7 +7,9 @@
 #include "unityscan/unityscan.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <limits>
 #include <utility>
 
 namespace unityscan {
@@ -19,6 +21,92 @@ constexpr size_t kMaxCStringLength = 1024;
 constexpr uintptr_t kClassStructSpan = 0x1300;
 constexpr uintptr_t kObjectMonitorOffset = 0x8;
 constexpr uint8_t kIl2CppTypeClass = 0x12;
+constexpr uintptr_t kMaxArrayLength = 100000;
+constexpr int32_t kMaxStringLength = 4096;
+constexpr int kDefaultRemoteTimeoutMs = 5000;
+
+constexpr uintptr_t methodNameOffset() { return 3 * sizeof(uintptr_t); }
+constexpr uintptr_t methodReturnTypeOffset() { return 5 * sizeof(uintptr_t); }
+constexpr uintptr_t methodParamsOffset() { return 6 * sizeof(uintptr_t); }
+constexpr uintptr_t methodParamCountOffset() {
+    return 9 * sizeof(uintptr_t) + 10;
+}
+
+class TraceSession {
+public:
+    explicit TraceSession(KittyMemoryMgr &memory) : trace_(memory.trace) {
+        if (trace_.isAttached()) {
+            attached_ = true;
+            return;
+        }
+        if (trace_.attach()) {
+            attached_ = true;
+            owned_ = true;
+        }
+    }
+
+    ~TraceSession() {
+        if (owned_) trace_.detach();
+    }
+
+    bool ok() const { return attached_; }
+
+private:
+    KittyTraceMgr &trace_;
+    bool attached_ = false;
+    bool owned_ = false;
+};
+
+template <size_t... I>
+kitty_rp_call_t callWithArgs(KittyTraceMgr &trace, uintptr_t function,
+                             const std::vector<uintptr_t> &args,
+                             std::index_sequence<I...>) {
+    return trace.callFunction(function, args[I]...);
+}
+
+kitty_rp_call_t dispatchCall(KittyTraceMgr &trace, uintptr_t function,
+                             const std::vector<uintptr_t> &args) {
+    switch (args.size()) {
+    case 0: return trace.callFunction(function);
+    case 1: return callWithArgs(trace, function, args, std::index_sequence<0>{});
+    case 2: return callWithArgs(trace, function, args, std::index_sequence<0, 1>{});
+    case 3: return callWithArgs(trace, function, args, std::index_sequence<0, 1, 2>{});
+    case 4: return callWithArgs(trace, function, args, std::index_sequence<0, 1, 2, 3>{});
+    case 5: return callWithArgs(trace, function, args, std::index_sequence<0, 1, 2, 3, 4>{});
+    case 6: return callWithArgs(trace, function, args, std::index_sequence<0, 1, 2, 3, 4, 5>{});
+    case 7: return callWithArgs(trace, function, args, std::index_sequence<0, 1, 2, 3, 4, 5, 6>{});
+    case 8: return callWithArgs(trace, function, args, std::index_sequence<0, 1, 2, 3, 4, 5, 6, 7>{});
+    default: return {KT_RP_CALL_INVALID_NARGS, {0}};
+    }
+}
+
+std::string normalizeTypeName(const std::string &input) {
+    std::string out;
+    for (unsigned char c : input) {
+        if (std::isspace(c)) continue;
+        out.push_back(static_cast<char>(c));
+    }
+    if (out.rfind("global::", 0) == 0) out.erase(0, 8);
+    if (out.rfind("ref", 0) == 0 && out.size() > 3) out.erase(0, 3);
+    if (!out.empty() && out.front() == '&') out.erase(0, 1);
+    if (!out.empty() && out.back() == '&') out.pop_back();
+    return out;
+}
+
+bool containsName(const std::vector<std::string> &names,
+                  const std::string &value) {
+    return std::find(names.begin(), names.end(), value) != names.end();
+}
+
+void addTypeName(std::vector<std::string> &names, std::string value,
+                 bool byref) {
+    if (value.empty() || names.size() >= 128) return;
+    if (!containsName(names, value)) names.push_back(value);
+    if (byref && names.size() < 128) {
+        std::string ref = value + "&";
+        if (!containsName(names, ref)) names.push_back(std::move(ref));
+    }
+}
 
 bool isHeapMap(const KittyMemoryEx::ProcMap &map) {
     if (!map.isValid() || !map.readable || !map.writeable) return false;
@@ -39,6 +127,12 @@ bool isHeapMap(const KittyMemoryEx::ProcMap &map) {
 Scanner::Scanner(const KittyMemoryMgr &memory, pid_t pid)
     : memory_(memory), pid_(pid) {
     refresh();
+    if (memory_.isMemValid() && memory_.trace.remoteCallTimeout() == 0)
+        mutableMemory().trace.setRemoteCallTimeout(kDefaultRemoteTimeoutMs);
+}
+
+KittyMemoryMgr &Scanner::mutableMemory() const {
+    return const_cast<KittyMemoryMgr &>(memory_);
 }
 
 bool Scanner::valid() const {
@@ -53,6 +147,10 @@ void Scanner::refresh() {
     maps_.clear();
     metadataRanges_.clear();
     metadataLocated_ = false;
+    symbols_ = {};
+    symbolsResolved_ = false;
+    threadAttached_ = false;
+    icallCache_.clear();
     if (pid_ <= 0) return;
     maps_ = KittyMemoryEx::getAllMaps(pid_);
     std::sort(maps_.begin(), maps_.end(),
@@ -302,10 +400,17 @@ bool Scanner::validateClass(uintptr_t hit,
         return false;
     if (actualNamespace != nameSpace) return false;
 
+    // Il2CppClass::byval_arg and this_arg carry the IL2CPP type kind in
+    // bits 16..23 (0x12 class, 0x11 value type, 0x0e string, primitives,
+    // arrays, enums, ...). Accept any valid kind so findClass() can resolve
+    // System.String, System.Int32, UnityEngine.Mathf and similar types used
+    // with the method/array APIs, not only plain reference classes.
     uint32_t byvalWord = read<uint32_t>(klass + 0x28);
     uint32_t thisWord = read<uint32_t>(klass + 0x38);
-    if (((byvalWord >> 16) & 0xFF) != kIl2CppTypeClass) return false;
-    if (((thisWord >> 16) & 0xFF) != kIl2CppTypeClass) return false;
+    const uint32_t byvalType = (byvalWord >> 16) & 0xFF;
+    const uint32_t thisType = (thisWord >> 16) & 0xFF;
+    if (byvalType < 0x02 || byvalType > 0x55 || byvalType != thisType)
+        return false;
 
     uintptr_t image = read<uintptr_t>(klass);
     if (!image || !readableAddr(image)) return false;
@@ -404,6 +509,691 @@ uintptr_t Scanner::findObject(
     ClassInfo info = findClass(name, nameSpace);
     if (!info.klass) return 0;
     return findObjectForClass(info.klass, validate);
+}
+
+void Scanner::resolveSymbols() const {
+    if (symbolsResolved_) return;
+    KittyMemoryMgr &mgr = mutableMemory();
+    ElfScanner elf = mgr.elfScanner.findElf("libil2cpp.so");
+    if (!elf.isValid()) return;
+
+    Symbols found;
+    found.runtimeInvoke = elf.findSymbol("il2cpp_runtime_invoke");
+    found.objectUnbox = elf.findSymbol("il2cpp_object_unbox");
+    found.classGetMethodFromName =
+        elf.findSymbol("il2cpp_class_get_method_from_name");
+    found.classGetMethods = elf.findSymbol("il2cpp_class_get_methods");
+    found.resolveIcall = elf.findSymbol("il2cpp_resolve_icall");
+    found.classGetFieldFromName =
+        elf.findSymbol("il2cpp_class_get_field_from_name");
+    found.fieldStaticGetValue = elf.findSymbol("il2cpp_field_static_get_value");
+    found.alloc = elf.findSymbol("il2cpp_alloc");
+    found.free = elf.findSymbol("il2cpp_free");
+    found.stringNew = elf.findSymbol("il2cpp_string_new");
+    found.arrayNew = elf.findSymbol("il2cpp_array_new");
+    found.domainGet = elf.findSymbol("il2cpp_domain_get");
+    found.threadAttach = elf.findSymbol("il2cpp_thread_attach");
+    symbols_ = found;
+    symbolsResolved_ = true;
+}
+
+bool Scanner::remoteCall(uintptr_t function,
+                         const std::vector<uintptr_t> &args,
+                         uintptr_t &result) const {
+    result = 0;
+    if (!function || !valid()) return false;
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return false;
+    kitty_rp_call_t call = dispatchCall(mgr.trace, function, args);
+    if (call.status != KT_RP_CALL_SUCCESS) return false;
+    result = call.result.ptr;
+    return true;
+}
+
+uintptr_t Scanner::allocRemote(size_t size) const {
+    if (!size || size > std::numeric_limits<uintptr_t>::max() || !valid())
+        return 0;
+    resolveSymbols();
+    if (!symbols_.alloc) return 0;
+    uintptr_t address = 0;
+    if (!remoteCall(symbols_.alloc, {static_cast<uintptr_t>(size)}, address))
+        return 0;
+    return address;
+}
+
+void Scanner::freeRemote(uintptr_t address) const {
+    if (!address) return;
+    resolveSymbols();
+    if (!symbols_.free) return;
+    uintptr_t ignored = 0;
+    remoteCall(symbols_.free, {address}, ignored);
+}
+
+uintptr_t Scanner::writeRemoteString(const std::string &value) const {
+    if (value.size() >= std::numeric_limits<uintptr_t>::max()) return 0;
+    uintptr_t address = allocRemote(value.size() + 1);
+    if (!address) return 0;
+    std::vector<uint8_t> bytes(value.begin(), value.end());
+    bytes.push_back(0);
+    if (memory_.writeMem(address, bytes.data(), bytes.size()) != bytes.size()) {
+        freeRemote(address);
+        return 0;
+    }
+    return address;
+}
+
+void Scanner::ensureThreadAttached() const {
+    if (threadAttached_) return;
+    resolveSymbols();
+    if (!symbols_.domainGet || !symbols_.threadAttach) {
+        threadAttached_ = true;
+        return;
+    }
+    uintptr_t domain = 0;
+    if (!remoteCall(symbols_.domainGet, {}, domain) || !domain) return;
+    uintptr_t thread = 0;
+    if (!remoteCall(symbols_.threadAttach, {domain}, thread) || !thread)
+        return;
+    threadAttached_ = true;
+}
+
+uintptr_t Scanner::findMethod(uintptr_t klass, const std::string &name,
+                              int argc) const {
+    if (!valid() || !klass || !readableAddr(klass) || name.empty()) return 0;
+    resolveSymbols();
+    if (!symbols_.classGetMethodFromName || !symbols_.alloc ||
+        !symbols_.free)
+        return 0;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return 0;
+
+    if (argc < 0 && symbols_.classGetMethods) {
+        uintptr_t iterator = allocRemote(sizeof(uintptr_t));
+        if (!iterator) return 0;
+        uintptr_t zero = 0;
+        if (memory_.writeMem(iterator, &zero, sizeof(zero)) != sizeof(zero)) {
+            freeRemote(iterator);
+            return 0;
+        }
+        uintptr_t found = 0;
+        for (int guard = 0; guard < 4096; ++guard) {
+            uintptr_t method = 0;
+            if (!remoteCall(symbols_.classGetMethods, {klass, iterator},
+                            method) ||
+                !method)
+                break;
+            uintptr_t methodName = 0;
+            std::string actualName;
+            if (readBytes(method + methodNameOffset(), &methodName,
+                          sizeof(methodName)) &&
+                methodName &&
+                readCString(methodName, actualName) && actualName == name) {
+                found = method;
+                break;
+            }
+        }
+        freeRemote(iterator);
+        return found;
+    }
+
+    uintptr_t nameAddr = writeRemoteString(name);
+    if (!nameAddr) return 0;
+    uintptr_t method = 0;
+    bool ok = remoteCall(
+        symbols_.classGetMethodFromName,
+        {klass, nameAddr,
+         static_cast<uintptr_t>(static_cast<intptr_t>(argc))},
+        method);
+    freeRemote(nameAddr);
+    if (!ok || !method) return 0;
+    return method;
+}
+
+bool Scanner::typeNamesAt(uintptr_t typeAddress, std::vector<std::string> &names,
+                          int depth) const {
+    if (depth > 8 || !typeAddress || !readableAddr(typeAddress)) return false;
+    uintptr_t data = 0;
+    uint32_t bits = 0;
+    if (!readBytes(typeAddress, &data, sizeof(data))) return false;
+    if (!readBytes(typeAddress + sizeof(uintptr_t), &bits, sizeof(bits)))
+        return false;
+
+    const uint32_t type = (bits >> 16) & 0xFF;
+    const bool byref = ((bits >> 29) & 1u) != 0 || type == 0x10;
+
+    if (type == 0x10) {
+        std::vector<std::string> inner;
+        if (!typeNamesAt(data, inner, depth + 1)) return false;
+        for (const auto &n : inner) addTypeName(names, n + "&", false);
+        return true;
+    }
+
+    switch (type) {
+    case 0x01:
+        addTypeName(names, "System.Void", byref);
+        addTypeName(names, "Void", byref);
+        addTypeName(names, "void", byref);
+        return true;
+    case 0x02:
+        addTypeName(names, "System.Boolean", byref);
+        addTypeName(names, "Boolean", byref);
+        addTypeName(names, "bool", byref);
+        return true;
+    case 0x03:
+        addTypeName(names, "System.Char", byref);
+        addTypeName(names, "Char", byref);
+        addTypeName(names, "char", byref);
+        return true;
+    case 0x04:
+        addTypeName(names, "System.SByte", byref);
+        addTypeName(names, "SByte", byref);
+        addTypeName(names, "sbyte", byref);
+        return true;
+    case 0x05:
+        addTypeName(names, "System.Byte", byref);
+        addTypeName(names, "Byte", byref);
+        addTypeName(names, "byte", byref);
+        return true;
+    case 0x06:
+        addTypeName(names, "System.Int16", byref);
+        addTypeName(names, "Int16", byref);
+        addTypeName(names, "short", byref);
+        return true;
+    case 0x07:
+        addTypeName(names, "System.UInt16", byref);
+        addTypeName(names, "UInt16", byref);
+        addTypeName(names, "ushort", byref);
+        return true;
+    case 0x08:
+        addTypeName(names, "System.Int32", byref);
+        addTypeName(names, "Int32", byref);
+        addTypeName(names, "int", byref);
+        return true;
+    case 0x09:
+        addTypeName(names, "System.UInt32", byref);
+        addTypeName(names, "UInt32", byref);
+        addTypeName(names, "uint", byref);
+        return true;
+    case 0x0a:
+        addTypeName(names, "System.Int64", byref);
+        addTypeName(names, "Int64", byref);
+        addTypeName(names, "long", byref);
+        return true;
+    case 0x0b:
+        addTypeName(names, "System.UInt64", byref);
+        addTypeName(names, "UInt64", byref);
+        addTypeName(names, "ulong", byref);
+        return true;
+    case 0x0c:
+        addTypeName(names, "System.Single", byref);
+        addTypeName(names, "Single", byref);
+        addTypeName(names, "float", byref);
+        return true;
+    case 0x0d:
+        addTypeName(names, "System.Double", byref);
+        addTypeName(names, "Double", byref);
+        addTypeName(names, "double", byref);
+        return true;
+    case 0x0e:
+        addTypeName(names, "System.String", byref);
+        addTypeName(names, "String", byref);
+        addTypeName(names, "string", byref);
+        return true;
+    case 0x18:
+        addTypeName(names, "System.IntPtr", byref);
+        addTypeName(names, "IntPtr", byref);
+        addTypeName(names, "nint", byref);
+        return true;
+    case 0x19:
+        addTypeName(names, "System.UIntPtr", byref);
+        addTypeName(names, "UIntPtr", byref);
+        addTypeName(names, "nuint", byref);
+        return true;
+    case 0x1c:
+        addTypeName(names, "System.Object", byref);
+        addTypeName(names, "Object", byref);
+        addTypeName(names, "object", byref);
+        return true;
+    case 0x11:
+    case 0x12: {
+        if (!data || !readableAddr(data)) return false;
+        uintptr_t namePtr = 0;
+        uintptr_t namespacePtr = 0;
+        if (!readBytes(data + 2 * sizeof(uintptr_t), &namePtr,
+                       sizeof(namePtr)) ||
+            !namePtr)
+            return false;
+        std::string shortName;
+        if (!readCString(namePtr, shortName)) return false;
+        std::string nameSpace;
+        if (readBytes(data + 3 * sizeof(uintptr_t), &namespacePtr,
+                      sizeof(namespacePtr)) &&
+            namespacePtr)
+            readCString(namespacePtr, nameSpace);
+        if (!nameSpace.empty())
+            addTypeName(names, nameSpace + "." + shortName, byref);
+        addTypeName(names, shortName, byref);
+        return true;
+    }
+    case 0x14: {
+        if (!data || !readableAddr(data)) return false;
+        uintptr_t elementType = 0;
+        uint8_t rank = 1;
+        if (!readBytes(data, &elementType, sizeof(elementType))) return false;
+        readBytes(data + sizeof(uintptr_t), &rank, sizeof(rank));
+        if (!rank) rank = 1;
+        std::vector<std::string> inner;
+        if (!typeNamesAt(elementType, inner, depth + 1)) return false;
+        std::string brackets = "[";
+        for (uint8_t i = 1; i < rank; ++i) brackets += ",";
+        brackets += "]";
+        for (const auto &n : inner) addTypeName(names, n + brackets, byref);
+        return true;
+    }
+    case 0x15: {
+        if (!data || !readableAddr(data)) return false;
+        uintptr_t defType = 0;
+        uintptr_t classInst = 0;
+        if (!readBytes(data, &defType, sizeof(defType)) ||
+            !readBytes(data + sizeof(uintptr_t), &classInst,
+                       sizeof(classInst)) ||
+            !classInst)
+            return false;
+        std::vector<std::string> defs;
+        if (!typeNamesAt(defType, defs, depth + 1)) return false;
+        for (auto &d : defs) {
+            size_t tick = d.find('`');
+            if (tick != std::string::npos) {
+                size_t end = tick + 1;
+                while (end < d.size() &&
+                       std::isdigit(static_cast<unsigned char>(d[end])))
+                    ++end;
+                d.erase(tick, end - tick);
+            }
+        }
+        uint32_t argc = 0;
+        uintptr_t argv = 0;
+        if (!readBytes(classInst, &argc, sizeof(argc)) || argc == 0 ||
+            argc > 16 ||
+            !readBytes(classInst + sizeof(uintptr_t), &argv, sizeof(argv)) ||
+            !argv)
+            return false;
+        std::vector<std::string> args;
+        for (uint32_t i = 0; i < argc; ++i) {
+            uintptr_t argType = 0;
+            if (!readBytes(argv + i * sizeof(uintptr_t), &argType,
+                           sizeof(argType)))
+                return false;
+            std::vector<std::string> argNames;
+            if (!typeNamesAt(argType, argNames, depth + 1) ||
+                argNames.empty())
+                return false;
+            args.push_back(argNames.front());
+        }
+        for (const auto &d : defs) {
+            std::string full = d + "<";
+            for (size_t i = 0; i < args.size(); ++i) {
+                if (i) full += ", ";
+                full += args[i];
+            }
+            full += ">";
+            addTypeName(names, full, byref);
+        }
+        return true;
+    }
+    case 0x1d: {
+        std::vector<std::string> inner;
+        if (!typeNamesAt(data, inner, depth + 1)) return false;
+        for (const auto &n : inner) addTypeName(names, n + "[]", byref);
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+bool Scanner::methodMatches(uintptr_t method, const std::string &name,
+                            const std::vector<std::string> &paramTypes) const {
+    if (!method || !readableAddr(method)) return false;
+    uintptr_t namePtr = 0;
+    if (!readBytes(method + methodNameOffset(), &namePtr, sizeof(namePtr)) ||
+        !namePtr)
+        return false;
+    std::string actualName;
+    if (!readCString(namePtr, actualName) || actualName != name) return false;
+
+    uint8_t count = 0;
+    if (!readBytes(method + methodParamCountOffset(), &count, sizeof(count)))
+        return false;
+    if (count != paramTypes.size()) return false;
+    if (paramTypes.empty()) return true;
+
+    uintptr_t params = 0;
+    if (!readBytes(method + methodParamsOffset(), &params, sizeof(params)) ||
+        !params)
+        return false;
+
+    for (size_t i = 0; i < paramTypes.size(); ++i) {
+        uintptr_t typePtr = 0;
+        if (!readBytes(params + i * sizeof(uintptr_t), &typePtr,
+                       sizeof(typePtr)) ||
+            !typePtr)
+            return false;
+        std::vector<std::string> candidates;
+        if (!typeNamesAt(typePtr, candidates, 0)) return false;
+        const std::string wanted = normalizeTypeName(paramTypes[i]);
+        bool matched = false;
+        for (const auto &candidate : candidates) {
+            if (normalizeTypeName(candidate) == wanted) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return false;
+    }
+    return true;
+}
+
+uintptr_t Scanner::findMethod(
+    uintptr_t klass, const std::string &name,
+    const std::vector<std::string> &paramTypes) const {
+    if (!valid() || !klass || !readableAddr(klass) || name.empty() ||
+        paramTypes.size() > 255)
+        return 0;
+    resolveSymbols();
+    if (!symbols_.classGetMethodFromName || !symbols_.alloc ||
+        !symbols_.free)
+        return 0;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return 0;
+
+    if (symbols_.classGetMethods) {
+        uintptr_t iterator = allocRemote(sizeof(uintptr_t));
+        if (iterator) {
+            uintptr_t zero = 0;
+            if (memory_.writeMem(iterator, &zero, sizeof(zero)) ==
+                sizeof(zero)) {
+                for (int guard = 0; guard < 4096; ++guard) {
+                    uintptr_t method = 0;
+                    if (!remoteCall(symbols_.classGetMethods,
+                                    {klass, iterator}, method) ||
+                        !method)
+                        break;
+                    if (methodMatches(method, name, paramTypes)) {
+                        freeRemote(iterator);
+                        return method;
+                    }
+                }
+            }
+            freeRemote(iterator);
+        }
+    }
+
+    const int argc = static_cast<int>(paramTypes.size());
+    uintptr_t nameAddr = writeRemoteString(name);
+    if (!nameAddr) return 0;
+    uintptr_t method = 0;
+    bool ok = remoteCall(
+        symbols_.classGetMethodFromName,
+        {klass, nameAddr,
+         static_cast<uintptr_t>(static_cast<intptr_t>(argc))},
+        method);
+    freeRemote(nameAddr);
+    if (!ok || !method || !methodMatches(method, name, paramTypes)) return 0;
+    return method;
+}
+
+uintptr_t Scanner::resolveIcall(const std::string &name) const {
+    if (name.empty() || !valid()) return 0;
+    auto cached = icallCache_.find(name);
+    if (cached != icallCache_.end()) return cached->second;
+
+    resolveSymbols();
+    if (!symbols_.resolveIcall || !symbols_.alloc || !symbols_.free)
+        return 0;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return 0;
+
+    uintptr_t nameAddr = writeRemoteString(name);
+    if (!nameAddr) return 0;
+    uintptr_t function = 0;
+    bool ok = remoteCall(symbols_.resolveIcall, {nameAddr}, function);
+    freeRemote(nameAddr);
+    if (!ok || !function) return 0;
+    icallCache_.emplace(name, function);
+    return function;
+}
+
+uintptr_t Scanner::newString(const std::string &value) const {
+    if (!valid()) return 0;
+    resolveSymbols();
+    if (!symbols_.stringNew || !symbols_.alloc || !symbols_.free) return 0;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return 0;
+    ensureThreadAttached();
+
+    uintptr_t textAddr = writeRemoteString(value);
+    if (!textAddr) return 0;
+    uintptr_t string = 0;
+    bool ok = remoteCall(symbols_.stringNew, {textAddr}, string);
+    freeRemote(textAddr);
+    if (!ok || !string) return 0;
+    return string;
+}
+
+uintptr_t Scanner::newArray(uintptr_t elementClass, size_t length) const {
+    if (!valid() || !elementClass || !readableAddr(elementClass) ||
+        length > kMaxArrayLength)
+        return 0;
+    resolveSymbols();
+    if (!symbols_.arrayNew || !symbols_.alloc || !symbols_.free) return 0;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return 0;
+    ensureThreadAttached();
+
+    uintptr_t array = 0;
+    if (!remoteCall(symbols_.arrayNew,
+                    {elementClass, static_cast<uintptr_t>(length)}, array))
+        return 0;
+    return array;
+}
+
+bool Scanner::invokeRaw(uintptr_t method, uintptr_t obj,
+                        const std::vector<uintptr_t> &args,
+                        uintptr_t &result, bool requireResult) const {
+    result = 0;
+    if (!valid() || !method || !readableAddr(method) || args.size() > 255)
+        return false;
+    resolveSymbols();
+    if (!symbols_.runtimeInvoke || !symbols_.alloc || !symbols_.free)
+        return false;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return false;
+    ensureThreadAttached();
+
+    uintptr_t paramsAddr = 0;
+    if (!args.empty()) {
+        const size_t bytes = args.size() * sizeof(uintptr_t);
+        paramsAddr = allocRemote(bytes);
+        if (!paramsAddr) return false;
+        if (memory_.writeMem(paramsAddr,
+                             const_cast<uintptr_t *>(args.data()),
+                             bytes) != bytes) {
+            freeRemote(paramsAddr);
+            return false;
+        }
+    }
+
+    uintptr_t excAddr = allocRemote(sizeof(uintptr_t));
+    if (!excAddr) {
+        if (paramsAddr) freeRemote(paramsAddr);
+        return false;
+    }
+    uintptr_t zero = 0;
+    if (memory_.writeMem(excAddr, &zero, sizeof(zero)) != sizeof(zero)) {
+        if (paramsAddr) freeRemote(paramsAddr);
+        freeRemote(excAddr);
+        return false;
+    }
+
+    uintptr_t rawResult = 0;
+    bool called = remoteCall(symbols_.runtimeInvoke,
+                             {method, obj, paramsAddr, excAddr}, rawResult);
+    uintptr_t exception = 0;
+    bool excRead = readBytes(excAddr, &exception, sizeof(exception));
+    if (paramsAddr) freeRemote(paramsAddr);
+    freeRemote(excAddr);
+    if (!called || !excRead || exception != 0) return false;
+    if (requireResult && rawResult == 0) return false;
+    result = rawResult;
+    return true;
+}
+
+bool Scanner::invoke(uintptr_t method, uintptr_t obj,
+                     const std::vector<uintptr_t> &args,
+                     uintptr_t &result) const {
+    return invokeRaw(method, obj, args, result, true);
+}
+
+bool Scanner::invoke(uintptr_t method, uintptr_t obj,
+                     uintptr_t &result) const {
+    static const std::vector<uintptr_t> empty;
+    return invoke(method, obj, empty, result);
+}
+
+bool Scanner::invokeVoid(uintptr_t method, uintptr_t obj,
+                         const std::vector<uintptr_t> &args) const {
+    uintptr_t ignored = 0;
+    return invokeRaw(method, obj, args, ignored, false);
+}
+
+bool Scanner::invokeVoid(uintptr_t method, uintptr_t obj) const {
+    static const std::vector<uintptr_t> empty;
+    return invokeVoid(method, obj, empty);
+}
+
+bool Scanner::methodReturnsValueType(uintptr_t method) const {
+    if (!method || !readableAddr(method)) return false;
+    uintptr_t returnType = 0;
+    if (!readBytes(method + methodReturnTypeOffset(), &returnType,
+                   sizeof(returnType)) ||
+        !returnType || !readableAddr(returnType))
+        return false;
+    uint32_t bits = 0;
+    if (!readBytes(returnType + sizeof(uintptr_t), &bits, sizeof(bits)))
+        return false;
+    const uint32_t type = (bits >> 16) & 0xFF;
+    switch (type) {
+    case 0x02: case 0x03: case 0x04: case 0x05:
+    case 0x06: case 0x07: case 0x08: case 0x09:
+    case 0x0a: case 0x0b: case 0x0c: case 0x0d:
+    case 0x11: case 0x16: case 0x18: case 0x19:
+    case 0x55:
+        return true;
+    default:
+        // 0x15 (GENERICINST) is treated as a reference unless callers use the
+        // raw invoke() + unbox() path; IL2CPP does not flag value generics in
+        // Il2CppType bits without resolving the generic class.
+        return false;
+    }
+}
+
+uintptr_t Scanner::unboxedAddress(uintptr_t object) const {
+    if (!object) return 0;
+    resolveSymbols();
+    if (symbols_.objectUnbox) {
+        uintptr_t address = 0;
+        if (remoteCall(symbols_.objectUnbox, {object}, address) && address &&
+            readableAddr(address))
+            return address;
+    }
+    const uintptr_t fallback = object + 2 * sizeof(uintptr_t);
+    return readableAddr(fallback) ? fallback : 0;
+}
+
+bool Scanner::readStringValue(uintptr_t string, std::string &value) const {
+    value.clear();
+    if (!string || !readableAddr(string)) return false;
+    constexpr uintptr_t kLengthOffset = 2 * sizeof(uintptr_t);
+    constexpr uintptr_t kCharsOffset = kLengthOffset + 4;
+    int32_t length = 0;
+    if (!readBytes(string + kLengthOffset, &length, sizeof(length)))
+        return false;
+    if (length <= 0 || length > kMaxStringLength) return false;
+
+    std::vector<uint16_t> chars(static_cast<size_t>(length));
+    if (!readBytes(string + kCharsOffset, chars.data(),
+                   chars.size() * sizeof(uint16_t)))
+        return false;
+
+    value.resize(chars.size());
+    for (size_t i = 0; i < chars.size(); ++i) {
+        value[i] = chars[i] < 0x80 ? static_cast<char>(chars[i]) : '?';
+    }
+    return true;
+}
+
+std::string Scanner::readString(uintptr_t string) const {
+    std::string value;
+    if (!readStringValue(string, value)) return {};
+    return value;
+}
+
+bool Scanner::readStaticFieldBytes(uintptr_t klass,
+                                   const std::string &fieldName, void *out,
+                                   size_t size) const {
+    if (!out || !size) return false;
+    std::memset(out, 0, size);
+    if (!valid() || !klass || !readableAddr(klass) || fieldName.empty())
+        return false;
+    resolveSymbols();
+    if (!symbols_.classGetFieldFromName || !symbols_.fieldStaticGetValue ||
+        !symbols_.alloc || !symbols_.free)
+        return false;
+
+    KittyMemoryMgr &mgr = mutableMemory();
+    TraceSession session(mgr);
+    if (!session.ok()) return false;
+    ensureThreadAttached();
+
+    uintptr_t nameAddr = writeRemoteString(fieldName);
+    if (!nameAddr) return false;
+    uintptr_t field = 0;
+    bool found = remoteCall(symbols_.classGetFieldFromName,
+                            {klass, nameAddr}, field);
+    freeRemote(nameAddr);
+    if (!found || !field || !readableAddr(field)) return false;
+
+    size_t bufferSize = std::max<size_t>(size, 2 * sizeof(uintptr_t));
+    if (bufferSize > std::numeric_limits<size_t>::max() - 16) return false;
+    bufferSize = (bufferSize + 15) & ~size_t(15);
+    uintptr_t buffer = allocRemote(bufferSize);
+    if (!buffer) return false;
+    std::vector<uint8_t> zeros(bufferSize, 0);
+    if (memory_.writeMem(buffer, zeros.data(), zeros.size()) != zeros.size()) {
+        freeRemote(buffer);
+        return false;
+    }
+
+    uintptr_t ignored = 0;
+    bool called =
+        remoteCall(symbols_.fieldStaticGetValue, {field, buffer}, ignored);
+    bool readOk = called && readBytes(buffer, out, size);
+    freeRemote(buffer);
+    return called && readOk;
 }
 
 ClassInfo findClass(const KittyMemoryMgr &memory, pid_t pid,

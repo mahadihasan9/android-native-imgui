@@ -61,10 +61,10 @@ patching and terminal helpers.
   ImGui, toggle and notify; `config`, `http`, `memory`, `log`, `terminal` and
   media sources plus selected libs are added only when reached from the include
   graph. `images`, `video` and `audio` implementations live under `libs/` and
-  are selected by their headers; font code, HarfBuzz, bidi and font blobs
-  compile only when a scanned source calls `ani::font::get()` or
-  `ani::font::init()`. `ani/ani.h` remains the all-features compatibility
-  umbrella (all media, font only on calls), but it is not the default: it
+  are selected by their headers; `font.h` selects font code, HarfBuzz, bidi and
+  CMake font embedding (literal `ani::font::get()` calls decide which font
+  files are embedded). `ani/ani.h` remains the all-features compatibility
+  umbrella (including media and font), but it is not the default: it
   increases compile time by selecting every feature/media library, so the
   examples, workspaces and `make add-file` templates include only the
   lightweight headers they need.
@@ -163,17 +163,18 @@ These behaviors are implemented and verified in the current tree:
   `turkish` to NotoSans Regular, `bangla`/`bengali` to Bengali,
   `hindi`/`devanagari` to Devanagari, `arabic` to Arabic, `urdu` to
   Nastaliq Urdu, `cjk`/`japanese` to CJK face 0, `korean` face 1, `chinese`
-  face 2. CMake scans target source/local includes for literal
-  `ani::font::get("...")` calls (`scripts/select_fonts.py`) and emits only the
-  needed fonts via `scripts/embed_fonts.py` into a per-target generated
-  registry + `.incbin` `.S` blob under `ANI_FONT_MAX_BYTES` (default 32 MiB),
-  compiled only when the `font` token is selected by actual
-  `ani::font::get()`/`ani::font::init()` calls, so including `font.h` alone
-  adds no font code, HarfBuzz, bidi or blobs. AIDE compiles `font.cpp` and
+  face 2. Including `ani/font.h` selects the `font` feature, which compiles
+  font code, `shaping.cpp`, HarfBuzz and bidi. CMake additionally scans target
+  source/local includes for literal `ani::font::get("...")` calls
+  (`scripts/select_fonts.py`) and emits only the needed fonts via
+  `scripts/embed_fonts.py` into a per-target generated registry + `.incbin`
+  `.S` blob under `ANI_FONT_MAX_BYTES` (default 32 MiB); a target with no
+  literal calls embeds no font blobs. AIDE compiles `font.cpp` and
   `shaping.cpp` with `-DANI_FEATURE_FONT` but does not embed
-  (`ANI_HAS_EMBEDDED_FONTS` stays undefined) and loads runtime files from `assets/fonts`/`fonts` in cwd, the
-  executable directory and its subfolders, `/data/local/tmp/assets/fonts`,
-  `/data/local/tmp/fonts` and `/system/fonts`, or a direct path containing `/`.
+  (`ANI_HAS_EMBEDDED_FONTS` stays undefined) and loads runtime files from
+  `assets/fonts`/`fonts` in cwd, the executable directory and its subfolders,
+  `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`,
+  or a direct path containing `/`.
   `make font-add path/font.ttf [NAME=name] [FORCE=1]` validates
   `.ttf`/`.otf`/`.ttc` and the header, rejects reserved aliases, and copies to
   `assets/fonts/<name>.<ext>`. Example 22
@@ -185,12 +186,17 @@ These behaviors are implemented and verified in the current tree:
   InputText cursor/editing remains UTF-8 code-point based.
 - Library wiring comes only from metadata via `libs/install.sh` /
   `libs/remove.sh`; Keystone is linked from prebuilt archives only.
-- `unityscan` (Unity IL2CPP heap scanner) is an in-tree library wired through
-  `libs/unityscan/unityscan.txt`; `ani/memory.h` includes its public header and
-  selects it with KittyMemoryEx. Example 21 (`examples/21_unityscan_scanner.cpp`)
+- `unityscan` (Unity IL2CPP heap scanner and method invoker) is an in-tree
+  library wired through `libs/unityscan/unityscan.txt`; `ani/memory.h` includes
+  its public header and selects it with KittyMemoryEx. It exposes remote
+  `il2cpp_runtime_invoke` method calls, managed strings/arrays, unboxing, icall
+  resolution and static-field reading through cached target `libil2cpp.so`
+  symbols and ptrace calls. Example 21 (`examples/21_unityscan_scanner.cpp`)
   demonstrates attaching, class lookup, metadata string inspection, first/all
-  object scans, optional field validation, field read/write and a collapsible
-  API guide.
+  object scans, optional field validation, field read/write, method lookup and
+  invocation (`findMethod`, `invoke`/`invokeVoid`, `unbox`, `makeValueArg`),
+  static-field reads by name, managed strings/arrays (`newString`/`readString`,
+  `newArray`/`readArray`), icall resolution and a collapsible API guide.
 
 ### 0.6 Hard rules and invariants
 
@@ -329,11 +335,11 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   "password")` (`ANI2`) and `loadConfig(NULL|"password", path)`. Legacy
   default-path boolean save/zero-argument load overloads are compatibility-only.
 - Selective feature compilation works in CMake and AIDE/ndk-build:
-  `scripts/features.py` tokenizes the include graph and detects font API calls;
-  a UI-only build compiles base engine + ImGui + toggle/notify without
-  config/HTTP/mbedTLS/memory/log/terminal, media libraries under `libs/`,
-  font/HarfBuzz/bidi or embedded assets, and umbrella `ani/ani.h` targets still
-  select all media features (font code only when the API is called).
+  `scripts/features.py` tokenizes the include graph and maps feature headers
+  (including `font.h`) to feature tokens; a UI-only build compiles base engine +
+  ImGui + toggle/notify without config/HTTP/mbedTLS/memory/log/terminal, media
+  libraries under `libs/`, font/HarfBuzz/bidi or embedded assets, and umbrella
+  `ani/ani.h` targets still select all media features plus font.
   `CMakeLists.txt` caches one core per token signature; `AIDE/jni/Android.mk`
   filters the same tokens into ndk-build variables.
 - Video feature (`ani/video.h` / `ani/ani.h`): `libs/video/video.cpp` compiles
@@ -364,20 +370,19 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   `assets/audio/<basename>`. CMake selects `libs/audio/audio.cpp` and links
   `mediandk OpenSLES`; AIDE adds `-DANI_FEATURE_AUDIO` and the same libraries.
   `engine.cpp` calls `drawAudioWindows()`/`resetAudios()` when enabled.
-- Font feature (`ani/font.h`, declared also through `ani/ani.h` but enabled only
-  on API calls): `src/ani/font.cpp` provides lazy
-  `ani::font::init()`/`ani::font::get(name)` with the built-in Noto aliases and
-  runtime lookup; CMake scans literal `get("...")` names per target
+- Font feature (`ani/font.h`, included directly or through `ani/ani.h`):
+  `src/ani/font.cpp` provides lazy `ani::font::init()`/`ani::font::get(name)`
+  with the built-in Noto aliases and runtime lookup; including `ani/font.h`
+  selects the `font` token and compiles `font.cpp`/`shaping.cpp` plus HarfBuzz
+  and bidi. CMake scans literal `get("...")` names per target
   (`scripts/select_fonts.py`), generates a per-target registry and `.incbin`
   assembly blob (`scripts/embed_fonts.py`) under `ANI_FONT_MAX_BYTES`
-  (33554432), and compiles `font.cpp`/`shaping.cpp` with
-  `ANI_HAS_EMBEDDED_FONTS` only when the `font` token is selected by actual
-  `ani::font::get()`/`ani::font::init()` calls. Including `ani/font.h` or
-  `ani/ani.h` alone exposes declarations without compiling font code, HarfBuzz,
-  bidi or embedding font blobs. AIDE compiles `font.cpp`/`shaping.cpp` with
-  `-DANI_FEATURE_FONT` only on those calls, leaves
-  `ANI_HAS_EMBEDDED_FONTS` undefined, and reads runtime font files from its
-  search paths. `make font-add` copies validated TTF/OTF/TTC files into
+  (33554432), and compiles that generated target with
+  `ANI_HAS_EMBEDDED_FONTS`; targets with no literal calls embed no font blobs.
+  AIDE compiles `font.cpp`/`shaping.cpp` with `-DANI_FEATURE_FONT` when the
+  header is included, leaves `ANI_HAS_EMBEDDED_FONTS` undefined, and reads
+  runtime font files from its search paths. `make font-add` copies validated
+  TTF/OTF/TTC files into
   `assets/fonts/`. Host verification: arm64-v8a CMake
   builds of example 22 and an empty-font example succeeded; example 22 embeds
   all six Noto files, example 01 compiles no font data. Example 22's synced
@@ -385,15 +390,25 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
 - Prebuilt Keystone archives for all four ABIs and public headers live in
   `libs/keystone`; both CMake and AIDE link them directly (only for targets
   selecting memory/Keystone) with no Keystone source compile.
-- In-tree Unity IL2CPP heap scanner `unityscan` is wired as a source-glob
-  library with `depends=kittymemoryex`; `ani/memory.h` includes
+- In-tree Unity IL2CPP heap scanner and method invoker `unityscan` is wired as
+  a source-glob library with `depends=kittymemoryex`; `ani/memory.h` includes
   `unityscan/unityscan.h` and feature selection includes the `unityscan` token.
-  Example 21 (`examples/21_unityscan_scanner.cpp`) wraps attach, class lookup,
-  metadata string inspection, first/all heap object scans, optional field
-  validation, `int32` field read/write and a collapsible API guide.
-  Host verification: `make check` reports ready and arm64-v8a CMake/AIDE probe
-  builds including `ani/memory.h` compile and link `unityscan.cpp`, and
-  example 21 plus its synced AIDE project compile and link.
+  `findClass()` validates any consistent valid `byval_arg`/`this_arg` IL2CPP
+  type kind so it can also resolve `System.String`, `System.Int32` and
+  `UnityEngine.Mathf` for method/array APIs. Method invocation, managed
+  strings/arrays, unboxing, icall resolution and static-field reads use cached
+  target `libil2cpp.so` symbols (`elfScanner.findElf("libil2cpp.so")` +
+  `findSymbol()`) and 5000 ms-timeout ptrace calls through
+  `KittyMemoryMgr::trace`. Example 21 (`examples/21_unityscan_scanner.cpp`)
+  wraps attach, class lookup, metadata string inspection, first/all heap object
+  scans, optional field validation, `int32` field read/write, `findMethod` by
+  argc/param types, typed/raw/void `invoke`, `unbox`, `makeValueArg` float
+  arguments, `getStaticField` by name, `newString`/`readString`,
+  `newArray`/`readArray`, `resolveIcall` and a collapsible API guide. Host
+  verification: `make check` reports ready and arm64-v8a CMake/AIDE probe builds
+  including `ani/memory.h` compile and link `unityscan.cpp`, and example 21
+  plus its synced AIDE project compile and link. Both arm64-v8a and armeabi-v7a
+  compile the header/implementation.
 - `libs/install.sh <lib>/<lib>.txt` and `libs/remove.sh <lib>` update
   `libs/libraries.cmake` and `libs/libraries.mk` automatically for main,
   workspace, CMake examples and AIDE examples.
@@ -451,6 +466,22 @@ Tested on a rooted Android 12 (API 31) device, `arm64-v8a`, 720x1612:
   metadata string to `Il2CppClass*` resolution, class pointer validation and
   static field reads worked; live object pointers require an active gameplay
   scene
+- external `unityscan` method-invocation probe on rooted Android 12
+  (`Infinix X669C`, arm64-v8a) against two live Unity IL2CPP games:
+  `com.fungames.sniper3d` (65 pass, 0 fail, 2 skip) and
+  `com.offlinexgames.SwatFireBattleground` (55 pass, 0 fail, 6 skip; Unity
+  2023.2.22f1). Verified `findMethod` (argc, `-1` wildcard, `paramTypes` full
+  and short aliases, overload distinction), static/instance `invoke` with
+  value args via `makeValueArg`, `invokeVoid` and exception failure on invalid
+  `Int32.Parse`, `unbox`/typed float and int returns, `newString`/`readString`
+  (including non-ASCII `?` mapping), `newArray`/`readArray` (real
+  `ToCharArray` array and length 0/100000/100001 bounds), `resolveIcall`
+  (`UnityEngine.Screen::get_width()`), and `getStaticField` for float/pointer
+  and non-empty managed strings (`Environment.nl`, `Path.DirectorySeparatorStr`,
+  `Uri.UriSchemeHttp`). Optional classes/methods absent from a menu or stripped
+  by code stripping were skipped (`Time`/`version` on SWAT, `ActionUtils`).
+  armeabi-v7a compiles cleanly but was not device-tested because the phone has
+  no 32-bit Unity game/library installed.
 
 Tested on rooted Android 17 (API 37), `arm64-v8a`: version detection, `libgui`
 probing (logcat reported `Android version: 17` and `mirrorSurface API arity: 3`),
@@ -489,12 +520,17 @@ binary.
 - On-screen keyboard limitations: no long-press repeat (except backspace), no
   cursor-drag selection, ASCII plus symbol table, no IME composition, no
   clipboard.
-- `unityscan` is an external memory scanner only: it reads/writes fields and
-  scans heap pointers, but cannot call Unity methods or read Transforms without
-  reverse-engineered offsets; addresses are per-launch and full heap scans cost
-  hundreds of milliseconds. Example 21 is compile-verified for arm64-v8a
-  CMake/AIDE; its attach/scan/read/write menu still needs a device pass against
-  a live Unity IL2CPP game.
+- `unityscan` reads/writes fields, scans heap pointers and invokes methods via
+  remote `il2cpp_runtime_invoke`; method calls use ptrace and briefly pause the
+  target, so run them on buttons/timers. Typed `invoke<T>` treats generic value
+  type returns (`GENERICINST`) as reference returns (use raw `invoke` +
+  `unbox` if needed), only regular static fields are read (no thread-static),
+  exceptions return `false` without managed details, and addresses are
+  per-launch with full heap scans costing hundreds of milliseconds. Example 21
+  is compile-verified for arm64-v8a/armeabi-v7a CMake/AIDE; its menu including
+  the method/value controls still needs a manual device pass against a live
+  Unity IL2CPP game (the separate method-invocation probe passed on Sniper 3D
+  and SWAT).
 - Fonts: HarfBuzz/bidi shaping runs automatically for complex/RTL text in
   ImGui widgets, including painted InputText content; each alias loads one Noto
   file, so missing scripts use the fallback glyph and InputText cursor/editing
@@ -1139,6 +1175,31 @@ class Scanner {
       const std::string &nameSpace = "",
       const std::function<bool(uintptr_t)> &validate = {}) const;
   std::vector<uintptr_t> findMetadataStrings(const std::string &name) const;
+  uintptr_t findMethod(uintptr_t klass, const std::string &name, int argc = -1) const;
+  uintptr_t findMethod(uintptr_t klass, const std::string &name,
+                       const std::vector<std::string> &paramTypes) const;
+  uintptr_t resolveIcall(const std::string &name) const;
+  uintptr_t allocRemote(size_t size) const;
+  void freeRemote(uintptr_t address) const;
+  uintptr_t newString(const std::string &value) const;
+  uintptr_t newArray(uintptr_t elementClass, size_t length) const;
+  template <class T> uintptr_t makeValueArg(const T &value) const;
+  bool invoke(uintptr_t method, uintptr_t obj,
+              const std::vector<uintptr_t> &args, uintptr_t &result) const;
+  bool invoke(uintptr_t method, uintptr_t obj, uintptr_t &result) const;
+  template <class T> bool invoke(uintptr_t method, uintptr_t obj,
+      const std::vector<uintptr_t> &args, T &result) const;
+  template <class T> bool invoke(uintptr_t method, uintptr_t obj, T &result) const;
+  bool invokeVoid(uintptr_t method, uintptr_t obj,
+                  const std::vector<uintptr_t> &args) const;
+  bool invokeVoid(uintptr_t method, uintptr_t obj) const;
+  template <class T> bool unbox(uintptr_t object, T &result) const;
+  template <class T> std::vector<T> readArray(uintptr_t array) const;
+  std::string readString(uintptr_t string) const;
+  template <class T> bool getStaticField(uintptr_t klass,
+      const std::string &fieldName, T &result) const;
+  template <class T> T getStaticField(uintptr_t klass,
+      const std::string &fieldName) const;
   template <class T> bool readValue(uintptr_t address, T &value) const;
   template <class T> T read(uintptr_t address, T fallback = T{}) const;
   template <class T> bool write(uintptr_t address, const T &value) const;
@@ -1165,17 +1226,42 @@ header in a writable or anonymous heap mapping), collects exact NUL-terminated
 class-name strings with `memchr`, then scans writable heap maps once in 64 KiB
 chunks for pointers to any candidate string, checking anonymous maps largest
 first and stopping at the first validated `Il2CppClass*` (`name`, `namespaze`,
-`byval_arg` and `this_arg` type words `0x12`, readable `image`). Map lookups
-use a sorted binary search and strings are read without per-call allocation.
-`findObjects()` scans all writable heap maps for the class pointer, rejects an
-object whose monitor pointer at `+0x8` is non-zero, then calls the optional
-`validate` callback; `findObject()` stops at the first accepted object. Static
-fields are read from `ClassInfo::staticFields + offset`, instance fields from
-`object + offset`. Addresses are valid only for the current process launch and
-full object scans are expensive; cache class pointers and scan on demand. This
-is an external reader for Unity IL2CPP games on rooted devices; it does not
-call Unity methods such as `Transform.get_position`. See `docs.md` section 5.12
-for the complete example and limits.
+matching valid `byval_arg`/`this_arg` IL2CPP type kinds, readable `image`). Map
+lookups use a sorted binary search and strings are read without per-call
+allocation. `findObjects()` scans all writable heap maps for the class pointer,
+rejects an object whose monitor pointer at `+0x8` is non-zero, then calls the
+optional `validate` callback; `findObject()` stops at the first accepted object.
+Static fields are read from `ClassInfo::staticFields + offset`, instance fields
+from `object + offset`. Addresses are valid only for the current process launch
+and full object scans are expensive; cache class pointers and scan on demand.
+
+Method/value APIs resolve target `libil2cpp.so` symbols once
+(`il2cpp_runtime_invoke`, `il2cpp_object_unbox`,
+`il2cpp_class_get_method_from_name`, `il2cpp_class_get_methods`,
+`il2cpp_resolve_icall`, `il2cpp_class_get_field_from_name`,
+`il2cpp_field_static_get_value`, `il2cpp_alloc`/`il2cpp_free`,
+`il2cpp_string_new`, `il2cpp_array_new`, best-effort `il2cpp_domain_get`/
+`il2cpp_thread_attach`) and run calls through `KittyMemoryMgr::trace` with a
+5000 ms default timeout. `refresh()` clears cached symbols, icalls and thread
+state. `findMethod` uses method iteration for `argc < 0` and parameter-type
+matching, with `il2cpp_class_get_method_from_name` fallback; `invoke*` passes
+exact `void** params` values (value types as target addresses from
+`makeValueArg`/`allocRemote`, references as object pointers, strings/arrays
+from `newString`/`newArray`), checks the exception slot and returns `false` on
+exceptions or unexpected null results; `invokeVoid` ignores the result.
+`unbox` uses `il2cpp_object_unbox` with a `+0x10`/`+0x08` object-data fallback.
+`readArray<T>` uses pointer-size-aware length/data offsets (`+0x18`/`+0x20` on
+64-bit, `+0x0C`/`+0x10` on 32-bit) and rejects lengths `<= 0` or `> 100000`;
+`readString` uses `+0x10`/`+0x14` (`+0x08`/`+0x0C` on 32-bit), rejects
+`<= 0` or `> 4096`, and maps non-ASCII UTF-16 code units to `'?'`.
+`getStaticField` resolves a field by name and calls
+`il2cpp_field_static_get_value`; managed string fields are read via
+`readString`. Native argument memory (`makeValueArg`/`allocRemote`) should be
+freed with `freeRemote`; managed strings/arrays must not be freed that way.
+Device verification (Android 12 arm64, Sniper 3D + SWAT) covered method
+lookup, overload selection, static/instance invokes, exception failure,
+unboxing, string/array creation and reading, icall resolution and static fields.
+See `docs.md` section 5.12 for the complete example, argument rules and limits.
 
 Terminal: `readTerminal()` uses `poll()` on stdin and only returns a complete
 line, so the render loop never blocks. `writeTerminal()` writes to stdout and
@@ -1386,8 +1472,7 @@ Unknown metadata keys are rejected.
 `scripts/features.py` walks local `#include` resolution from each target's
 source plus `src/entry.cpp`, maps built-in headers (`log.h`, `config.h`,
 `crypto.h`, `http.h`/`net.h`, `memory.h`, `terminal.h`, `images.h`, `video.h`,
-`audio.h`) and libraries to tokens, detects font API calls (`ani::font::get` /
-`ani::font::init`, comments and strings ignored), then closes over library
+`audio.h`, `font.h`) and libraries to tokens, then closes over library
 `depends=`. `CMakeLists.txt` creates one cached `OBJECT` core per feature-token
 signature and links only selected library targets; generated embedded
 image/cert targets are linked conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with the same
@@ -1718,10 +1803,9 @@ also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
   literals, matches `(ani::)?font::get("literal")`, follows local `#include`s
   under `include/`, `workspace/`, `examples/`, `src/` (skipping `core/`,
   `libs/`, `build/`, `assets/`), and deduplicates names preserving order. The
-  `font` feature token is selected only by actual `ani::font::get()` or
-  `ani::font::init()` calls in scanned code (comments and strings ignored),
-  see `scripts/features.py`; including `ani/font.h` or `ani/ani.h` alone does
-  not select it.
+  `font` feature token is selected by including `ani/font.h` (directly or
+  through `ani/ani.h`), see `scripts/features.py`; `select_fonts.py` still
+  finds the literal `ani::font::get()` names that CMake embeds.
 - `scripts/add_font.sh` / `make font-add` validate extension and the 4-byte
   header, reject reserved aliases, lowercase the destination name, and copy to
   `assets/fonts/`; `FORCE=1` is required to overwrite. The `Makefile` uses
@@ -1729,8 +1813,8 @@ also moved `RefBase.cpp`/`String8.cpp` into `libutils/binder`, but
   source path is consumed as an argument instead of being built.
 - `assets/fonts/` contains the six Noto fonts and `OFL.txt` (SIL OFL 1.1).
   `ANI_FONT_MAX_BYTES` is a CMake cache variable; AIDE never embeds fonts
-  (`font.cpp` and `shaping.cpp` are compiled with `-DANI_FEATURE_FONT` only
-  when a font API call is detected) and reads runtime files via the search
+  (`font.cpp` and `shaping.cpp` are compiled with `-DANI_FEATURE_FONT` when
+  `ani/font.h` is included) and reads runtime files via the search
   paths above. HarfBuzz (15.2.0, Old MIT)
   and bidi (MIT) are vendored as `libs/harfbuzz` and `libs/bidi` `source-static`
   libraries and selected only by the `font` feature; see `docs.md` section 5.15.
@@ -1956,8 +2040,14 @@ names change.
 16. Exercise unityscan in example 21 on a rooted device with a live Unity IL2CPP
     game: attach by process name and PID, refresh maps, find a class, scan
     objects with and without the field filter, and read/write static and
-    instance `int32` fields at a known `dump.cs` offset. Check missing-process
-    and class-not-found errors and detach/re-attach.
+    instance `int32` fields at a known `dump.cs` offset. Find methods by argc
+    and parameter types, invoke string/int32/no-arg methods (static and on the
+    first object), check a raw boxed float return with `unbox`, test a
+    one-float-arg call such as `Mathf.Abs(float)`, read a static float/string
+    field by name, create/read a managed string and int32 array (and edit the
+    managed address to read an existing string/array), resolve an icall, and
+    trigger an exception failure. Check missing-process, class-not-found and
+    empty/uninitialized field failures, and detach/re-attach.
 17. Exercise fonts in example 22: switch all eight language aliases in a CMake
     build (verify `font: ... embedded` logcat lines and distinct glyphs), try an
     unknown runtime name (`nullptr`/not found), test `make font-add` with a copy

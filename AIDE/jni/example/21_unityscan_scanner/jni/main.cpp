@@ -32,6 +32,26 @@ static std::string s_metadata_status = "idle";
 static int32_t s_static_value = 0;
 static int32_t s_instance_value = 0;
 
+static char s_method_name[128] = "get_version";
+static char s_method_argc[16] = "0";
+static char s_param_types[128] = "";
+static char s_float_arg[32] = "-2.5";
+static bool s_instance_call = false;
+static uintptr_t s_method = 0;
+static uintptr_t s_boxed_result = 0;
+static std::string s_method_status = "idle";
+static std::string s_method_result = "-";
+static char s_named_field[128] = "Epsilon";
+static std::string s_named_field_status = "idle";
+static std::string s_named_field_result = "-";
+static char s_managed_text[128] = "Hello";
+static char s_managed_address[32] = "0x0";
+static char s_array_length[16] = "8";
+static std::string s_managed_status = "idle";
+static std::string s_managed_result = "-";
+static char s_icall_name[192] = "UnityEngine.Screen::get_width()";
+static std::string s_icall_status = "idle";
+
 static std::string hexAddress(uintptr_t address) {
     char buffer[32];
     std::snprintf(buffer, sizeof(buffer), "0x%llx",
@@ -59,6 +79,78 @@ static int32_t writeValue() {
     return static_cast<int32_t>(std::strtol(s_write_value, nullptr, 0));
 }
 
+static std::string formatFloat(float value) {
+    char buffer[48];
+    std::snprintf(buffer, sizeof(buffer), "%.6g", static_cast<double>(value));
+    return buffer;
+}
+
+static bool parseLong(const char *text, long &value) {
+    if (!text || !*text) return false;
+    char *end = nullptr;
+    long parsed = std::strtol(text, &end, 0);
+    if (!end || end == text || *end != '\0') return false;
+    value = parsed;
+    return true;
+}
+
+static bool parseFloat(const char *text, float &value) {
+    if (!text || !*text) return false;
+    char *end = nullptr;
+    float parsed = std::strtof(text, &end);
+    if (!end || end == text || *end != '\0') return false;
+    value = parsed;
+    return true;
+}
+
+static uintptr_t managedAddress() {
+    if (!s_managed_address[0]) return 0;
+    char *end = nullptr;
+    unsigned long long value = std::strtoull(s_managed_address, &end, 0);
+    if (!end || end == s_managed_address || *end != '\0') return 0;
+    return static_cast<uintptr_t>(value);
+}
+
+static void setManagedAddress(uintptr_t address) {
+    std::snprintf(s_managed_address, sizeof(s_managed_address), "0x%llx",
+                  static_cast<unsigned long long>(address));
+}
+
+static std::vector<std::string> parseParamTypes() {
+    std::vector<std::string> types;
+    const char *p = s_param_types;
+    while (p && *p) {
+        while (*p == ' ' || *p == ',') ++p;
+        const char *start = p;
+        while (*p && *p != ',') ++p;
+        const char *end = p;
+        while (end > start && end[-1] == ' ') --end;
+        if (end > start) types.emplace_back(start, end);
+    }
+    return types;
+}
+
+static void resetClassState() {
+    s_objects.clear();
+    s_static_value = 0;
+    s_instance_value = 0;
+    s_field_status = "idle";
+    s_metadata_status = "idle";
+    s_method = 0;
+    s_boxed_result = 0;
+    s_method_status = "idle";
+    s_method_result = "-";
+    s_named_field_status = "idle";
+    s_named_field_result = "-";
+}
+
+static void resetManagedState() {
+    std::snprintf(s_managed_address, sizeof(s_managed_address), "0x0");
+    s_managed_status = "idle";
+    s_managed_result = "-";
+    s_icall_status = "idle";
+}
+
 static pid_t resolveProcess(const char *text) {
     if (!text || !*text) {
         return 0;
@@ -74,12 +166,9 @@ static pid_t resolveProcess(const char *text) {
 static void detachProcess() {
     s_scanner.reset();
     s_class = {};
-    s_objects.clear();
-    s_static_value = 0;
-    s_instance_value = 0;
+    resetClassState();
+    resetManagedState();
     s_scan_status = "idle";
-    s_field_status = "idle";
-    s_metadata_status = "idle";
     s_attach_status = "not attached";
 }
 
@@ -105,12 +194,9 @@ static void attachProcess() {
         return;
     }
     s_class = {};
-    s_objects.clear();
-    s_static_value = 0;
-    s_instance_value = 0;
+    resetClassState();
+    resetManagedState();
     s_scan_status = "idle";
-    s_field_status = "idle";
-    s_metadata_status = "idle";
     s_attach_status = "attached to " + s_memory.processName() + " (" +
                       std::to_string(static_cast<long long>(pid)) + ")";
     notify("attached", 0);
@@ -122,11 +208,7 @@ static void findClass() {
         return;
     }
     s_class = s_scanner->findClass(s_class_name, s_class_namespace);
-    s_objects.clear();
-    s_static_value = 0;
-    s_instance_value = 0;
-    s_field_status = "idle";
-    s_metadata_status = "idle";
+    resetClassState();
     s_scan_status = s_class.klass ? "class found" : "class not found";
     notify(s_scan_status.c_str(), s_class.klass ? 0 : 2);
 }
@@ -255,17 +337,277 @@ static void writeInstanceField() {
     s_field_status = ok ? "instance field written" : "instance field write failed";
 }
 
+static bool resolveMethodTarget(uintptr_t &target) {
+    if (!s_scanner) {
+        s_method_status = "attach first";
+        return false;
+    }
+    if (!s_class.klass) {
+        s_method_status = "find class first";
+        return false;
+    }
+    if (!s_method) {
+        s_method_status = "find method first";
+        return false;
+    }
+    if (s_instance_call) {
+        if (s_objects.empty()) {
+            s_method_status = "no first object; scan first";
+            return false;
+        }
+        target = s_objects.front();
+    } else {
+        target = 0;
+    }
+    return true;
+}
+
+static void findMethodAction() {
+    if (!s_scanner || !s_class.klass) {
+        s_method_status = "find class first";
+        return;
+    }
+    std::vector<std::string> types = parseParamTypes();
+    if (!types.empty()) {
+        s_method = s_scanner->findMethod(s_class.klass, s_method_name, types);
+        s_method_status = s_method ? "method found by param types"
+                                   : "method not found by param types";
+    } else {
+        long argc = 0;
+        if (!parseLong(s_method_argc, argc)) {
+            s_method_status = "invalid argc";
+            return;
+        }
+        s_method = s_scanner->findMethod(
+            s_class.klass, s_method_name, static_cast<int>(argc));
+        s_method_status = s_method ? "method found" : "method not found";
+    }
+    s_boxed_result = 0;
+    s_method_result = "-";
+}
+
+static void invokeStringAction() {
+    uintptr_t target = 0;
+    if (!resolveMethodTarget(target)) return;
+    std::string value;
+    bool ok = s_scanner->invoke<std::string>(s_method, target, value);
+    s_method_status = ok ? "invoke<std::string> ok"
+                         : "invoke<std::string> failed/exception";
+    s_method_result = ok ? ("\"" + value + "\"") : "-";
+}
+
+static void invokeIntAction() {
+    uintptr_t target = 0;
+    if (!resolveMethodTarget(target)) return;
+    int32_t value = 0;
+    bool ok = s_scanner->invoke<int32_t>(s_method, target, value);
+    s_method_status = ok ? "invoke<int32_t> ok"
+                         : "invoke<int32_t> failed/exception";
+    s_method_result = ok ? std::to_string(static_cast<long long>(value)) : "-";
+}
+
+static void invokeVoidAction() {
+    uintptr_t target = 0;
+    if (!resolveMethodTarget(target)) return;
+    bool ok = s_scanner->invokeVoid(s_method, target);
+    s_method_status = ok ? "invokeVoid ok" : "invokeVoid failed/exception";
+    s_method_result = "-";
+}
+
+static void invokeRawAction() {
+    uintptr_t target = 0;
+    if (!resolveMethodTarget(target)) return;
+    uintptr_t raw = 0;
+    bool ok = s_scanner->invoke(s_method, target, raw);
+    s_boxed_result = ok ? raw : 0;
+    s_method_status = ok ? "raw invoke ok" : "raw invoke failed/exception";
+    s_method_result = ok ? hexAddress(raw) : "-";
+}
+
+static void unboxFloatAction() {
+    if (!s_scanner) {
+        s_method_status = "attach first";
+        return;
+    }
+    if (!s_boxed_result) {
+        s_method_status = "invoke raw first";
+        return;
+    }
+    float value = 0.0f;
+    bool ok = s_scanner->unbox<float>(s_boxed_result, value);
+    s_method_status = ok ? "unbox<float> ok" : "unbox<float> failed";
+    s_method_result = ok ? formatFloat(value) : "-";
+}
+
+static void invokeFloatArgAction() {
+    uintptr_t target = 0;
+    if (!resolveMethodTarget(target)) return;
+    float argument = 0.0f;
+    if (!parseFloat(s_float_arg, argument)) {
+        s_method_status = "invalid float arg";
+        return;
+    }
+    uintptr_t arg = s_scanner->makeValueArg<float>(argument);
+    if (!arg) {
+        s_method_status = "makeValueArg failed";
+        return;
+    }
+    float value = 0.0f;
+    bool ok = s_scanner->invoke<float>(s_method, target, {arg}, value);
+    s_scanner->freeRemote(arg);
+    s_method_status = ok ? "invoke<float> with float arg ok"
+                         : "invoke<float> with arg failed/exception";
+    s_method_result = ok ? formatFloat(value) : "-";
+}
+
+static void readNamedFieldFloatAction() {
+    if (!s_scanner || !s_class.klass) {
+        s_named_field_status = "find class first";
+        return;
+    }
+    float value = 0.0f;
+    bool ok = s_scanner->getStaticField<float>(
+        s_class.klass, s_named_field, value);
+    s_named_field_status = ok ? "getStaticField<float> ok"
+                              : "getStaticField<float> failed";
+    s_named_field_result = ok ? formatFloat(value) : "-";
+}
+
+static void readNamedFieldStringAction() {
+    if (!s_scanner || !s_class.klass) {
+        s_named_field_status = "find class first";
+        return;
+    }
+    std::string value;
+    bool ok = s_scanner->getStaticField<std::string>(
+        s_class.klass, s_named_field, value);
+    s_named_field_status = ok ? "getStaticField<std::string> ok"
+                              : "getStaticField<std::string> failed";
+    s_named_field_result = ok ? ("\"" + value + "\"") : "-";
+}
+
+static std::string intArrayPreview(const std::vector<int32_t> &values) {
+    if (values.empty()) return "(empty or invalid)";
+    std::string out;
+    const size_t shown = values.size() < 12 ? values.size() : 12;
+    for (size_t i = 0; i < shown; ++i) {
+        if (i) out += " ";
+        out += std::to_string(static_cast<long long>(values[i]));
+    }
+    if (values.size() > shown) out += " ...";
+    return out;
+}
+
+static void newStringAction() {
+    if (!s_scanner) {
+        s_managed_status = "attach first";
+        return;
+    }
+    uintptr_t text = s_scanner->newString(s_managed_text);
+    if (!text) {
+        s_managed_status = "newString failed";
+        s_managed_result = "-";
+        return;
+    }
+    setManagedAddress(text);
+    std::string readBack = s_scanner->readString(text);
+    s_managed_status = "newString ok; readString ok";
+    s_managed_result = "\"" + readBack + "\"";
+}
+
+static void readStringAction() {
+    if (!s_scanner) {
+        s_managed_status = "attach first";
+        return;
+    }
+    uintptr_t address = managedAddress();
+    if (!address) {
+        s_managed_status = "enter a managed string address";
+        s_managed_result = "-";
+        return;
+    }
+    std::string value = s_scanner->readString(address);
+    s_managed_status = value.empty() ? "readString: empty or invalid"
+                                     : "readString ok";
+    s_managed_result = "\"" + value + "\"";
+}
+
+static void newArrayAction() {
+    if (!s_scanner) {
+        s_managed_status = "attach first";
+        return;
+    }
+    long length = 0;
+    if (!parseLong(s_array_length, length) || length <= 0 || length > 100000) {
+        s_managed_status = "array length must be 1..100000";
+        s_managed_result = "-";
+        return;
+    }
+    unityscan::ClassInfo int32Class = s_scanner->findClass("Int32", "System");
+    if (!int32Class.klass) {
+        s_managed_status = "System.Int32 not found";
+        s_managed_result = "-";
+        return;
+    }
+    uintptr_t array = s_scanner->newArray(
+        int32Class.klass, static_cast<size_t>(length));
+    if (!array) {
+        s_managed_status = "newArray failed";
+        s_managed_result = "-";
+        return;
+    }
+    setManagedAddress(array);
+    std::vector<int32_t> values = s_scanner->readArray<int32_t>(array);
+    s_managed_status = "newArray(int32) ok; readArray " +
+                       std::to_string(values.size()) + " element(s)";
+    s_managed_result = intArrayPreview(values);
+}
+
+static void readIntArrayAction() {
+    if (!s_scanner) {
+        s_managed_status = "attach first";
+        return;
+    }
+    uintptr_t address = managedAddress();
+    if (!address) {
+        s_managed_status = "enter a managed array address";
+        s_managed_result = "-";
+        return;
+    }
+    std::vector<int32_t> values = s_scanner->readArray<int32_t>(address);
+    s_managed_status = values.empty() ? "readArray<int32_t>: empty or invalid"
+                                      : "readArray<int32_t> ok";
+    s_managed_result = intArrayPreview(values);
+}
+
+static void resolveIcallAction() {
+    if (!s_scanner) {
+        s_icall_status = "attach first";
+        return;
+    }
+    uintptr_t address = s_scanner->resolveIcall(s_icall_name);
+    if (!address) {
+        s_icall_status = "not resolved";
+        return;
+    }
+    s_icall_status = "resolved " + hexAddress(address) +
+                     (s_scanner->readableAddr(address) ? " (readable)"
+                                                       : " (not readable)");
+}
+
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(30, 100), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(760, 720), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(760, 760), ImGuiCond_FirstUseEver);
     ImGui::Begin("Unity IL2CPP scanner");
 
     ImGui::TextWrapped("External unityscan demo for rooted devices. Attach to a "
-                       "running Unity IL2CPP game, resolve a class, then scan "
-                       "live objects and read or write int32 fields.");
+                       "running Unity IL2CPP game, resolve a class, scan live "
+                       "objects, read or write int32 fields, invoke methods and "
+                       "read managed values through remote libil2cpp calls.");
     ImGui::TextDisabled("1. Enter process name or PID, then press Attach.");
     ImGui::TextDisabled("2. Enter class and namespace, then press Find class.");
-    ImGui::TextDisabled("3. Use field offset from dump.cs; scan on buttons only.");
+    ImGui::TextDisabled("3. Scan on buttons only; remote calls briefly pause the target.");
+    ImGui::TextDisabled("4. Use method args only for matching no-arg/float-arg methods.");
     if (ImGui::CollapsingHeader("unityscan API used by this demo")) {
         ImGui::TextDisabled("memory.initialize(pid, EK_MEM_OP_SYSCALL, true)");
         ImGui::TextDisabled("scanner = Scanner(memory, pid); scanner.valid()");
@@ -275,9 +617,20 @@ void ui_main() {
         ImGui::TextDisabled("first = scanner.findObject(name, nameSpace, validate)");
         ImGui::TextDisabled("ok = scanner.readValue<int32_t>(address, value)");
         ImGui::TextDisabled("ok = scanner.write<int32_t>(address, value)");
+        ImGui::TextDisabled("method = scanner.findMethod(klass, name, argc | paramTypes)");
+        ImGui::TextDisabled("arg = scanner.makeValueArg<float>(value); freeRemote(arg)");
+        ImGui::TextDisabled("ok = scanner.invoke<T>(method, obj, args, result)");
+        ImGui::TextDisabled("ok = scanner.invoke(method, obj, rawBoxed)");
+        ImGui::TextDisabled("ok = scanner.invokeVoid(method, obj)");
+        ImGui::TextDisabled("ok = scanner.unbox<float>(boxedObject, result)");
+        ImGui::TextDisabled("field = scanner.getStaticField<T>(klass, fieldName, result)");
+        ImGui::TextDisabled("str = scanner.newString(text); scanner.readString(str)");
+        ImGui::TextDisabled("arr = scanner.newArray(elementKlass, length)");
+        ImGui::TextDisabled("values = scanner.readArray<int32_t>(array)");
+        ImGui::TextDisabled("address = scanner.resolveIcall(name)");
         ImGui::TextDisabled("static address = classInfo.staticFields + offset");
         ImGui::TextDisabled("instance address = object + offset");
-        ImGui::TextDisabled("scanner.refresh() after scene or memory map changes");
+        ImGui::TextDisabled("scanner.refresh() clears maps, symbols, icalls and thread state");
     }
 
     ImGui::Separator();
@@ -359,6 +712,45 @@ void ui_main() {
         ImGui::SameLine();
         ImGui::Text("= %d (%s)", static_cast<int>(s_static_value),
                     hexInt(s_static_value).c_str());
+
+        if (ImGui::CollapsingHeader("Method invocation")) {
+            ImGui::InputText("Method", s_method_name, sizeof(s_method_name));
+            ImGui::InputText("Argc", s_method_argc, sizeof(s_method_argc));
+            ImGui::InputText("Param types", s_param_types, sizeof(s_param_types));
+            ImGui::TextDisabled(
+                "Param types are comma-separated full/short names and override Argc; -1 matches any argc.");
+            ImGui::Checkbox("Invoke on first object (instance)", &s_instance_call);
+            if (ImGui::Button("Find method")) findMethodAction();
+            ImGui::SameLine();
+            if (ImGui::Button("Invoke string")) invokeStringAction();
+            ImGui::SameLine();
+            if (ImGui::Button("Invoke int32")) invokeIntAction();
+            ImGui::SameLine();
+            if (ImGui::Button("Invoke void")) invokeVoidAction();
+            if (ImGui::Button("Invoke raw")) invokeRawAction();
+            ImGui::SameLine();
+            if (ImGui::Button("Unbox float")) unboxFloatAction();
+            ImGui::TextDisabled(
+                "Raw invoke returns a boxed value object; Unbox float reads it with unbox<float>.");
+            ImGui::InputText("Float arg", s_float_arg, sizeof(s_float_arg));
+            ImGui::SameLine();
+            if (ImGui::Button("Invoke float -> float")) invokeFloatArgAction();
+            ImGui::Text("Method: %s",
+                        s_method ? hexAddress(s_method).c_str() : "0x0");
+            ImGui::TextWrapped("Status: %s", s_method_status.c_str());
+            ImGui::TextWrapped("Result: %s", s_method_result.c_str());
+        }
+
+        if (ImGui::CollapsingHeader("Static field by name")) {
+            ImGui::InputText("Field name", s_named_field, sizeof(s_named_field));
+            if (ImGui::Button("Read static float")) readNamedFieldFloatAction();
+            ImGui::SameLine();
+            if (ImGui::Button("Read static string")) readNamedFieldStringAction();
+            ImGui::TextDisabled(
+                "Uses getStaticField<float> / getStaticField<std::string>.");
+            ImGui::TextWrapped("Status: %s", s_named_field_status.c_str());
+            ImGui::TextWrapped("Result: %s", s_named_field_result.c_str());
+        }
     }
 
     if (!s_objects.empty()) {
@@ -385,6 +777,34 @@ void ui_main() {
         }
     }
     ImGui::Text("Field: %s", s_field_status.c_str());
+
+    if (s_scanner) {
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("Managed strings and arrays")) {
+            ImGui::InputText("Text", s_managed_text, sizeof(s_managed_text));
+            ImGui::SameLine();
+            if (ImGui::Button("newString")) newStringAction();
+            ImGui::InputText("Managed address", s_managed_address,
+                             sizeof(s_managed_address));
+            ImGui::SameLine();
+            if (ImGui::Button("Read string")) readStringAction();
+            ImGui::InputText("Array length", s_array_length,
+                             sizeof(s_array_length));
+            ImGui::SameLine();
+            if (ImGui::Button("newArray int32")) newArrayAction();
+            ImGui::SameLine();
+            if (ImGui::Button("Read int32 array")) readIntArrayAction();
+            ImGui::TextDisabled(
+                "newArray uses System.Int32; readArray<int32_t> reads the current address.");
+            ImGui::TextWrapped("Status: %s", s_managed_status.c_str());
+            ImGui::TextWrapped("Result: %s", s_managed_result.c_str());
+        }
+        if (ImGui::CollapsingHeader("Resolve icall")) {
+            ImGui::InputText("Icall", s_icall_name, sizeof(s_icall_name));
+            if (ImGui::Button("Resolve")) resolveIcallAction();
+            ImGui::TextWrapped("Status: %s", s_icall_status.c_str());
+        }
+    }
 
     ImGui::Separator();
     if (ImGui::Button("Exit")) {

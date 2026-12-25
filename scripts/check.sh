@@ -199,6 +199,14 @@ check_absent() {
 check_pattern "video audio and file APIs" "include/ani/video.h" "showVideoFile|audioOn|audioOff|audioEnabled|hasAudio"
 check_pattern "audio player and file APIs" "include/ani/audio.h" "showAudio|hideAudio|closeAudio|audioVisible|audioOn|audioOff|audioEnabled"
 check_pattern "unityscan example API" "examples/21_unityscan_scanner.cpp" "unityscan::Scanner|findClass|findObjects|readValue|write<"
+check_pattern "unityscan example method and value API" "examples/21_unityscan_scanner.cpp" "findMethod\(|invoke<|invokeVoid|unbox<|getStaticField<|newString|newArray|readString|readArray|resolveIcall|makeValueArg|freeRemote"
+check_pattern "AIDE example 21 method and value API" "AIDE/jni/example/21_unityscan_scanner/jni/main.cpp" "findMethod\(|invoke<|invokeVoid|unbox<|getStaticField<|newString|newArray|readString|readArray|resolveIcall|makeValueArg|freeRemote"
+check_pattern "unityscan method and value API" "libs/unityscan/include/unityscan/unityscan.h" "findMethod\(.*argc|findMethod\(.*paramTypes|resolveIcall|invokeVoid|unbox|readArray|readString|getStaticField|newString|newArray|makeValueArg"
+check_pattern "unityscan cached target symbols" "libs/unityscan/unityscan.cpp" "il2cpp_runtime_invoke|il2cpp_object_unbox|il2cpp_class_get_method_from_name|il2cpp_resolve_icall|il2cpp_class_get_field_from_name|il2cpp_field_static_get_value"
+check_pattern "unityscan result bounds" "libs/unityscan/include/unityscan/unityscan.h" "kLengthOffset = 3 \* sizeof\(uintptr_t\)|length > 100000"
+check_pattern "unityscan string bounds" "libs/unityscan/unityscan.cpp" "kMaxStringLength = 4096|kMaxArrayLength = 100000"
+check_pattern "unityscan docs invocation" "docs.md" "findMethod\(klass, name, paramTypes\)|readArray<T>|getStaticField<T>"
+check_absent "unityscan docs no stale no-call limit" "docs.md" "No method calls or transforms"
 check_pattern "font example aliases" "examples/22_font_languages.cpp" 'font::get\("(latin|bangla|hindi|arabic|urdu|chinese|japanese|korean)"\)'
 check_pattern "font API init and get" "include/ani/font.h" "bool init\(\)|ImFont \*get"
 check_pattern "CMake font feature wiring" "CMakeLists.txt" "src/ani/font.cpp"
@@ -285,23 +293,6 @@ probe_features() {
     fi
 }
 
-probe_font_code() {
-    local label="$1"
-    local expected="$2"
-    local code="$3"
-    local dir probe got
-    dir="$(mktemp -d)"
-    probe="$dir/probe.cpp"
-    printf '#include "ani/font.h"\nvoid ui_main() { %s; }\n' "$code" > "$probe"
-    got="$(python3 "$ROOT/scripts/features.py" "$ROOT" "$probe" "$ROOT/src/entry.cpp" 2>/dev/null || true)"
-    rm -rf "$dir"
-    if [ "$got" = "$expected" ]; then
-        pass "$label" "$got"
-    else
-        fail "$label" "got: ${got:-nothing}"
-    fi
-}
-
 probe_features "ui.h selection" "imgui_notify imgui_toggle" "ani/ui.h"
 probe_features "log.h selection" "imgui_notify imgui_toggle log" "ani/log.h"
 probe_features "config.h selection" "config imgui_notify imgui_toggle nlohmann" "ani/config.h"
@@ -311,13 +302,9 @@ probe_features "terminal.h selection" "imgui_notify imgui_toggle terminal" "ani/
 probe_features "images.h selection" "images imgui_notify imgui_toggle" "ani/images.h"
 probe_features "video.h selection" "imgui_notify imgui_toggle video" "ani/video.h"
 probe_features "audio.h selection" "audio imgui_notify imgui_toggle" "ani/audio.h"
-probe_features "font.h selection" "imgui_notify imgui_toggle" "ani/font.h"
+probe_features "font.h selection" "bidi font harfbuzz imgui_notify imgui_toggle" "ani/font.h"
 probe_features "json header selection" "imgui_notify imgui_toggle nlohmann" "nlohmann/json.hpp"
-probe_features "ani.h selection" "audio config http images imgui_notify imgui_toggle keystone kittymemoryex log mbedtls memory nlohmann terminal unityscan video" "ani/ani.h"
-probe_font_code "font get usage selection" "bidi font harfbuzz imgui_notify imgui_toggle" 'ani::font::get("bangla")'
-probe_font_code "font dynamic get selection" "bidi font harfbuzz imgui_notify imgui_toggle" 'ani::font::get(name)'
-probe_font_code "font init usage selection" "bidi font harfbuzz imgui_notify imgui_toggle" 'ani::font::init()'
-probe_font_code "font comment ignored" "imgui_notify imgui_toggle" '/* ani::font::get("x") */'
+probe_features "ani.h selection" "audio bidi config font harfbuzz http images imgui_notify imgui_toggle keystone kittymemoryex log mbedtls memory nlohmann terminal unityscan video" "ani/ani.h"
 
 ani_section "AIDE modules"
 aide_root_probe() {

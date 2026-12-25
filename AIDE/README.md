@@ -153,8 +153,7 @@ editing `Android.mk`.
 Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
 plus `src/entry.cpp`. It follows local `#include` lines through the project
 headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
-`memory`, `terminal`, `images`, `video`, `audio`), detects actual font API calls
-(`ani::font::get` / `ani::font::init`) for the `font` token, and maps library
+`memory`, `terminal`, `images`, `video`, `audio`, `font`), and maps library
 folders to library IDs, then closes over `depends=` metadata. In the make module:
 
 - `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
@@ -181,15 +180,14 @@ folders to library IDs, then closes over `depends=` metadata. In the make module
   `MediaExtractor`/`MediaCodec` decode with an OpenSL ES PCM queue, Play/Pause,
   `-10s`, `+10s` and Audio ON/OFF controls, and titlebar minimize/collapse and
   close buttons in separate windows).
-- `ani/font.h` only exposes declarations. Calling `ani::font::get()` or
-  `ani::font::init()` adds `font.cpp`, `shaping.cpp`, the `harfbuzz` and `bidi`
-  static libraries and `-DANI_FEATURE_FONT` (aliases, `ani::font::get()` and
-  automatic complex-script/RTL shaping; no CMake font embed in AIDE, so fonts
-  load from runtime search paths or direct file paths). Merely including
-  `ani/font.h` or `ani/ani.h` does not compile font code.
+- `ani/font.h` selects the `font` feature: it adds `font.cpp`, `shaping.cpp`,
+  the `harfbuzz` and `bidi` static libraries and `-DANI_FEATURE_FONT` (aliases,
+  `ani::font::get()` and automatic complex-script/RTL shaping; no CMake font
+  embed in AIDE, so fonts load from runtime search paths or direct file paths).
+  Omit the header when a target does not use the font API.
 - `ani/ani.h` includes every feature header, so it selects all media features
-  and, when font calls are present, the font feature (plus `examplelibs` when
-  its header is included), preserving compatibility.
+  and the font feature (plus `examplelibs` when its header is included),
+  preserving compatibility.
 - Prefer lightweight headers in new code. `ani/ani.h` is the compatibility
   umbrella and pulls every feature header and media library into the build,
   increasing compile time; the synced examples, workspaces and generated
@@ -386,8 +384,12 @@ executables whose include graph reaches that header (including transitive
 example: it has its own `include/unityscan/unityscan.h`, `unityscan.cpp` and
 `depends=kittymemoryex`; `ani/memory.h` includes its public header. Example 21
 (`examples/21_unityscan_scanner.cpp`) demonstrates attaching to a Unity IL2CPP
-process, resolving a class, scanning objects, and reading/writing fields; its
-ready-to-open AIDE project is `AIDE/jni/example/21_unityscan_scanner`.
+process, resolving a class, scanning objects, reading/writing fields, invoking
+methods (`findMethod`, `invoke`/`invokeVoid`, `unbox`, `makeValueArg`) and
+reading managed values (`newString`/`newArray`, `readString`, `readArray`,
+`resolveIcall`, `getStaticField`); its ready-to-open AIDE project is
+`AIDE/jni/example/21_unityscan_scanner`. The library APIs are documented in
+docs.md section 5.12.
 
 To update an existing library, edit its files and/or its `.txt` metadata in
 place, keeping `sources=` relative to `path=` and `includes=` relative to the

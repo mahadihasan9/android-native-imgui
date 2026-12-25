@@ -12,9 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from libraries import load_libraries
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
-FONT_USE_RE = re.compile(
-    r'(?<![A-Za-z0-9_])(?:ani\s*::\s*)?font\s*::\s*(?:get|init)\b'
-)
 
 BUILTIN_HEADERS = {
     "include/ani/log.h": "log",
@@ -27,6 +24,7 @@ BUILTIN_HEADERS = {
     "include/ani/images.h": "images",
     "include/ani/video.h": "video",
     "include/ani/audio.h": "audio",
+    "include/ani/font.h": "font",
 }
 
 BUILTIN_DEPENDENCIES = {
@@ -35,44 +33,6 @@ BUILTIN_DEPENDENCIES = {
 }
 
 COMPILED_KINDS = {"source-glob", "source-static", "prebuilt-archive"}
-
-
-def strip_code(text):
-    out = []
-    i = 0
-    n = len(text)
-    while i < n:
-        c = text[i]
-        nxt = text[i + 1] if i + 1 < n else ""
-        if c == "/" and nxt == "/":
-            i += 2
-            while i < n and text[i] != "\n":
-                i += 1
-            continue
-        if c == "/" and nxt == "*":
-            i += 2
-            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
-                if text[i] == "\n":
-                    out.append("\n")
-                i += 1
-            i += 2
-            continue
-        if c in ("\"", "'"):
-            quote = c
-            i += 1
-            while i < n:
-                ch = text[i]
-                if ch == "\\" and i + 1 < n:
-                    i += 2
-                    continue
-                i += 1
-                if ch == quote:
-                    break
-            out.append(" ")
-            continue
-        out.append(c)
-        i += 1
-    return "".join(out)
 
 
 def resolve_include(root, current, name, include_paths):
@@ -104,9 +64,6 @@ def scan_file(root, path, libraries, include_paths, state):
         text = path.read_text(errors="replace")
     except OSError:
         return
-
-    if FONT_USE_RE.search(strip_code(text)):
-        state["builtins"].add("font")
 
     for line in text.splitlines():
         match = INCLUDE_RE.match(line)

@@ -81,7 +81,7 @@ file uses.
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
 | **Text & state**<br>Built-in Noto language fonts (`ani::font::get`), encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
-| **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
+| **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner and method invoker | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 Feature selection follows each source's include graph (see
 [Libraries](#libraries)). The executable is PIE with a static C++ runtime and
@@ -490,7 +490,7 @@ with the same Exit button already included.
 | 18 | `18_simple_library.cpp` | link and call a local library (`libs/examplelibs`) |
 | 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, audio toggle, inline/separate windows, `video::Player` |
 | 20 | `20_audio_player.cpp` | MP3-only audio player with Play/Pause, ±10s seek and Audio ON/OFF controls |
-| 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write with `unityscan::Scanner` |
+| 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write, method invocation and managed value reads with `unityscan::Scanner` |
 | 22 | `22_font_languages.cpp` | built-in language fonts via `ani::font::get()`, alias switching and runtime font name lookup |
 | 23 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 
@@ -512,14 +512,13 @@ header instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` —
 `scripts/features.py` on each executable's source plus `src/entry.cpp`, follow
 the local `#include` graph and compile only the selected engine feature files
 and libraries. Including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
-its metadata library under `libs/images`, `libs/video` or `libs/audio` (the
-umbrella `ani/ani.h` includes them too). Including `ani/font.h` only exposes
-the font declarations: the font feature (`font.cpp`, `shaping.cpp`, HarfBuzz,
-bidi and CMake font blobs) is selected only when the target actually calls
-`ani::font::get()` or `ani::font::init()`. A `ui.h`-only workspace therefore
-builds the base engine and ImGui/toggle/notify without compiling config,
-HTTP/mbedTLS, KittyMemoryEx, Keystone, memory, terminal, logs, images, video,
-audio, HarfBuzz or bidi.
+its metadata library under `libs/images`, `libs/video` or `libs/audio`;
+including `ani/font.h` selects the `font` feature (`font.cpp`, `shaping.cpp`,
+HarfBuzz and bidi); the umbrella `ani/ani.h` includes them all. CMake still
+scans the target for literal `ani::font::get()` calls to decide which font
+files to embed. A `ui.h`-only workspace therefore builds the base engine and
+ImGui/toggle/notify without compiling config, HTTP/mbedTLS, KittyMemoryEx,
+Keystone, memory, terminal, logs, images, video, audio, HarfBuzz or bidi.
 
 Use the narrowest header that declares what a file calls (`ani/ui.h` for
 ImGui-only windows, `ani/log.h` only for logging, and so on). Do not default to
@@ -949,21 +948,36 @@ Assembly helpers use the prebuilt Keystone archive and headers in
 `patchWithAsm()` works out of the box.
 
 `ani/memory.h` also includes `unityscan`, an external Unity IL2CPP heap scanner
-for rooted devices. It resolves a class name to an `Il2CppClass*` through
+and method invoker for rooted devices. It resolves a class (including structs,
+strings, primitives and enums) to an `Il2CppClass*` through
 `global-metadata.dat` (or a magic-tagged metadata buffer in heap memory), then
 scans writable heap maps in chunks for object pointers that start with that
 class pointer. Class lookups stop at the first validated match and
 `findObject()` stops at the first accepted object. `unityscan::Scanner`
 provides `findClass()`, `findObjects()`, `findObject()`, `read<T>()`,
-`readValue()`, `write()` and `refresh()`. Example 21 (`21_unityscan_scanner.cpp`) wraps the API in a menu:
-attach by process name or PID, refresh maps, find a class, inspect metadata
-strings, scan first or all objects with an optional field filter, and
-read/write an `int32` static or instance field at an editable hex offset. An
-expandable guide lists the exact `unityscan` calls used by the controls. Its
-AIDE project is
+`readValue()`, `write()`, `refresh()`, `findMetadataStrings()`, plus method
+invocation and value APIs: `findMethod()` (by argument count or parameter type
+names), `invoke<T>()`/`invoke()`/`invokeVoid()`, `unbox<T>()`, `resolveIcall()`,
+`allocRemote()`/`freeRemote()`, `makeValueArg<T>()`, `newString()`,
+`newArray()`, `readString()`, `readArray<T>()` and `getStaticField<T>()`.
+Invocation calls target `libil2cpp.so` functions (`il2cpp_runtime_invoke`,
+`il2cpp_object_unbox`, `il2cpp_class_get_method_from_name`,
+`il2cpp_resolve_icall`, string/array/field helpers) through cached symbols and
+ptrace remote calls. Pass `&value` target addresses for value types (normally
+`makeValueArg<T>`), object pointers for references, `newString()` for strings
+and `newArray()` for arrays; exceptions return failure. Example 21
+(`21_unityscan_scanner.cpp`) wraps the attach/scan/read API and method/value
+APIs in a menu: attach by process name or PID, refresh maps, find a class,
+inspect metadata strings, scan first or all objects with an optional field
+filter, read/write an `int32` static or instance field at an editable hex
+offset, and use collapsible sections for `findMethod()` (argc or parameter
+types), `invoke<T>()`/raw `invoke()`/`invokeVoid()`/`unbox()`, float arguments
+through `makeValueArg()`, `getStaticField()`, `newString()`/`readString()`,
+`newArray()`/`readArray()`, and `resolveIcall()`. An expandable guide lists the
+exact `unityscan` calls used by the controls. Its AIDE project is
 `AIDE/jni/example/21_unityscan_scanner`. See
 [docs.md, section 5.12](docs.md#512-unity-il2cpp-heap-scanner-unityscan) for the
-API table, a complete example and limits.
+API table, complete invocation example, argument rules and limits.
 
 ### Keyboard
 
@@ -1291,14 +1305,14 @@ is opened as a direct runtime file path.
 
 ### CMake embedding
 
-The `font` feature is selected only when the target source or its local includes
-actually calls the font API (`ani::font::get()` or `ani::font::init()`).
-Including `ani/font.h` or `ani/ani.h` alone only exposes declarations and
-compiles no font/shaping code, HarfBuzz, bidi or font data. When selected, CMake
-scans the target source and its local includes for **literal** calls such as
-`ani::font::get("bangla")`. Only fonts referenced that way are embedded: a
-target that only calls `get("latin")` embeds just `NotoSans-Regular.ttf` (aliases
-share one blob), while a target with only dynamic `get(name)` calls compiles the
+The `font` feature is selected when the target source or its local includes
+`ani/font.h` (directly or through `ani/ani.h`). Including it compiles the font
+runtime layer, shaping code, HarfBuzz and bidi. Once selected, CMake scans the
+target source and its local includes for **literal** calls such as
+`ani::font::get("bangla")` to choose which font files are embedded. Only fonts
+referenced that way are embedded: a target that only calls `get("latin")`
+embeds just `NotoSans-Regular.ttf` (aliases share one blob), while a target
+with no literal calls (for example only dynamic `get(name)` calls) compiles the
 font runtime layer and embeds no font files. The
 generated registry and assembly blob live under
 `build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
@@ -1310,10 +1324,9 @@ by the build scan; either use a literal call or load the file at runtime.
 ### AIDE runtime files
 
 AIDE/ndk-build does not embed fonts (`ANI_HAS_EMBEDDED_FONTS` stays undefined).
-Calling `ani::font::get()` or `ani::font::init()` selects the `font` feature and
-compiles and links `src/ani/font.cpp`, `src/ani/shaping.cpp`, HarfBuzz and bidi;
-merely including `ani/font.h` or `ani/ani.h` does not. The same calls load files
-at runtime from, in order:
+Including `ani/font.h` (directly or through `ani/ani.h`) selects the `font`
+feature and compiles and links `src/ani/font.cpp`, `src/ani/shaping.cpp`,
+HarfBuzz and bidi. Font files load at runtime from, in order:
 `assets/fonts` and `fonts` under the process working directory, the executable
 directory (itself and its `assets/fonts`/`fonts` subfolders),
 `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`. An
@@ -1451,9 +1464,9 @@ nlohmann include root; including `ani/config.h` selects nlohmann plus
 and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
 `unityscan`; including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
 its metadata library under `libs/`; including `examplelibs/examplelibs.h`
-selects `examplelibs.cpp`. Including `ani/font.h` only exposes declarations;
-calling `ani::font::get()` or `ani::font::init()` selects `font.cpp`,
-`shaping.cpp`, HarfBuzz and bidi. The
+selects `examplelibs.cpp`. Including `ani/font.h` selects `font.cpp`,
+`shaping.cpp`, HarfBuzz and bidi (CMake embeds only literal
+`ani::font::get("name")` calls). The
 step-by-step library workflow (metadata, `install.sh`/`remove.sh` and verify)
 is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
@@ -1725,10 +1738,9 @@ or logcat.
   have titlebar minimize/collapse and close buttons. Other codecs/containers
   are rejected.
 - **Fonts and complex scripts.** The font feature (font source, shaping hooks,
-  HarfBuzz, bidi and embedded font blobs) is built only when a target actually
-  calls `ani::font::get()` or `ani::font::init()`; merely including
-  `ani/font.h` or `ani/ani.h` exposes declarations without compiling that code.
-  CMake embeds only literal `ani::font::get("name")` calls selected from
+  HarfBuzz, bidi and embedded font blobs) is built only when a target includes
+  `ani/font.h` (directly or through `ani/ani.h`); omitting the header compiles
+  no font code. CMake embeds only literal `ani::font::get("name")` calls selected from
   `assets/fonts/`; dynamic names compile the runtime lookup and load at
   runtime. `ANI_FONT_MAX_BYTES` (default 32 MiB) caps one embedded font file.
   The bundled HarfBuzz/bidi shaping hooks handle Bangla, Hindi, Arabic and Urdu

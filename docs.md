@@ -56,7 +56,7 @@ about 60 times per second. Everything else is optional.
 | nlohmann/json | JSON config and API bodies |
 | mbedTLS | HTTPS with certificate verification |
 | KittyMemoryEx + Keystone | Runtime memory patches and assembly |
-| Unity Scan (`unityscan`) | External Unity IL2CPP class and object heap scanner |
+| Unity Scan (`unityscan`) | External Unity IL2CPP class/object heap scanner and method invoker |
 | imgui-notify + imgui-toggle | Toasts and animated toggles |
 | stb_image | PNG/JPEG decoding from embedded bytes |
 
@@ -89,10 +89,10 @@ Python 3 is also required. Both CMake and ndk-build run
 follow the local `#include` graph, and compile only the engine features and
 libraries that source actually reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips config, HTTP/mbedTLS, KittyMemoryEx,
-Keystone, `unityscan`, terminal, logging, images, video and audio; including `ani/ani.h`
-still selects every feature header and media library for compatibility, while
-font code and HarfBuzz/bidi compile only when the source calls
-`ani::font::get()` or `ani::font::init()`.
+Keystone, `unityscan`, terminal, logging, images, video, audio and font.
+Including `ani/font.h` selects the `font` feature (font code, HarfBuzz and
+bidi); including `ani/ani.h` selects every feature header and media library
+for compatibility.
 
 Do not include `ani/ani.h` by default. It is the compatibility umbrella that
 pulls every feature header and media library into the translation unit, which
@@ -950,9 +950,11 @@ no clipboard, no IME composition.
 
 `ani/memory.h` includes the in-tree `unityscan` library (metadata in
 `libs/unityscan/unityscan.txt`, dependency `kittymemoryex`). It is an external
-scanner for Unity IL2CPP games on rooted devices. It resolves a class name to
-its `Il2CppClass*` and scans readable/writable heap mappings for live objects
-whose first pointer is that class pointer.
+scanner and method invoker for Unity IL2CPP games on rooted devices. It
+resolves a class name to its `Il2CppClass*`, scans readable/writable heap
+mappings for live objects whose first pointer is that class pointer, and calls
+`libil2cpp.so` API functions in the target via ptrace to invoke managed methods,
+create strings/arrays, resolve icalls and read static fields.
 
 ```cpp
 #include "ani/memory.h"
@@ -967,22 +969,26 @@ whose first pointer is that class pointer.
 2. Scan writable heap mappings once for a pointer to any candidate string,
    checking anonymous mappings largest first. A hit at `A` is a candidate
    `Il2CppClass*` at `A - 0x10`; `unityscan` validates `name`, `namespaze`,
-   the `byval_arg`/`this_arg` type words (`0x12` = class) and the `image`
-   pointer. The scan stops at the first valid class.
+   the `byval_arg`/`this_arg` type fields (any matching valid IL2CPP type kind:
+   `0x12` class, `0x11` value type, `0x0e` string, primitives, arrays, enums)
+   and the `image` pointer. The scan stops at the first valid class, so
+   `findClass()` also resolves types such as `System.String`, `System.Int32`
+   and `UnityEngine.Mathf` for the method and array APIs.
 3. Scan writable heap mappings in 64 KiB chunks for the class pointer. A hit
    is an object pointer whose first qword is the class pointer. `unityscan`
    also rejects candidates with a non-zero object monitor at `+0x8` and calls
    the optional `validate` callback. `findObject()` stops at the first accepted
    object; `findObjects()` returns all matches in address order.
 4. Read static fields from `ClassInfo::staticFields + offset`; read instance
-   fields from `object + offset`.
+   fields from `object + offset`, or use `getStaticField<T>()` to let IL2CPP
+   resolve the field by name.
 
 Class and object addresses are only valid for the current launch. Call
 `findClass()` once and cache its result, then reuse `ClassInfo::klass` with
-`findObjects(klass, ...)` instead of repeating the class lookup. Class lookup
-stops at the first validated match; full object scans still walk the writable
-heap in 64 KiB chunks and can take around a second on large games, so run them
-on a button or a timer, not every frame.
+`findObjects(klass, ...)` and `findMethod(klass, ...)` instead of repeating the
+class lookup. Class lookup stops at the first validated match; full object
+scans still walk the writable heap in 64 KiB chunks and can take around a
+second on large games, so run them on a button or a timer, not every frame.
 
 #### `ClassInfo` and `Scanner`
 
@@ -1000,8 +1006,8 @@ on a button or a timer, not every frame.
 | `Scanner(memory, pid)` | create a scanner and load `/proc/<pid>/maps` |
 | `valid()` | true when the process and maps are usable |
 | `pid()` | scanned process id |
-| `refresh()` | reload memory maps (for example after a scene/match change) |
-| `findClass(name, nameSpace = "")` | resolve a class name to `ClassInfo` |
+| `refresh()` | reload maps and clear cached symbols/icalls/thread state |
+| `findClass(name, nameSpace = "")` | resolve a class/struct/primitive/string type to `ClassInfo` |
 | `findObjects(name, nameSpace = "", validate = {})` | find class then return object pointers |
 | `findObjects(klass, validate = {})` | return object pointers for a cached class pointer |
 | `findObject(...)` | first matching object pointer, or `0` |
@@ -1010,16 +1016,105 @@ on a button or a timer, not every frame.
 | `readValue<T>(address, value)` | read into `value`; returns success as `bool` |
 | `write<T>(address, value)` | write a value; returns success as `bool` |
 | `readableAddr(address)` | true when `address` is inside a readable mapping |
+| `findMethod(klass, name, argc = -1)` | resolve a method by name; `argc = -1` matches any overload via method iteration |
+| `findMethod(klass, name, paramTypes)` | resolve an overload by parameter type names (full or short names) |
+| `resolveIcall(name)` | resolve `il2cpp_resolve_icall(name)`; result cached until `refresh()` |
+| `allocRemote(size)` / `freeRemote(address)` | allocate/free native memory in the target with `il2cpp_alloc`/`il2cpp_free` |
+| `makeValueArg<T>(value)` | allocate target memory holding a value type and return its address for `invoke()` |
+| `newString(value)` | create a managed `System.String` in the target (`il2cpp_string_new`) |
+| `newArray(elementClass, length)` | create a managed array in the target (`il2cpp_array_new`) |
+| `invoke(method, obj, args, result)` | invoke with exact `params` values; typed value/reference result or raw `uintptr_t` object pointer |
+| `invoke(method, obj, result)` | no-argument overload |
+| `invokeVoid(method, obj, args = {})` | invoke and ignore the result; exceptions still return `false` |
+| `unbox<T>(object, result)` | read a trivially copyable value from a boxed object |
+| `readArray<T>(array)` | read an `Il2CppArray` length and contiguous element data |
+| `readString(string)` | read an `Il2CppString` as ASCII with non-ASCII UTF-16 units mapped to `'?'` |
+| `getStaticField<T>(klass, name, result)` | read a static field by name; `T = std::string` reads a managed string field |
+| `getStaticField<T>(klass, name)` | value-returning static field helper |
 
 Free functions `unityscan::findClass(memory, pid, name, nameSpace)`,
 `unityscan::findObjects(...)` and `unityscan::findObject(...)` create a temporary
 `Scanner` for one call.
 
-#### Complete example
+#### Method invocation and managed values
 
-The example below attaches to an external game process, reads the static
-`Variables.playerMoney` field, and counts objects of class `AI` when you press
-**Scan**:
+`libil2cpp.so` symbols are resolved once per scanner from the target ELF with
+`ElfScanner::findElf("libil2cpp.so")` + `findSymbol()` and cached:
+`il2cpp_runtime_invoke`, `il2cpp_object_unbox`, `il2cpp_class_get_method_from_name`,
+`il2cpp_class_get_methods`, `il2cpp_resolve_icall`,
+`il2cpp_class_get_field_from_name`, `il2cpp_field_static_get_value`,
+`il2cpp_alloc`/`il2cpp_free`, `il2cpp_string_new`, `il2cpp_array_new`, and
+best-effort `il2cpp_domain_get` + `il2cpp_thread_attach`. Calls run through
+`KittyMemoryMgr::trace` ptrace remote calls; a call reuses an existing
+attachment or attaches and detaches around the call, and the scanner defaults
+the remote-call timeout to 5000 ms when none is set.
+
+Argument rules for `invoke(method, obj, args, result)` match
+`il2cpp_runtime_invoke`'s `void** params`: each element is the value for
+`params[i]`, not a pointer to the vector element.
+
+- **Static method:** pass `obj = 0`. **Instance method:** pass the object pointer.
+- **Value type argument:** pass the target address holding the value, normally
+  from `makeValueArg<T>(value)` (or `allocRemote()` + `write()`); release it
+  with `freeRemote()`.
+- **Reference type argument:** pass the managed object pointer directly.
+- **String argument:** pass `newString("text")` (managed; do not `freeRemote`).
+- **Array argument:** pass `newArray(elementClass, length)` (managed; do not
+  `freeRemote`). `elementClass` is the element `Il2CppClass*` from
+  `findClass()`, not the array class.
+- **`invoke<T>` return:** value-type returns are unboxed into trivially
+  copyable `T` through `unbox<T>()` (`il2cpp_object_unbox`, fallback data
+  offset `+0x10` on arm64 / `+0x08` arm32); reference returns support
+  `std::string`, pointers, `uintptr_t` and `intptr_t`. The raw `uintptr_t`
+  overload returns the raw object pointer. Any non-null IL2CPP exception or a
+  null result when one is expected returns `false`.
+- **`invokeVoid`** ignores the returned pointer but still returns `false` on an
+  exception or remote-call failure.
+- **`unbox<T>`**, **`readArray<T>`** (length at `+0x18`/`+0x10`, data at
+  `+0x20`/`+0x10` for 64/32-bit; rejects `length <= 0` or `> 100000`), and
+  **`readString`** (length at `+0x10`/`+0x08`, UTF-16 chars at `+0x14`/`+0x0C`;
+  rejects `<= 0` or `> 4096`, maps non-ASCII to `'?'`).
+
+```cpp
+// Static value/string return and overload resolution
+auto app = scanner.findClass("Application", "UnityEngine");
+auto mathf = scanner.findClass("Mathf", "UnityEngine");
+auto strClass = scanner.findClass("String", "System");
+
+uintptr_t getVersion = scanner.findMethod(app.klass, "get_version", 0);
+std::string version;
+if (scanner.invoke(getVersion, 0, version)) { /* "7.22.0" etc. */ }
+
+uintptr_t absFloat = scanner.findMethod(mathf.klass, "Abs", {"float"});
+uintptr_t arg = scanner.makeValueArg<float>(-2.5f);
+float value = 0.0f;
+bool ok = scanner.invoke(absFloat, 0, {arg}, value); // 2.5f
+scanner.freeRemote(arg);
+
+// Managed string, instance method and exception checking
+uintptr_t text = scanner.newString("Hello");
+uintptr_t toUpper = scanner.findMethod(strClass.klass, "ToUpper", 0);
+std::string upper;
+scanner.invoke(toUpper, text, upper);                  // "HELLO"
+
+uintptr_t parseInt = scanner.findMethod(
+    scanner.findClass("Int32", "System").klass, "Parse", {"string"});
+int number = 0;
+bool parseOk = scanner.invoke(parseInt, 0, {scanner.newString("123")}, number);
+// "not a number" -> runtime exception -> false (invokeVoid also false)
+
+// Static field by name, and managed array reading
+float epsilon = 0.0f;
+scanner.getStaticField<float>(mathf.klass, "Epsilon", epsilon);
+uintptr_t chars = 0;
+uintptr_t toCharArray = scanner.findMethod(strClass.klass, "ToCharArray", 0);
+if (scanner.invoke(toCharArray, text, chars))
+    std::vector<uint16_t> data = scanner.readArray<uint16_t>(chars);
+```
+
+For a complete external attach/read demo, the example below attaches to a game
+process, reads the static `Variables.playerMoney` field, and counts objects of
+class `AI` when you press **Scan**:
 
 ```cpp
 #include "ani/ui.h"
@@ -1064,13 +1159,19 @@ void ui_main() {
 }
 ```
 
-`examples/21_unityscan_scanner.cpp` packages the workflow in a standalone
-menu (AIDE project `AIDE/jni/example/21_unityscan_scanner`): attach by process
-name or PID, refresh maps, resolve a class, inspect matching metadata strings,
-scan the first or all objects with an optional field validator, and read/write
-static and instance `int32` fields at an editable hex offset. Its collapsible
-**unityscan API used by this demo** panel lists the exact scanner calls behind
-each control.
+`examples/21_unityscan_scanner.cpp` packages the attach/scan/read workflow and
+the method/value APIs in a standalone menu (AIDE project
+`AIDE/jni/example/21_unityscan_scanner`): attach by process name or PID,
+refresh maps, resolve a class, inspect matching metadata strings, scan the
+first or all objects with an optional field validator, and read/write static
+and instance `int32` fields at an editable hex offset. Collapsible sections
+also exercise `findMethod()` by argc or parameter types, `invoke<T>()` for
+`string`/`int32`, raw boxed returns plus `unbox<float>()`, `invokeVoid()`, a
+one-float value argument built with `makeValueArg()` and released with
+`freeRemote()`, `getStaticField<float>()`/`getStaticField<std::string>()`,
+`newString()`/`readString()`, `newArray()`/`readArray<int32_t>()`, and
+`resolveIcall()`. The collapsible **unityscan API used by this demo** panel
+lists the exact scanner calls behind each control.
 
 For a gameplay-valid count, pass a `validate` callback and inspect fields with
 `read<T>()`. For example, a filter for hostile, spawned, alive `AI` objects
@@ -1082,23 +1183,39 @@ counting enemies.
 
 #### Limits
 
-- **Unity IL2CPP only.** The `Il2CppClass` layout is specific to IL2CPP; Mono
-  Unity, Unreal and other engines need different logic.
-- **Root required.** Reading another process's maps and memory needs root or
-  equivalent ptrace permissions.
-- **Class must be loaded.** A class pointer can be found only after the game
-  has loaded its metadata; object instances exist only while the object is
-  alive in memory. A main menu may have the class but zero live instances.
-- **Static classes have no instances.** Use `ClassInfo::staticFields + offset`;
-  `findObjects()` on a static class returns nothing.
+- **Unity IL2CPP only.** The `Il2CppClass` and IL2CPP API layouts are specific
+  to IL2CPP; Mono Unity, Unreal and other engines need different logic.
+- **Root required.** Reading another process's maps and memory and making
+  ptrace remote calls need root or equivalent ptrace permissions; some
+  anti-cheat/SELinux configurations may still block attachment.
+- **Class and method must be loaded.** A class pointer can be found only after
+  the game has loaded it, and code stripping can omit unused managed methods
+  from metadata. Object instances exist only while alive in memory; a main
+  menu may have the class but zero live instances or no `Time` class yet.
+- **Static classes have no instances.** Use `ClassInfo::staticFields + offset`
+  or `getStaticField()`; `findObjects()` on a static class returns nothing.
 - **Possible false positives.** Heap scanning matches pointers by value; use
   `validate` and field sanity checks for reliable object lists.
 - **Per-launch addresses.** ASLR changes addresses after every game launch;
-  re-run `findClass()`/`findObjects()` and do not hard-code them.
-- **No method calls or transforms.** External scanning can read and write
-  fields but cannot call Unity methods such as `Transform.get_position`; use an
-  in-process helper or reverse-engineered field offsets when you need that.
+  re-run `findClass()`/`findObjects()`/`findMethod()` and do not hard-code them.
+- **Remote calls pause the game briefly.** `invoke*`, `findMethod`,
+  `resolveIcall`, `newString`, `newArray` and `getStaticField` use ptrace and
+  must stop the target thread; run them on a button/timer, not every frame.
+  Keep the process attached only for short calls; keep the default timeout or
+  a short timeout to avoid hangs.
+- **Managed vs native lifetimes.** `newString`/`newArray` return managed GC
+  objects (do not `freeRemote` them); `makeValueArg`/`allocRemote` return
+  native target memory that you should `freeRemote`. Boxed value results from
+  raw `invoke()` follow IL2CPP GC lifetime.
+- **Invocation return limits.** Typed `invoke<T>` handles trivially copyable
+  value types, `std::string`, pointers and `uintptr_t`/`intptr_t`; generic value
+  types (`GENERICINST` structs) are treated as reference returns, so use raw
+  `invoke()` + `unbox<T>()` if needed. `getStaticField` reads regular static
+  fields (not thread-static fields) and `readString`/`readArray` enforce the
+  4096-character / 100000-element bounds. Exceptions return `false` without
+  exposing managed exception details.
 
+### 5.13 Video player
 ### 5.13 Video player
 
 ```cpp
@@ -1303,27 +1420,27 @@ Custom fonts under `assets/fonts/` are addressed by filename, file name with
 extension, or stem (`myfont`, `myfont.ttf`). A string containing `/` is treated
 as a direct runtime file path.
 
-**CMake embedding.** The `font` feature is selected only when the target source
-or its local includes actually calls `ani::font::get()` or `ani::font::init()`.
-Including `ani/font.h` or `ani/ani.h` alone compiles no font code, shaping code,
-HarfBuzz, bidi or font data. When the feature is selected, CMake scans the
-target source and its local includes for literal `ani::font::get("name")` calls
-and embeds only the needed font files. Aliases that map to the same file share
-one blob, and targets that never call the font API compile no font code or
-data. The generated registry and assembly blob are
+**CMake embedding.** The `font` feature is selected when the target source or
+its local includes `ani/font.h` (directly or through `ani/ani.h`). Including it
+compiles the font runtime layer, shaping code, HarfBuzz and bidi; targets that
+omit the header compile no font code, HarfBuzz or bidi. Once selected, CMake
+scans the target source and its local includes for literal
+`ani::font::get("name")` calls and embeds only the needed font files. Aliases
+that map to the same file share one blob; a target with no literal calls
+(for example only dynamic `get(name)` calls) embeds no font files. The
+generated registry and assembly blob are
 `build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
 `build/<abi>/examples-build/generated/`). Files larger than
 `ANI_FONT_MAX_BYTES` (default 32 MiB) are skipped with a warning; dynamic names
 are not detected and can still be loaded at runtime.
 
 **AIDE runtime files.** AIDE/ndk-build does not embed fonts
-(`ANI_HAS_EMBEDDED_FONTS` stays undefined). Calling `ani::font::get()` or
-`ani::font::init()` selects the `font` feature and compiles and links
-`src/ani/font.cpp`, `src/ani/shaping.cpp`, HarfBuzz and bidi; merely including
-`ani/font.h` or `ani/ani.h` does not. `get()` searches `assets/fonts` and
-`fonts` under the working directory, the executable directory and its
-`assets/fonts`/`fonts` subfolders, `/data/local/tmp/assets/fonts`,
-`/data/local/tmp/fonts` and `/system/fonts`. Push `assets/fonts/` to one of
+(`ANI_HAS_EMBEDDED_FONTS` stays undefined). Including `ani/font.h` (directly or
+through `ani/ani.h`) selects the `font` feature and compiles and links
+`src/ani/font.cpp`, `src/ani/shaping.cpp`, HarfBuzz and bidi. `get()` searches
+`assets/fonts` and `fonts` under the working directory, the executable
+directory and its `assets/fonts`/`fonts` subfolders,
+`/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`. Push `assets/fonts/` to one of
 those locations or run from a directory containing it. Missing lookups log
 `font: not found: <name>` and return `nullptr`; successful loads log
 `font: <name> embedded (...)` or `font: <name> file <path> (face N)`.
@@ -1709,7 +1826,7 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 18 | `18_simple_library.cpp` | local library linked into the executable | `examplelibs::sum`, `InputInt`, `TextWrapped` |
 | 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, audio toggle, inline/separate windows | `showVideo`, `showVideoFile`, `ani::video::Player`, `audioOn`, `audioOff` |
 | 20 | `20_audio_player.cpp` | MP3-only audio player with Play/Pause, ±10s seek and Audio ON/OFF controls | `showAudio`, `hideAudio`, `closeAudio`, `audioVisible`, `ani::audio::Player`, `pause`, `resume`, `seekBy`, `seekTo` |
-| 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scan and field read/write | `unityscan::Scanner`, `findClass`, `findObjects`, `readValue`, `write` |
+| 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scan, field read/write, method invocation and managed values | `unityscan::Scanner`, `findClass`, `findObjects`, `readValue`, `write`, `findMethod`, `invoke`, `invokeVoid`, `unbox`, `newString`, `newArray`, `readString`, `readArray`, `getStaticField`, `resolveIcall` |
 | 22 | `22_font_languages.cpp` | bundled language fonts, alias switching and runtime font lookup | `ani::font::init`, `ani::font::get`, `PushFont(font, 0.0f)`, `PopFont` |
 
 Screenshots of the first 18 examples are in the main
@@ -1843,13 +1960,33 @@ callback that reads `read<int32_t>(object + offset, 0) != 0`. Static fields are
 read/written at `ClassInfo::staticFields + offset`; the first matching object
 is read/written at `object + offset`, both as `int32`. The window shows the
 class pointer, image, parent, static field block, instance size, an object
-address preview and operation status. A collapsible **unityscan API used by
-this demo** panel lists the exact calls (`memory.initialize`, `Scanner`,
-`findClass`, `findMetadataStrings`, `findObject`, `findObjects`, `readValue`,
-`write`, `refresh`). Use the offset from `dump.cs` and scan on buttons only;
-addresses change every launch and full heap scans can take around a second on
-large games. Only external reads/writes are supported (no Unity method calls),
-and root/ptrace access to the target process is required.
+address preview and operation status. Its collapsible sections also cover the
+method/value APIs:
+
+- **Method invocation:** enter a method name, `argc` (or comma-separated
+  parameter types, which override `argc`; `-1` matches any argc), and optionally
+  invoke on the first scanned object. **Find method** calls `findMethod()`;
+  **Invoke string/int32/void/raw** call the matching `invoke*()` overloads;
+  **Unbox float** reads a boxed raw result; **Invoke float -> float** builds a
+  value argument with `makeValueArg<float>()`, passes it to a one-parameter
+  method (for example `Mathf.Abs(float)` after resolving class `Mathf` in
+  namespace `UnityEngine`), and frees it with `freeRemote()`.
+- **Static field by name:** `getStaticField<float>()` and
+  `getStaticField<std::string>()` using the class resolved above.
+- **Managed strings and arrays:** `newString()` + `readString()`, and
+  `newArray()` for `System.Int32` + `readArray<int32_t>()`, with the managed
+  address editable for reading other live strings/arrays.
+- **Resolve icall:** `resolveIcall()` for a name such as
+  `UnityEngine.Screen::get_width()`.
+
+A collapsible **unityscan API used by this demo** panel lists the exact calls
+(`memory.initialize`, `Scanner`, `findClass`, `findMetadataStrings`,
+`findObject`, `findObjects`, `readValue`, `write`, `findMethod`, `invoke`,
+`invokeVoid`, `unbox`, `getStaticField`, `newString`, `newArray`, `readString`,
+`readArray`, `resolveIcall`, `refresh`). Use the offset from `dump.cs` and scan
+or invoke on buttons only; addresses change every launch, remote calls briefly
+pause the target, and full heap scans can take around a second on large games.
+Root and ptrace access to the target process are required.
 
 ### 22: fonts and languages
 
@@ -2263,9 +2400,9 @@ shows a `examplelibs::sum()` line.
 - `libs/examplelibs` — the small demo library used by example 18: one header under
   `include/examplelibs/`, one `.cpp` and `examplelibs.txt` metadata, wired into
   both CMake and AIDE Plus through the generated files.
-- `libs/unityscan` — source-glob Unity IL2CPP heap scanner with public header
-  under `include/unityscan/`, implementation `unityscan.cpp` and
-  `depends=kittymemoryex`. It is documented in
+- `libs/unityscan` — source-glob Unity IL2CPP heap scanner and method invoker
+  with public header under `include/unityscan/`, implementation `unityscan.cpp`
+  and `depends=kittymemoryex`. It is documented in
   [section 5.12](#512-unity-il2cpp-heap-scanner-unityscan) and demonstrated by
   `examples/21_unityscan_scanner.cpp` (AIDE project
   `AIDE/jni/example/21_unityscan_scanner`).
