@@ -98,7 +98,7 @@ runtime, which is unavoidable for a normal app process.
 | Rooted Android device | Android 5.0–17 (API 21–37, tested on Android 12 and Android 17); `libgui` symbols are probed at runtime; `arm64-v8a` by default, `armeabi-v7a`, `x86` and `x86_64` are also supported |
 | Android NDK r25+ | r28c is used by CI |
 | CMake 3.22+ | installed with the SDK or standalone |
-| Python 3 | required by `scripts/features.py` to scan each source's include graph, select only the features/libraries it uses, and by the font selection/embedding scripts |
+| Python 3 | required for CMake feature selection (`scripts/features.py`), font selection/embedding, and helper scripts; AIDE/ndk-build automatically uses the POSIX `scripts/features.sh` fallback when `python3` is unavailable on-device |
 | CMake generator | Ninja or Unix Makefiles |
 | Linux, Termux, macOS or Windows | bash and GNU make are used; `git` is needed to clone or pull the repository |
 | C++ standard | C++20 for CMake; C++17 is intentionally used by AIDE/ndk-build |
@@ -508,10 +508,10 @@ terminal, image, video, audio and font helpers. New code can include a lighter f
 header instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` —
 `ani/net.h` remains as its compatibility alias — `ani/memory.h`,
 `ani/terminal.h`, `ani/images.h`, `ani/video.h`, `ani/audio.h`,
-`ani/font.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build run
-`scripts/features.py` on each executable's source plus `src/entry.cpp`, follow
-the local `#include` graph and compile only the selected engine feature files
-and libraries. Including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
+`ani/font.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build scan each
+executable's source plus `src/entry.cpp` (AIDE uses `scripts/features.sh` when
+`python3` is missing on-device), follow the local `#include` graph and compile
+only the selected engine feature files and libraries. Including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
 its metadata library under `libs/images`, `libs/video` or `libs/audio`;
 including `ani/font.h` selects the `font` feature (`font.cpp`, `shaping.cpp`,
 HarfBuzz and bidi); the umbrella `ani/ani.h` includes them all. CMake still
@@ -1624,8 +1624,9 @@ archives live in `libs/keystone/include` and
 work out of the box on all four ABIs.
 
 AIDE also does not run the CMake embed steps. Its ndk-build module runs the same
-`scripts/features.py` include scan, so feature token selection matches CMake
-but HTTPS uses only the Android system CA store instead of the embedded Mozilla
+include scan (`scripts/features.py`, or `scripts/features.sh` when `python3` is
+not available on-device), so feature token selection matches CMake but HTTPS
+uses only the Android system CA store instead of the embedded Mozilla
 bundle. Images, video, audio and fonts are not embedded: `showImage()`/`showVideo()`/
 `showAudio()` load runtime PNG/JPEG/MP4/MP3 files from the given absolute path
 or a path relative to the process working directory, so example 16 needs

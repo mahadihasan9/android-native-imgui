@@ -16,7 +16,10 @@ include $(PROJECT_ROOT)/libs/libraries.mk
 
 ANI_FEATURES := $(shell "$(ANI_PYTHON)" "$(PROJECT_ROOT)/scripts/features.py" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
 ifeq ($(strip $(ANI_FEATURES)),)
-ANI_FEATURES := config font http images log memory terminal video audio $(ANI_LIBRARY_IDS)
+ANI_FEATURES := $(shell sh "$(PROJECT_ROOT)/scripts/features.sh" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
+endif
+ifeq ($(strip $(ANI_FEATURES)),)
+ANI_FEATURES := imgui_notify imgui_toggle
 endif
 
 include $(CLEAR_VARS)

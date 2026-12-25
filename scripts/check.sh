@@ -106,6 +106,7 @@ check_file() {
 
 check_file "library metadata tool" "scripts/libraries.py"
 check_file "feature scanner" "scripts/features.py"
+check_file "feature shell fallback" "scripts/features.sh"
 check_file "colors and output helpers" "scripts/colors.sh"
 check_file "generated CMake wiring" "libs/libraries.cmake"
 check_file "generated AIDE wiring" "libs/libraries.mk"
@@ -218,6 +219,10 @@ check_pattern "font literal scanner" "scripts/select_fonts.py" 'font::get'
 check_pattern "font map CJK faces" "scripts/font_map.py" 'NotoSansCJK-Regular\.ttc'
 check_pattern "AIDE font feature wiring" "AIDE/jni/Android.mk" "ANI_FEATURE_FONT"
 check_pattern "AIDE shaping wiring" "AIDE/jni/Android.mk" "src/ani/shaping.cpp"
+check_pattern "AIDE POSIX feature fallback" "AIDE/jni/Android.mk" "scripts/features.sh"
+check_absent "AIDE no compile-all fallback" "AIDE/jni/Android.mk" "config font http images log memory terminal video audio"
+check_pattern "AIDE example POSIX feature fallback" "AIDE/jni/example/01_hello_menu/jni/Android.mk" "scripts/features.sh"
+check_absent "add-file no Python dependency" "scripts/add_file.sh" "python3"
 check_pattern "Makefile font-add" "Makefile" "font-add:"
 check_pattern "MP3-only audio MIME" "libs/audio/audio.cpp" "audio/mpeg"
 check_pattern "MP3-only mp3 MIME" "libs/audio/audio.cpp" "audio/mp3"
@@ -305,6 +310,28 @@ probe_features "audio.h selection" "audio imgui_notify imgui_toggle" "ani/audio.
 probe_features "font.h selection" "bidi font harfbuzz imgui_notify imgui_toggle" "ani/font.h"
 probe_features "json header selection" "imgui_notify imgui_toggle nlohmann" "nlohmann/json.hpp"
 probe_features "ani.h selection" "audio bidi config font harfbuzz http images imgui_notify imgui_toggle keystone kittymemoryex log mbedtls memory nlohmann terminal unityscan video" "ani/ani.h"
+
+probe_features_sh() {
+    local label="$1"
+    local expected="$2"
+    local header="$3"
+    local dir probe got
+    dir="$(mktemp -d)"
+    probe="$dir/probe.cpp"
+    printf '#include "%s"\nvoid ui_main() {}\n' "$header" > "$probe"
+    got="$(sh "$ROOT/scripts/features.sh" "$ROOT" "$probe" "$ROOT/src/entry.cpp" 2>/dev/null || true)"
+    rm -rf "$dir"
+    if [ "$got" = "$expected" ]; then
+        pass "$label" "$got"
+    else
+        fail "$label" "got: ${got:-nothing}"
+    fi
+}
+
+probe_features_sh "shell ui.h selection" "imgui_notify imgui_toggle" "ani/ui.h"
+probe_features_sh "shell font.h selection" "bidi font harfbuzz imgui_notify imgui_toggle" "ani/font.h"
+probe_features_sh "shell memory.h selection" "imgui_notify imgui_toggle keystone kittymemoryex memory unityscan" "ani/memory.h"
+probe_features_sh "shell ani.h selection" "audio bidi config font harfbuzz http images imgui_notify imgui_toggle keystone kittymemoryex log mbedtls memory nlohmann terminal unityscan video" "ani/ani.h"
 
 ani_section "AIDE modules"
 aide_root_probe() {

@@ -159,25 +159,17 @@ void ui_main() {
     ImGui::End();
 }
 EOF
-    python3 - "$ROOT/AIDE/jni/Android.mk" "$path/jni/Android.mk" "$NAME.cpp" <<'PY'
-from pathlib import Path
-import sys
-
-source = Path(sys.argv[1]).read_text()
-source = source.replace(
-    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)',
-    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../..)',
-)
-source = source.replace(
-    'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n',
-    'ANI_PROJECT_DIR := .\n',
-)
-source = source.replace(
-    'ANI_UI_SOURCE ?= main.cpp',
-    f'ANI_UI_SOURCE := {sys.argv[3]}',
-)
-Path(sys.argv[2]).write_text(source)
-PY
+    mk_source="$(cat "$ROOT/AIDE/jni/Android.mk")"
+    old='PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)'
+    new='PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../../..)'
+    mk_source=${mk_source/"$old"/"$new"}
+    old=$'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n'
+    new=$'ANI_PROJECT_DIR := .\n'
+    mk_source=${mk_source/"$old"/"$new"}
+    old='ANI_UI_SOURCE ?= main.cpp'
+    new="ANI_UI_SOURCE := $NAME.cpp"
+    mk_source=${mk_source/"$old"/"$new"}
+    printf '%s\n' "$mk_source" > "$path/jni/Android.mk"
     cp "$ROOT/AIDE/jni/Application.mk" "$path/jni/Application.mk"
 fi
 

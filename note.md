@@ -42,9 +42,12 @@ patching and terminal helpers.
   `AIDE/jni/Android.mk` + `AIDE/jni/Application.mk`, library wiring from
   `libs/libraries.mk`, default UI `AIDE/jni/main.cpp`, synced example projects
   under `AIDE/jni/example/<name>/jni/`, added projects under
-  `AIDE/jni/<name>/jni/`, command-line output under `build/aide/<abi>/`. The
-  same `scripts/features.py` call computes `ANI_FEATURES` and filters engine
-  sources, library sources/includes/link flags.
+  `AIDE/jni/<name>/jni/`, command-line output under `build/aide/<abi>/`.
+  `scripts/features.py` computes `ANI_FEATURES`, with the POSIX
+  `scripts/features.sh` fallback on devices without `python3` (AIDE app shell),
+  and filters engine sources, library sources/includes/link flags. If both
+  scans fail, only the minimal `imgui_notify imgui_toggle` base is selected
+  instead of compiling every feature/library.
 - **No APK, no Java/Kotlin layer, no Gradle.** AIDE is used only as a native
   C++/ndk-build front-end for `BUILD_EXECUTABLE`.
 - **Libraries are metadata-driven.** `libs/*/*.txt` plus
@@ -1469,15 +1472,22 @@ Unknown metadata keys are rejected.
   `_INCLUDES` and `_LDLIBS` variables plus `ANI_LIBRARY_IDS`, included by the
   canonical `AIDE/jni/Android.mk`.
 
-`scripts/features.py` walks local `#include` resolution from each target's
-source plus `src/entry.cpp`, maps built-in headers (`log.h`, `config.h`,
+`scripts/features.py` (and its POSIX `sh`/`sed`/`grep` mirror
+`scripts/features.sh` for AIDE devices without `python3`) walks local `#include`
+resolution from each target's source plus `src/entry.cpp`, maps built-in
+headers (`log.h`, `config.h`,
 `crypto.h`, `http.h`/`net.h`, `memory.h`, `terminal.h`, `images.h`, `video.h`,
 `audio.h`, `font.h`) and libraries to tokens, then closes over library
 `depends=`. `CMakeLists.txt` creates one cached `OBJECT` core per feature-token
 signature and links only selected library targets; generated embedded
-image/cert targets are linked conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with the same
-script and filters `LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS`
-before `include $(BUILD_EXECUTABLE)`. The canonical module is used by the main
+image/cert targets are linked conditionally. `AIDE/jni/Android.mk` computes `ANI_FEATURES` with `features.py`, falls back to
+`features.sh` when Python is unavailable, and filters `LOCAL_SRC_FILES`,
+`LOCAL_C_INCLUDES` and `LOCAL_LDLIBS` before `include $(BUILD_EXECUTABLE)`.
+A host-checked AIDE build with `ANI_PYTHON` forced missing (`example:01_hello_menu`)
+compiled only the base sources plus `libs/imgui-toggle` (no font, HarfBuzz, bidi,
+images, video, audio, config, HTTP, memory or unityscan objects); the stale
+AIDE `obj/` directory must be cleaned once after switching from the old
+compile-all fallback so old object folders are removed. The canonical module is used by the main
 AIDE project, `workspace/jni/Android.mk` and copied into every AIDE example
 project by `scripts/sync_aide_examples.sh`.
 

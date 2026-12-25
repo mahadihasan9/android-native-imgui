@@ -84,10 +84,12 @@ make NDK=/path/to/android-ndk
 make check        # prints the detected NDK and library status
 ```
 
-Python 3 is also required. Both CMake and ndk-build run
-`scripts/features.py` on each executable's source plus `src/entry.cpp`,
-follow the local `#include` graph, and compile only the engine features and
-libraries that source actually reaches. A source that includes only
+Python 3 is also required for CMake builds and the helper scripts. CMake runs
+`scripts/features.py` and ndk-build runs it when `python3` is available,
+falling back to the POSIX `scripts/features.sh` on-device; both scan each
+executable's source plus `src/entry.cpp`, follow the local `#include` graph,
+and compile only the engine features and libraries that source actually
+reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips config, HTTP/mbedTLS, KittyMemoryEx,
 Keystone, `unityscan`, terminal, logging, images, video, audio and font.
 Including `ani/font.h` selects the `font` feature (font code, HarfBuzz and
@@ -2177,9 +2179,10 @@ of the metadata format.
 Adding and removing are automatic through `libs/install.sh` and
 `libs/remove.sh`. They regenerate `libs/libraries.cmake` (included by
 `CMakeLists.txt`) and `libs/libraries.mk` (included by the canonical
-`AIDE/jni/Android.mk`). Both build systems run `scripts/features.py` to scan
-each executable's include graph, so a workspace, example or AIDE project
-compiles only the libraries (and transitive `depends=`) its code reaches.
+`AIDE/jni/Android.mk`). Both build systems scan each executable's include graph
+(`scripts/features.py`; AIDE falls back to `scripts/features.sh` without
+`python3`), so a workspace, example or AIDE project compiles only the
+libraries (and transitive `depends=`) its code reaches.
 Header-only libraries only add an include directory. Never edit library
 sources or include paths by hand in `CMakeLists.txt` or
 `AIDE/jni/Android.mk`.
@@ -2359,8 +2362,9 @@ source and the consumer. Run `cd libs && ./install.sh mylib/mylib.txt` after
 changing metadata.
 
 `AIDE/jni/Android.mk` includes `$(PROJECT_ROOT)/libs/libraries.mk`, computes
-`ANI_FEATURES` with `scripts/features.py` for the project's source plus
-`src/entry.cpp`, and filters engine sources, library sources, includes and
+`ANI_FEATURES` from the project's source plus `src/entry.cpp` with
+`scripts/features.py` (or `scripts/features.sh` when `python3` is unavailable
+on-device), and filters engine sources, library sources, includes and
 `LOCAL_LDLIBS` before `include $(BUILD_EXECUTABLE)`. The build flow in AIDE
 Plus is unchanged.
 

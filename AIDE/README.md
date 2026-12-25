@@ -55,6 +55,12 @@ ANI_PYTHON ?= python3
 include $(PROJECT_ROOT)/libs/libraries.mk
 
 ANI_FEATURES := $(shell "$(ANI_PYTHON)" "$(PROJECT_ROOT)/scripts/features.py" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
+ifeq ($(strip $(ANI_FEATURES)),)
+ANI_FEATURES := $(shell sh "$(PROJECT_ROOT)/scripts/features.sh" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
+endif
+ifeq ($(strip $(ANI_FEATURES)),)
+ANI_FEATURES := imgui_notify imgui_toggle
+endif
 ...
 LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/entry.cpp \
@@ -73,10 +79,13 @@ the same relative `main.cpp`, so it builds like the example projects.
 The canonical module now also runs `scripts/features.py` at make time to build
 `ANI_FEATURES` from the project source plus `src/entry.cpp`, then filters
 `LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS` for the selected
-engine features and metadata libraries. Python 3 is required for selective
-selection; `ANI_PYTHON` can override the command, and if the scan fails the
-module falls back to compiling all features/libraries for compatibility. See
-[Selective feature compilation](#selective-feature-compilation).
+engine features and metadata libraries. `ANI_PYTHON` can override the command.
+When Python is unavailable (for example inside AIDE on Android), the module
+automatically runs `scripts/features.sh`, a POSIX `sh`/`sed`/`grep` scanner that
+mirrors the same include-graph and `depends=` resolution, so only included
+features/libraries compile. If both scans fail it falls back to the minimal
+`imgui_notify imgui_toggle` base rather than compiling every feature/library.
+See [Selective feature compilation](#selective-feature-compilation).
 
 `make add-file` in AIDE mode creates a separate standalone project folder
 `AIDE/jni/<name>/` containing:
@@ -140,6 +149,9 @@ AIDE, and enter a name. You can also run
 `make add-file KIND=aide NAME=<name>` without prompts. It creates
 `AIDE/jni/<name>/jni/` with `<name>.cpp` (MIT header and Exit button),
 `Android.mk` and `Application.mk`; it never overwrites an existing folder.
+The generator uses Bash builtins/tools only (no Python), and the copied
+`Android.mk` includes the same `features.py` → `features.sh` fallback as the
+canonical module.
 
 `$(PROJECT_ROOT)/libs/libraries.mk` is generated from `libs/*/*.txt` metadata
 as per-library `ANI_LIB_<ID>_SOURCES`, `_INCLUDES` and `_LDLIBS` variables. The
@@ -150,8 +162,10 @@ editing `Android.mk`.
 
 ### Selective feature compilation
 
-Both CMake and AIDE/ndk-build use `scripts/features.py` on the target source
-plus `src/entry.cpp`. It follows local `#include` lines through the project
+Both CMake and AIDE/ndk-build scan the target source plus `src/entry.cpp`
+(CMake and make with Python use `scripts/features.py`; AIDE falls back to
+`scripts/features.sh` when `python3` is absent). The scan follows local
+`#include` lines through the project
 headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
 `memory`, `terminal`, `images`, `video`, `audio`, `font`), and maps library
 folders to library IDs, then closes over `depends=` metadata. In the make module:
