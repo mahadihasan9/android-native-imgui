@@ -128,6 +128,6 @@ printf '    ImGui::PushFont(f, 0.0f);\n'
 printf '    ImGui::Text("...");\n'
 printf '    ImGui::PopFont();\n'
 printf '\n  %sCMake%s  Rebuild; literal get("%s") embeds only this font.\n' "$C_DIM" "$C_RESET" "$dest_name"
-printf '  %sAIDE%s   Rebuild with AIDE/ndk-build; literal get("%s") is embedded there too.\n' "$C_DIM" "$C_RESET" "$dest_name"
+printf '  %sAIDE%s   Rebuild; AIDE does not embed fonts. It loads assets/fonts from the project root at runtime.\n' "$C_DIM" "$C_RESET"
 printf '  %sRuntime%s get("%s") also resolves via FontList.txt and assets/fonts/.\n' "$C_DIM" "$C_RESET" "$dest_name"
 printf '  %sAlias%s  get("name.ttf") and get("name") both resolve the same font.\n' "$C_DIM" "$C_RESET"

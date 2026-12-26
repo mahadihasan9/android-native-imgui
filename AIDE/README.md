@@ -76,6 +76,13 @@ relative path is what makes the project build in AIDE; an absolute
 `obj/.../storage/...` folders and fail. The canonical `AIDE/jni` project uses
 the same relative `main.cpp`, so it builds like the example projects.
 
+The module also passes `-DANI_PROJECT_ROOT_PATH=\"$(PROJECT_ROOT)\"` in
+`LOCAL_CPPFLAGS`. At runtime `ani::font::get()` uses that compiled-in project
+root to find `FontList.txt` and `assets/fonts/` even when the binary is launched
+from another directory. Because `PROJECT_ROOT` is an absolute path resolved by
+ndk-build, the phone copy of the repository must stay at the same path (or use
+the `/data/local/tmp`/cwd fallbacks after moving the binary).
+
 The canonical module now also runs `scripts/features.py` at make time to build
 `ANI_FEATURES` from the project source plus `src/entry.cpp`, then filters
 `LOCAL_SRC_FILES`, `LOCAL_C_INCLUDES` and `LOCAL_LDLIBS` for the selected
@@ -195,10 +202,12 @@ folders to library IDs, then closes over `depends=` metadata. In the make module
   `-10s`, `+10s` and Audio ON/OFF controls, and titlebar minimize/collapse and
   close buttons in separate windows).
 - `ani/font.h` selects the `font` feature: it adds `font.cpp`, `shaping.cpp`,
-  the `harfbuzz` and `bidi` static libraries and `-DANI_FEATURE_FONT` (aliases,
-  `ani::font::get()` and automatic complex-script/RTL shaping; no CMake font
-  embed in AIDE, so fonts load from runtime search paths or direct file paths).
-  Omit the header when a target does not use the font API.
+  the `harfbuzz` and `bidi` static libraries and `-DANI_FEATURE_FONT` (built-in
+  aliases and `FontList.txt` names, `ani::font::get()` with metric-based
+  Arabic/Urdu sizing, and automatic complex-script/RTL shaping; **AIDE does not
+  embed fonts**, so fonts load at runtime from project-root `FontList.txt` and
+  `assets/fonts/`, the fallback search paths, or direct file paths). Omit the
+  header when a target does not use the font API.
 - `ani/ani.h` includes every feature header, so it selects all media features
   and the font feature (plus `examplelibs` when its header is included),
   preserving compatibility.
@@ -333,20 +342,33 @@ AIDE does not run the CMake embed steps. `ANI_HAS_EMBEDDED_IMAGES`,
   `assets/audio/*.mp3` up to `ANI_AUDIO_MAX_BYTES` (default 16 MiB; larger files
   are skipped with a warning) and extracts bytes to a temp file. Example 20
   starts at `Lana-Del-Rey.mp3`; push the MP3 or edit the path in AIDE.
-- **Fonts:** `ani::font::get()` loads runtime TTF/OTF/TTC files only; no font
-  bytes are embedded. Aliases (`latin`, `bangla`, `hindi`, `arabic`, `urdu`,
-  `cjk`, `japanese`, `korean`, `chinese`, plus `cyrillic`/`russian`/`turkish`
-  and `bengali`/`devanagari`) map to the bundled Noto basenames under
-  `assets/fonts/`. `get()` searches `assets/fonts` and `fonts` under the process
-  working directory, the executable directory and its `assets/fonts`/`fonts`
-  subfolders, `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and
-  `/system/fonts`; a name containing `/` is opened directly. Example 22
-  (`examples/22_font_languages.cpp`) needs `assets/fonts/` on the device, for
-  example via `adb push assets/fonts /data/local/tmp/assets/`, or run it from a
-  folder containing `assets/fonts/`. HarfBuzz/bidi shaping is compiled into
-  the `font` feature for complex-script and RTL text; each alias still loads
-  one file, so missing scripts use the fallback glyph. CMake embeds only the
-  font files selected by literal `get("...")` calls in the target source. See
+- **Fonts:** `ani::font::get()` loads runtime TTF/OTF/TTC files only; **no
+  font bytes are embedded in AIDE**. The root `FontList.txt` registry maps
+  names such as `latin`, `bangla`, `hindi`, `arabic`, `urdu`, `cjk`, `japanese`,
+  `korean`, `chinese` (plus `cyrillic`/`russian`/`turkish` and
+  `bengali`/`devanagari`) and any custom entries to files under
+  `assets/fonts/`. Both CMake and AIDE compile the project root into
+  `ANI_PROJECT_ROOT_PATH` (`$(PROJECT_ROOT)` in `Android.mk`), so an AIDE
+  binary reads `FontList.txt` and `assets/fonts/` from the repository root on
+  the device even when launched from `/data/local/tmp`. If `FontList.txt` is
+  missing there, built-in aliases still resolve from the same roots plus cwd,
+  the executable directory and its ancestors, `/data/local/tmp/assets/fonts`,
+  `/data/local/tmp/fonts` and `/system/fonts`. A name containing `/` is opened
+  directly; listed values support relative/absolute paths, the
+  `assets/font/...` alias spelling and case-insensitive basename/stem matching.
+  Example 22 (`examples/22_font_languages.cpp`) therefore works in AIDE with
+  the project files in place; if you copy only the binary elsewhere, also push
+  `FontList.txt` and `assets/fonts/` (for example
+  `adb push FontList.txt /data/local/tmp/` and
+  `adb push assets/fonts /data/local/tmp/assets/`). `make font-add`,
+  `make font-rename` and `make font-remove` update the registry/files on the
+  host; in AIDE the runtime rereads `FontList.txt` on process start (or surface
+  recreation), so no rebuild is needed after syncing those files. HarfBuzz/bidi
+  shaping is compiled into the `font` feature for complex-script and RTL text;
+  each alias still loads one file, so missing scripts use the fallback glyph.
+  Arabic/Urdu metrics are normalized with `ExtraSizeScale` and line height in
+  both CMake and AIDE builds. CMake embeds only the font files selected by
+  literal `get("...")` calls in the target source. See
   [Fonts and languages](#fonts-and-languages) in the main README and
   `docs.md` section 5.15.
 - **HTTPS:** AIDE uses only the Android system CA store instead of the embedded
@@ -594,6 +616,8 @@ works in AIDE builds as well. UI-only AIDE projects skip mbedTLS and `net.cpp`.
 | Added AIDE project is not in `make push` / `make run` | Expected: the push/run file menu lists only CMake workspace, example and Sniper 3D mode-menu targets. Build AIDE projects with `make aide` (select `AIDE · <name>`) or the AIDE app, then push the binary manually if needed |
 | Object folders contain the whole sdcard path | Use a relative `ANI_PROJECT_DIR` instead of an absolute path |
 | Images do not appear in example 16 | AIDE builds load runtime files: place `sample.png` and `sample.jpg` in the process working directory or pass absolute paths in the example; `not found` / `cannot decode` windows show the reason. Use CMake for embedded images |
-| Fonts are unavailable in example 22 | AIDE does not embed fonts: copy `assets/fonts/` to the device (for example `/data/local/tmp/assets/fonts/`) or run the binary from a directory that contains `assets/fonts/`; check logcat for `font: not found`. Use CMake for embedded fonts selected by literal `ani::font::get("name")` calls |
+| Fonts are unavailable in example 22 | AIDE does not embed fonts: the binary reads `FontList.txt` and `assets/fonts/` from the project root via `ANI_PROJECT_ROOT_PATH`, or fallback paths (`adb push FontList.txt /data/local/tmp/` and `adb push assets/fonts /data/local/tmp/assets/`). Check logcat for `font: not found: <name>`; custom entries need `make font-add`/`font-rename`/`font-remove` and a binary restart. Use CMake for embedded literal-selected fonts |
+| AIDE build fails with a project-root or `/data/local/tmp` font lookup after moving the repo | `ANI_PROJECT_ROOT_PATH` is resolved by ndk-build from the current project path; rebuild after moving the repo, or rely on the cwd/exe/`/data/local/tmp` fallbacks by pushing the files |
+| Arabic/Urdu text looks cramped or lines overlap | Rebuild the target after pulling `src/ani/font.cpp`, `src/ani/shaping.cpp`, `core/imgui/imgui_draw.cpp` and run `scripts/sync_aide_examples.sh`; old binaries lack the metric `ExtraSizeScale` and line-height fixes |
 | Example 17 shows nothing | It needs stdin; run it from a terminal or pipe `admin` |
 | AIDE only offers APK projects | Use `make aide` or `AIDE/build.sh` on that AIDE version |

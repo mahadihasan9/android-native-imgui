@@ -151,10 +151,14 @@ check_file "harfbuzz metadata" "libs/harfbuzz/harfbuzz.txt"
 check_file "harfbuzz license" "libs/harfbuzz/COPYING"
 check_file "bidi metadata" "libs/bidi/bidi.txt"
 check_file "bidi license" "libs/bidi/LICENSE"
+check_file "font registry" "FontList.txt"
+check_file "font list helpers" "scripts/font_list.sh"
 check_file "font map" "scripts/font_map.py"
 check_file "font scanner" "scripts/select_fonts.py"
 check_file "font embed script" "scripts/embed_fonts.py"
 check_file "add font script" "scripts/add_font.sh"
+check_file "rename font script" "scripts/rename_font.sh"
+check_file "remove font script" "scripts/remove_font.sh"
 check_file "font latin" "assets/fonts/NotoSans-Regular.ttf"
 check_file "font bengali" "assets/fonts/NotoSansBengali-Regular.ttf"
 check_file "font devanagari" "assets/fonts/NotoSansDevanagari-Regular.ttf"
@@ -224,6 +228,47 @@ check_absent "AIDE no compile-all fallback" "AIDE/jni/Android.mk" "config font h
 check_pattern "AIDE example POSIX feature fallback" "AIDE/jni/example/01_hello_menu/jni/Android.mk" "scripts/features.sh"
 check_absent "add-file no Python dependency" "scripts/add_file.sh" "python3"
 check_pattern "Makefile font-add" "Makefile" "font-add:"
+check_pattern "Makefile font-rename" "Makefile" "font-rename:"
+check_pattern "Makefile font-remove" "Makefile" "font-remove:"
+check_absent "add-font no Python dependency" "scripts/add_font.sh" "python3"
+check_absent "rename-font no Python dependency" "scripts/rename_font.sh" "python3"
+check_absent "remove-font no Python dependency" "scripts/remove_font.sh" "python3"
+check_absent "font-list helpers no Python dependency" "scripts/font_list.sh" "python3"
+check_pattern "font-add updates FontList" "scripts/add_font.sh" "font_list_set"
+check_pattern "font-rename updates FontList" "scripts/rename_font.sh" "font_list_replace_path"
+check_pattern "font-remove updates FontList" "scripts/remove_font.sh" "font_list_remove"
+check_pattern "font_map reads FontList" "scripts/font_map.py" "FONT_LIST_FILE|load_font_list"
+check_pattern "runtime FontList loading" "src/ani/font.cpp" "loadFontList|FontList\\.txt"
+check_pattern "runtime font metric scaling" "src/ani/font.cpp" "visualScaleFromMetrics|visualScaleFromFile"
+check_pattern "runtime font ExtraSizeScale" "src/ani/font.cpp" "ExtraSizeScale"
+check_pattern "runtime font height threshold" "src/ani/font.cpp" "kReferenceHheaRatio|kScaleThreshold"
+check_pattern "runtime minimum font size" "src/ani/font.cpp" "std::max\\(24\\.0f"
+check_pattern "base font minimum size" "src/ani/fonts.cpp" "std::max\\(24\\.0f"
+check_pattern "shaping scaled line height" "src/ani/shaping.cpp" "fontLineHeight|ExtraSizeScale"
+check_pattern "imgui baked ascent scale once" "core/imgui/imgui_draw.cpp" "ScaleFactor \\*= src->ExtraSizeScale"
+check_pattern "CMake project root define" "CMakeLists.txt" 'ANI_PROJECT_ROOT_PATH=.*ANI_ROOT'
+check_pattern "CMake FontList embed dependency" "CMakeLists.txt" "FontList\\.txt"
+check_pattern "AIDE project root define" "AIDE/jni/Android.mk" "ANI_PROJECT_ROOT_PATH=.*PROJECT_ROOT"
+check_pattern "AIDE example 22 project root define" "AIDE/jni/example/22_font_languages/jni/Android.mk" "ANI_PROJECT_ROOT_PATH=.*PROJECT_ROOT"
+check_pattern "AIDE example 19 project root define" "AIDE/jni/example/19_video_player/jni/Android.mk" "ANI_PROJECT_ROOT_PATH=.*PROJECT_ROOT"
+check_pattern "README FontList" "README.md" "FontList\\.txt"
+check_pattern "README font-add" "README.md" "make font-add"
+check_pattern "README font-rename" "README.md" "make font-rename"
+check_pattern "README font-remove" "README.md" "make font-remove"
+check_pattern "README AIDE project root" "README.md" "ANI_PROJECT_ROOT_PATH"
+check_pattern "README screenshots 19/20/22" "README.md" "docs/screenshots/19_video_player\\.png"
+check_pattern "README screenshot 20" "README.md" "docs/screenshots/20_audio_player\\.png"
+check_pattern "README screenshot 22" "README.md" "docs/screenshots/22_font_languages\\.png"
+check_pattern "docs FontList" "docs.md" "FontList\\.txt"
+check_pattern "docs font-rename" "docs.md" "make font-rename"
+check_pattern "docs ANI_PROJECT_ROOT_PATH" "docs.md" "ANI_PROJECT_ROOT_PATH"
+check_pattern "AIDE README FontList" "AIDE/README.md" "FontList\\.txt"
+check_pattern "AIDE README project root define" "AIDE/README.md" "ANI_PROJECT_ROOT_PATH"
+check_pattern "note FontList" "note.md" "FontList\\.txt"
+check_pattern "note ANI_PROJECT_ROOT_PATH" "note.md" "ANI_PROJECT_ROOT_PATH"
+check_file "screenshot 19 video" "docs/screenshots/19_video_player.png"
+check_file "screenshot 20 audio" "docs/screenshots/20_audio_player.png"
+check_file "screenshot 22 fonts" "docs/screenshots/22_font_languages.png"
 check_pattern "MP3-only audio MIME" "libs/audio/audio.cpp" "audio/mpeg"
 check_pattern "MP3-only mp3 MIME" "libs/audio/audio.cpp" "audio/mp3"
 check_pattern "OpenSL ES video links" "CMakeLists.txt" "mediandk OpenSLES"
@@ -279,6 +324,80 @@ check_file "audio asset" "assets/audio/Lana-Del-Rey.mp3"
 check_file "docs" "docs.md"
 check_file "readme" "README.md"
 check_file "note" "note.md"
+
+ani_section "Font registry"
+if [ -f "$ROOT/FontList.txt" ]; then
+    # shellcheck source=scripts/font_list.sh
+    . "$ROOT/scripts/font_list.sh"
+    font_entries=0
+    font_missing=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        trimmed="$(font_trim "$line")"
+        case "$trimmed" in
+            ""|\#*) continue ;;
+        esac
+        case "$trimmed" in
+            *=*) ;;
+            *)
+                fail "FontList line" "missing '=': $trimmed"
+                font_missing=1
+                continue
+                ;;
+        esac
+        lname="$(font_lower "$(font_trim "${trimmed%%=*}")")"
+        lpath="$(font_trim "${trimmed#*=}")"
+        if [ -z "$lname" ] || [ -z "$lpath" ]; then
+            fail "FontList entry" "empty name or path"
+            font_missing=1
+            continue
+        fi
+        if [ -f "$ROOT/$lpath" ]; then
+            font_entries=$((font_entries + 1))
+        else
+            fail "FontList $lname" "missing file $lpath"
+            font_missing=1
+        fi
+    done < "$ROOT/FontList.txt"
+    if [ "$font_missing" -eq 0 ] && [ "$font_entries" -gt 0 ]; then
+        pass "FontList entries" "$font_entries entries resolve"
+    elif [ "$font_entries" -eq 0 ]; then
+        fail "FontList entries" "empty registry"
+    fi
+    for alias in $FONT_LIST_BUILTIN_NAMES; do
+        alias_path="$(font_list_lookup_path "$ROOT/FontList.txt" "$alias" || true)"
+        if [ -n "$alias_path" ] && [ -f "$ROOT/$alias_path" ]; then
+            pass "font alias $alias" "$alias_path"
+        else
+            fail "font alias $alias" "missing from FontList.txt or file missing"
+        fi
+    done
+    if command -v python3 >/dev/null 2>&1; then
+        map_out="$(PYTHONPATH="$ROOT/scripts" python3 - "$ROOT" <<'PY' 2>&1
+import sys
+from font_map import load_font_list, resolve
+
+root = sys.argv[1]
+entries = load_font_list(root)
+if not entries:
+    print("empty FontList.txt")
+    raise SystemExit(1)
+bad = [name for name in entries if resolve(root, name) is None]
+if bad:
+    print("unresolved: " + ", ".join(sorted(bad)))
+    raise SystemExit(1)
+print(f"{len(entries)} entries")
+PY
+)"
+        map_status=$?
+        if [ "$map_status" -eq 0 ]; then
+            pass "font_map resolution" "ok ($map_out)"
+        else
+            fail "font_map resolution" "${map_out:-failed}"
+        fi
+    fi
+else
+    fail "FontList.txt" "missing"
+fi
 
 ani_section "Selective features"
 probe_features() {

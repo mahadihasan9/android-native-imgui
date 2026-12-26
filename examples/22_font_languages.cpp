@@ -7,12 +7,13 @@
 #include "ani/font.h"
 #include "ani/ui.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
 static int s_language = 0;
 static char s_font_name[64] = "myfont";
-static std::string s_status = "Runtime names are not auto-embedded; use a file in AIDE or search paths.";
+static std::string s_status = "Runtime names resolve from FontList.txt and assets/fonts.";
 static ImFont *s_custom_font = nullptr;
 
 static const char *kLanguages[] = {
@@ -74,12 +75,19 @@ static ImFont *languageFont(int index) {
 void ui_main() {
     ani::font::init();
 
-    ImGui::SetNextWindowPos(ImVec2(60, 110), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(820, 660), ImGuiCond_FirstUseEver);
+    ImVec2 display = ImGui::GetIO().DisplaySize;
+    float width = std::max(280.0f, std::min(display.x - 24.0f, 860.0f));
+    float height = std::max(280.0f, std::min(display.y - 96.0f, 920.0f));
+    ImGui::SetNextWindowPos(ImVec2(std::max(8.0f, (display.x - width) * 0.5f), 64.0f),
+                            ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
     ImGui::Begin("Fonts and languages");
 
-    ImGui::TextDisabled("Literal ani::font::get(...) names are embedded per target in CMake.");
-    ImGui::TextDisabled("Built-in aliases map to Noto Sans, Bengali, Devanagari, Arabic, Urdu and CJK.");
+    ImGui::TextWrapped("CMake embeds literal ani::font::get(...) names; AIDE loads FontList.txt and "
+                       "assets/fonts/ from the project root at runtime.");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("Built-in aliases: latin, bangla, hindi, arabic, urdu, cjk, japanese, korean, chinese.");
+    ImGui::PopStyleColor();
 
     if (ImGui::BeginCombo("Language", kLanguages[s_language])) {
         for (int i = 0; i < 8; ++i) {
@@ -106,7 +114,7 @@ void ui_main() {
         ImGui::PopFont();
     } else {
         ImGui::Text("Font unavailable: %s", kLanguages[s_language]);
-        ImGui::TextDisabled("CMake embeds literal names from assets/fonts; AIDE needs runtime font files.");
+        ImGui::TextDisabled("Check FontList.txt and assets/fonts/ in the project root.");
     }
 
     ImGui::Separator();
@@ -129,7 +137,7 @@ void ui_main() {
 
     ImGui::Separator();
     ImGui::Text("Runtime font lookup");
-    ImGui::TextDisabled("Type a custom font name (base name or file) and load it at runtime.");
+    ImGui::TextWrapped("Type a font name from FontList.txt, a file name, or a path.");
     ImGui::InputText("Font name", s_font_name, sizeof(s_font_name));
     if (ImGui::Button("Load runtime font")) {
         s_custom_font = ani::font::get(s_font_name);
@@ -144,7 +152,7 @@ void ui_main() {
     ImGui::SameLine();
     if (ImGui::Button("Reset")) {
         s_custom_font = nullptr;
-        s_status = "Runtime names are not auto-embedded; use a file in AIDE or search paths.";
+        s_status = "Runtime names resolve from FontList.txt and assets/fonts.";
     }
     if (s_custom_font) {
         ImGui::PushFont(s_custom_font, 0.0f);

@@ -119,18 +119,22 @@ The AIDE choice creates a separate standalone project folder
 `jni/Application.mk`, built by ndk-build through `make aide` or `AIDE/build.sh`,
 or by opening `AIDE/jni/<name>` in the AIDE app.
 
-Add a custom font for `ani::font::get()` without editing build files:
+Add or manage a custom font for `ani::font::get()` without editing build files:
 
 ```sh
 make font-add path/to/MyFont.ttf                  # assets/fonts/myfont.ttf
 make font-add path/to/MyFont.ttf NAME=display     # assets/fonts/display.ttf
 make font-add path/to/MyFont.ttf NAME=display FORCE=1
+make font-rename display display2                 # rename file + FontList.txt entry
+make font-remove display2                         # drop entry + unused file
 ```
 
 The file is validated (`.ttf`, `.otf`, `.ttc` and header), copied into
-`assets/fonts/`, and becomes available as `ani::font::get("myfont")` (or the
+`assets/fonts/`, and registered in the root `FontList.txt`
+(`myfont = assets/fonts/myfont.ttf`) for `ani::font::get("myfont")` (or the
 `NAME=` value). CMake embeds only fonts referenced by literal `get("...")`
-calls; AIDE loads them from runtime search paths.
+calls; AIDE does not embed fonts and reads `FontList.txt` and `assets/fonts/`
+from the project root at runtime.
 
 CMake configures C++20; the AIDE/ndk-build module intentionally uses C++17
 (`-std=c++17`) for AIDE Plus compatibility. AIDE here means
@@ -1386,7 +1390,8 @@ recreation releases decoder and audio output resources.
 
 `ani/font.h` exposes a lazy font registry using six bundled Noto fonts in
 `assets/fonts/` (about 20 MB total, SIL OFL 1.1; license in
-`assets/fonts/OFL.txt`).
+`assets/fonts/OFL.txt`) and the root `FontList.txt` registry. CMake embeds only
+the fonts selected by literal calls; AIDE loads them at runtime.
 
 ```cpp
 #include "ani/font.h"
@@ -1399,7 +1404,7 @@ ImFont *get(const char *name);
 | Function | Arguments | Returns | Description |
 | --- | --- | --- | --- |
 | `ani::font::init()` | none | `bool` | Optional idempotent initialization; returns `false` only when no ImGui context exists. |
-| `ani::font::get(name)` | case-insensitive alias, file name, stem, or a path containing `/` | `ImFont*` or `nullptr` | Lazily adds and caches a font for the current ImGui context, or returns `nullptr` if unavailable. |
+| `ani::font::get(name)` | case-insensitive `FontList.txt` name, alias, file name/stem, or a path containing `/` | `ImFont*` or `nullptr` | Lazily adds and caches a font for the current ImGui context, or returns `nullptr` if unavailable. |
 
 Use the returned pointer with `ImGui::PushFont(f, 0.0f)` to keep the current
 font size (or pass an explicit size) and `ImGui::PopFont()` afterward. Fonts
@@ -1418,41 +1423,99 @@ reset when the surface/ImGui context is recreated.
 | `korean` | `NotoSansCJK-Regular.ttc` | 1 (KR) |
 | `chinese` | `NotoSansCJK-Regular.ttc` | 2 (SC) |
 
-Custom fonts under `assets/fonts/` are addressed by filename, file name with
-extension, or stem (`myfont`, `myfont.ttf`). A string containing `/` is treated
-as a direct runtime file path.
+**FontList.txt registry.** The project-root `FontList.txt` is the
+human-editable name-to-file registry:
+
+```text
+# name = path relative to the project root
+latin = assets/fonts/NotoSans-Regular.ttf
+bangla = assets/fonts/NotoSansBengali-Regular.ttf
+myfont = assets/fonts/myfont.ttf
+```
+
+Blank lines and lines starting with `#` are ignored; values may be quoted.
+`make font-add`, `make font-rename` and `make font-remove` update the registry
+and files together. Runtime lookup trims and lowercases the requested name and:
+
+- tries an embedded blob first in CMake builds (`ANI_HAS_EMBEDDED_FONTS`), then
+  falls back to runtime lookup;
+- opens names containing `/` directly when readable, otherwise resolves them
+  like a listed path;
+- resolves a `FontList.txt` value against the candidate roots: the compile-time
+  project root (`ANI_PROJECT_ROOT_PATH`), the current working directory, the
+  executable directory and up to eight ancestors, and `/data/local/tmp`.
+  Absolute paths are accepted; `assets/fonts/...` and `assets/font/...` are
+  interchangeable aliases, and a case-insensitive basename/stem match in those
+  font directories is used as a fallback;
+- matches built-in aliases, custom file names or stems (`myfont`,
+  `myfont.ttf`) case-insensitively in `assets/fonts/`, `assets/font/`,
+  `fonts/`, `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and
+  `/system/fonts`.
+
+**Readable sizing.** `src/ani/font.cpp` reads `head.unitsPerEm`,
+`hhea.ascender` and `hhea.descender` from the TTF/OTF/TTC blob (using the
+selected TTC face) before adding a font, both for embedded memory and runtime
+files. When the ascender-to-descender height exceeds 1.6 em, the loader sets
+`ImFontConfig::ExtraSizeScale` to `clamp(ratio / 1.15, 1.0, 2.5)`; near-Latin
+fonts, including the CJK faces, keep scale `1.0`. This makes tall-metric
+scripts such as Arabic and Urdu visually match Latin text instead of rendering
+small. `core/imgui/imgui_draw.cpp` applies `ExtraSizeScale` once when baking
+ascent/descent instead of multiplying it twice, and `src/ani/shaping.cpp` uses
+`max(size, baked->Ascent - baked->Descent)` as the line height when
+`ExtraSizeScale > 1` so shaped lines do not overlap. The base system font and
+default `ani::font::get()` size use
+`max(24, 30 * clamp(min(display.x, display.y) / 1080, 0.55, 4.0))`, giving a
+readable 24 px minimum on a 720x1612 phone.
 
 **CMake embedding.** The `font` feature is selected when the target source or
 its local includes `ani/font.h` (directly or through `ani/ani.h`). Including it
 compiles the font runtime layer, shaping code, HarfBuzz and bidi; targets that
 omit the header compile no font code, HarfBuzz or bidi. Once selected, CMake
 scans the target source and its local includes for literal
-`ani::font::get("name")` calls and embeds only the needed font files. Aliases
-that map to the same file share one blob; a target with no literal calls
-(for example only dynamic `get(name)` calls) embeds no font files. The
-generated registry and assembly blob are
-`build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
-`build/<abi>/examples-build/generated/`). Files larger than
-`ANI_FONT_MAX_BYTES` (default 32 MiB) are skipped with a warning; dynamic names
-are not detected and can still be loaded at runtime.
+`ani::font::get("name")` calls and embeds only the needed font files.
+`scripts/font_map.py` resolves each name through `FontList.txt` first, then
+through the built-in alias table and `assets/fonts/`. Aliases that map to the
+same file share one blob; a target with no literal calls (for example only
+dynamic `get(name)` calls) embeds no font files. The generated registry and
+assembly blob are `build/<abi>/generated/fonts_<target>.{cpp,S}` (examples use
+`build/<abi>/examples-build/generated/`). `FontList.txt` and the font files are
+build dependencies, so registry or file changes re-embed affected names on the
+next build. Files larger than `ANI_FONT_MAX_BYTES` (default 32 MiB) are skipped
+with a warning; dynamic names are not detected and can still be loaded at
+runtime.
 
 **AIDE runtime files.** AIDE/ndk-build does not embed fonts
-(`ANI_HAS_EMBEDDED_FONTS` stays undefined). Including `ani/font.h` (directly or
-through `ani/ani.h`) selects the `font` feature and compiles and links
-`src/ani/font.cpp`, `src/ani/shaping.cpp`, HarfBuzz and bidi. `get()` searches
-`assets/fonts` and `fonts` under the working directory, the executable
-directory and its `assets/fonts`/`fonts` subfolders,
-`/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`. Push `assets/fonts/` to one of
-those locations or run from a directory containing it. Missing lookups log
-`font: not found: <name>` and return `nullptr`; successful loads log
-`font: <name> embedded (...)` or `font: <name> file <path> (face N)`.
+(`ANI_HAS_EMBEDDED_FONTS` stays undefined and no font blob is generated).
+Including `ani/font.h` (directly or through `ani/ani.h`) selects the `font`
+feature and compiles and links `src/ani/font.cpp`, `src/ani/shaping.cpp`,
+HarfBuzz and bidi. Both CMake (`${ANI_ROOT}`) and AIDE (`$(PROJECT_ROOT)`) pass
+the project root as `-DANI_PROJECT_ROOT_PATH=...`, so an AIDE binary finds the
+project's `FontList.txt` and `assets/fonts/` at runtime even when started from
+another directory. If the project is moved or only the binary is copied, push
+`FontList.txt` and `assets/fonts/` or run from a directory that contains them:
 
-**Adding a file.** Run `make font-add path/to/MyFont.ttf` (optional `NAME=`,
-`FORCE=1`). It validates `.ttf`/`.otf`/`.ttc` and the font header, lowercases
-the destination name, rejects reserved alias names, copies the file into
-`assets/fonts/`, and refuses to overwrite without `FORCE=1`. Example 22
-(`examples/22_font_languages.cpp`) demonstrates the built-in aliases, language
-selection, and loading a runtime font by name.
+```sh
+adb push FontList.txt /data/local/tmp/
+adb push assets/fonts /data/local/tmp/assets/
+```
+
+The runtime reads `FontList.txt` once per process (reset on surface
+recreation), so after `make font-add`, `make font-rename` or `make font-remove`
+AIDE builds see the change after a restart or surface recreation without a
+rebuild. Missing lookups log `font: not found: <name>` and return `nullptr`;
+successful loads log `font: <name> embedded (...)` or
+`font: <name> file <path> (face N)`.
+
+**Adding, renaming and removing fonts.** Run `make font-add path/to/MyFont.ttf`
+(optional `NAME=`, `FORCE=1`). It validates `.ttf`/`.otf`/`.ttc` and the font
+header, lowercases the destination name, rejects reserved alias names, copies
+the file into `assets/fonts/`, updates `FontList.txt`, and refuses to overwrite
+without `FORCE=1`. `make font-rename OLD NEW` (or `OLD NAME=NEW`) moves a
+custom font file and rewrites its registry entry (the old name stops working);
+`make font-remove NAME` removes the entry and deletes the file only when no
+other entry references it. Built-in Noto aliases and files are refused by all
+three commands. Example 22 (`examples/22_font_languages.cpp`) demonstrates the
+built-in aliases, language selection, and loading a runtime font by name.
 
 > [!IMPORTANT]
 > The `font` feature bundles HarfBuzz 15.2.0 and the MIT `bidi` library and
@@ -1831,9 +1894,9 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scan, field read/write, method invocation and managed values | `unityscan::Scanner`, `findClass`, `findObjects`, `readValue`, `write`, `findMethod`, `invoke`, `invokeVoid`, `unbox`, `newString`, `newArray`, `readString`, `readArray`, `getStaticField`, `resolveIcall` |
 | 22 | `22_font_languages.cpp` | bundled language fonts, alias switching and runtime font lookup | `ani::font::init`, `ani::font::get`, `PushFont(font, 0.0f)`, `PopFont` |
 
-Screenshots of the first 18 examples are in the main
-[README](README.md#screenshots); each example also has an AIDE project under
-`AIDE/jni/example/`.
+Screenshots of examples 01–20 and 22 are in the main
+[README](README.md#screenshots) (example 21 needs a live Unity IL2CPP game);
+each example also has an AIDE project under `AIDE/jni/example/`.
 
 ### 1–5: basic widgets
 
@@ -1992,16 +2055,20 @@ Root and ptrace access to the target process are required.
 
 ### 22: fonts and languages
 
-`22_font_languages.cpp` is a minimal `ani/font.h` demo. Pick a language alias
-(`latin`, `bangla`, `hindi`, `arabic`, `urdu`, `chinese`, `japanese` or
-`korean`) and it calls the matching literal `ani::font::get()` name, then draws
-a sample with `PushFont(font, 0.0f)`/`PopFont()`. CMake embeds only those
-literal aliases (all six Noto files for this example); AIDE loads them from
-runtime search paths, so push `assets/fonts/` to the device or run from a
-folder containing it. A second field accepts a custom font name and loads it
-at runtime; dynamic names are not auto-embedded in CMake. The window also
-shows shaped Bangla, Hindi, Arabic and Urdu samples alongside a mixed
-right-to-left/number preview using the bundled HarfBuzz/bidi layout hooks.
+`22_font_languages.cpp` is a minimal `ani/font.h` demo with a responsive
+window sized to the display. Pick a language alias (`latin`, `bangla`, `hindi`,
+`arabic`, `urdu`, `chinese`, `japanese` or `korean`) and it calls the matching
+literal `ani::font::get()` name, then draws a sample with
+`PushFont(font, 0.0f)`/`PopFont()`. CMake embeds only those literal aliases
+(all six Noto files for this example), resolved through `FontList.txt`; AIDE
+does not embed fonts and reads `FontList.txt` plus `assets/fonts/` from the
+project root compiled in via `ANI_PROJECT_ROOT_PATH`, falling back to runtime
+search paths if the project was moved. A second field accepts a custom font
+name from `FontList.txt`, a file name or a path and loads it at runtime;
+dynamic names are not auto-embedded in CMake. The window also shows shaped
+Bangla, Hindi, Arabic and Urdu samples alongside a mixed right-to-left/number
+preview using the bundled HarfBuzz/bidi layout hooks; Arabic and Urdu use the
+metric-based visual scale so their text is readable at the same size as Latin.
 
 ---
 
@@ -2519,8 +2586,10 @@ make aide
 | `make add-file` | create a new workspace file or AIDE project interactively |
 | `make add-file KIND=workspace NAME=x` | create `workspace/x.cpp` without prompting |
 | `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/jni/` project with `x.cpp`, `Android.mk`, `Application.mk` without prompting |
-| `make font-add path/myfont.ttf` | validate and copy a font into `assets/fonts/` (`NAME=` overrides the stem) |
-| `make font-add path/myfont.ttf FORCE=1` | replace an existing font file with the same name |
+| `make font-add path/myfont.ttf` | validate and copy a font into `assets/fonts/` and add it to `FontList.txt` (`NAME=` overrides the stem) |
+| `make font-add path/myfont.ttf FORCE=1` | replace an existing font file/name in `assets/fonts/` and `FontList.txt` |
+| `make font-rename OLD NEW` | rename a custom font file and update its `FontList.txt` entry |
+| `make font-remove NAME` | remove a custom font from `FontList.txt` and delete its file when unused |
 | `make allcpu` | workspace binaries for all four ABIs |
 | `make ABI=x86_64` | skip the ABI prompt and select a different ABI |
 | `make JOBS=2` | limit parallel jobs |
@@ -2613,8 +2682,8 @@ sets `-std=c++17`.
 | `DEVICE` | auto | adb serial for `make push`/`make run` |
 | `BINARY` | auto | binary number or name for `make push`/`make run` |
 | `KIND` | prompt | `workspace` or `aide` for `make add-file` |
-| `NAME` | prompt | source file name (without `.cpp`) for `make add-file`, or font destination name for `make font-add` |
-| `FORCE` | `0` | set to `1` to overwrite an existing file in `make font-add` |
+| `NAME` | prompt | source file name (without `.cpp`) for `make add-file`; destination name for `make font-add`, optionally `make font-rename` and `make font-remove` |
+| `FORCE` | `0` | set to `1` to overwrite an existing font file or registry name in `make font-add` |
 | `NDK` | auto | NDK path override for Make |
 | `CMAKE_FLAGS` | empty | extra flags passed to CMake configure (for example `-DANI_FONT_MAX_BYTES=67108864`) |
 | `ANDROID_ABI` | `arm64-v8a` | CMake ABI cache variable (set from `ABI` by Make) |
@@ -2756,15 +2825,23 @@ service or a detached `nohup` process.
 - CMake embeds only literal `ani::font::get("name")` calls found in the target
   source and its local includes. `get(variable)` is not detected; use a literal
   name or supply a runtime font file/search path.
-- Add custom fonts with `make font-add path/font.ttf` (files go to
-  `assets/fonts/`) and rebuild. Files larger than `ANI_FONT_MAX_BYTES` (default
-  32 MiB) are skipped with a warning; raise it with
+- Add custom fonts with `make font-add path/font.ttf` (validated, copied to
+  `assets/fonts/`, and added to `FontList.txt`) and rebuild. Rename or remove
+  them with `make font-rename OLD NEW` / `make font-remove NAME`; built-in Noto
+  aliases and files are protected. Files larger than `ANI_FONT_MAX_BYTES`
+  (default 32 MiB) are skipped with a warning; raise it with
   `CMAKE_FLAGS="-DANI_FONT_MAX_BYTES=67108864"`.
-- AIDE and runtime lookups search `assets/fonts` and `fonts` in the working
-  directory, the executable directory and its subfolders,
-  `/data/local/tmp/assets/fonts`, `/data/local/tmp/fonts` and `/system/fonts`.
-  Push `assets/fonts/` to `/data/local/tmp/assets/` or run from a folder that
-  contains it, and check logcat for `font: not found: <name>`.
+- AIDE and runtime lookups read `FontList.txt` and resolve files from the
+  project root compiled in via `ANI_PROJECT_ROOT_PATH`, then the working
+  directory, the executable directory and its ancestors, `/data/local/tmp`,
+  `assets/fonts`/`assets/font`/`fonts` subfolders, `/data/local/tmp/assets/fonts`,
+  `/data/local/tmp/fonts` and `/system/fonts`. Push `FontList.txt` and
+  `assets/fonts/` to `/data/local/tmp/` (`/data/local/tmp/assets/` for fonts)
+  or run from a project folder, and check logcat for `font: not found: <name>`.
+- If Arabic or Urdu text looks small or lines overlap, confirm the font goes
+  through `ani::font::get()` (the metric-based `ExtraSizeScale` is applied by
+  the runtime loader) and that the target rebuilds after `FontList.txt` or
+  `core/imgui/imgui_draw.cpp`/`src/ani/shaping.cpp` changes.
 - Shaping covers Bangla, Hindi, Arabic and Urdu conjuncts, marks, ligatures
   and bidi order in ImGui text widgets; each alias still loads a single Noto
   file, so scripts missing from that file fall back instead of merging, and
@@ -2813,12 +2890,13 @@ android-native-imgui/
   README.md                   visual overview and quick reference
   docs.md                     this guide
   note.md                     developer / AI-agent hand-off notes
+  FontList.txt                font name -> assets/fonts/<file> registry (name = path)
   docs/                       preview images and example screenshots
   assets/
     images/                   embedded PNG/JPG samples
     videos/                   embedded MP4 samples
     audio/                    embedded MP3 samples
-    fonts/                    Noto TTF/TTC fonts + OFL.txt (selective CMake embed, runtime in AIDE)
+    fonts/                    Noto TTF/TTC fonts + OFL.txt (listed in root FontList.txt; selective CMake embed, runtime in AIDE)
     certs/ca-bundle.pem       embedded Mozilla CA bundle
   cmake/
     embed_images.cmake        assets/images -> embedded_images.cpp
@@ -2851,7 +2929,7 @@ android-native-imgui/
       net.cpp                 HTTP/1.1 + mbedTLS HTTPS client
       memory.cpp              KittyMemoryEx initialization and helpers
       terminal.cpp            non-blocking stdin/stdout helpers
-      font.cpp                lazy ani::font::get() registry, aliases, embedded/runtime lookup
+      font.cpp                lazy ani::font::get() registry, FontList runtime lookup, metric-based sizing
       log.cpp                 LOGI/LOGW/LOGE/LOGD
       internal.h              engine-private declarations
   core/
@@ -2882,15 +2960,18 @@ android-native-imgui/
     jni/Android.mk            wrapper that builds workspace/main.cpp in AIDE
     jni/Application.mk        wrapper for the workspace AIDE project
   examples/                   22 standalone examples
-  docs/screenshots/           one screenshot per example for the README
+  docs/screenshots/           real device screenshots for the README (01-20, 22)
   scripts/
     colors.sh                 shared terminal banner, color and status helpers
     find_ndk.sh               NDK detection
     menu.sh                   interactive CMake menu
     aide_menu.sh              interactive AIDE/ndk-build menu
     add_file.sh               creates a workspace file or AIDE project folder
-    add_font.sh               validates and copies a font into assets/fonts/
-    font_map.py               built-in font aliases and font name resolution
+    font_list.sh              POSIX helpers for reading/editing FontList.txt
+    add_font.sh               validates, copies a font into assets/fonts/ and registers it
+    rename_font.sh            renames a custom font file and FontList.txt entry
+    remove_font.sh            removes a custom font entry and unused file
+    font_map.py               FontList/built-in alias resolver for CMake embedding
     select_fonts.py           scans local includes for literal ani::font::get() names
     embed_fonts.py            generates per-target font registry + .incbin blob
     push_run.sh               target/device selection, auto-build, push and run

@@ -69,7 +69,6 @@ void ui_main() {
             s_player->show(false);
         }
     }
-    ImGui::SameLine();
     if (ImGui::Button("Audio on")) {
         if (s_player) {
             s_player->audioOn();

@@ -433,6 +433,7 @@ function(ani_add_embedded_fonts out_var target source)
         DEPENDS
             "${ANI_ROOT}/scripts/embed_fonts.py"
             "${ANI_ROOT}/scripts/font_map.py"
+            "${ANI_ROOT}/FontList.txt"
             ${ANI_FONT_FILES}
             "${source}"
             "${ANI_ROOT}/src/entry.cpp"

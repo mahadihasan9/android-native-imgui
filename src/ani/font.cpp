@@ -52,7 +52,7 @@ static bool s_font_list_loaded = false;
 static ImGuiContext *s_context = nullptr;
 static bool s_initialized = false;
 
-static const float kReferenceHheaRatio = 1.362f;
+static const float kReferenceHheaRatio = 1.15f;
 static const float kScaleThreshold = 1.6f;
 
 static std::string lowerText(const std::string &value) {
@@ -93,7 +93,7 @@ static float defaultFontSize() {
     ImVec2 size = ImGui::GetIO().DisplaySize;
     float edge = std::min(size.x, size.y);
     float scale = std::clamp(edge / 1080.0f, 0.55f, 4.0f);
-    return std::max(18.0f, 28.0f * scale);
+    return std::max(24.0f, 30.0f * scale);
 }
 
 static const Alias *findAlias(const std::string &name) {

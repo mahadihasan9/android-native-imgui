@@ -88,7 +88,7 @@ void initFonts() {
     io.Fonts->Clear();
 
     float scale = uiScale();
-    float font_size = std::max(18.0f, 28.0f * scale);
+    float font_size = std::max(24.0f, 30.0f * scale);
 
     ImFontConfig config;
     config.OversampleH = 2;
