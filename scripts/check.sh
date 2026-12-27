@@ -489,6 +489,7 @@ if command -v make >/dev/null 2>&1; then
     check_aide_module "AIDE canonical" "$ROOT/AIDE/jni/Android.mk"
     check_aide_module "AIDE workspace" "$ROOT/workspace/jni/Android.mk"
     check_aide_module "AIDE Sniper 3D" "$ROOT/example-mode-menu/sniper_3d/jni/Android.mk"
+    check_aide_module "AIDE Battle Royale" "$ROOT/example-mode-menu/battle_royale_offline/jni/Android.mk"
     for file in "$ROOT"/AIDE/jni/example/*/jni/Android.mk; do
         [ -f "$file" ] || continue
         name="$(basename "$(dirname "$(dirname "$file")")")"

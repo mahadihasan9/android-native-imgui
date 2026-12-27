@@ -524,6 +524,13 @@ if(ANI_BUILD_EXAMPLES)
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
         )
     endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/battle_royale_offline/jni/main.cpp")
+        ani_add_ui_executable(example_battle_royale_esp
+            "${CMAKE_CURRENT_SOURCE_DIR}/example-mode-menu/battle_royale_offline/jni/main.cpp")
+        set_target_properties(example_battle_royale_esp PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
+        )
+    endif()
     message(STATUS "Examples: ${CMAKE_BINARY_DIR}/examples")
 endif()
 

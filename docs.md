@@ -154,7 +154,7 @@ make run ABI=arm64-v8a
 ```
 
 `make push` first shows a file menu like `make`: workspaces, examples and the
-standalone Sniper 3D mode-menu target. Pick the file first; if it has not been
+standalone Sniper 3D and Battle Royale mode-menu targets. Pick the file first; if it has not been
 built yet it is built automatically with CMake. Then it checks adb, lists
 connected devices with their name, Android version, ABI and serial, and asks
 you to pick a device when several are attached. `make run` does the same, then
@@ -2656,7 +2656,7 @@ build/aide/<abi>/examples/<name>/libs/<abi>/              make aide example outp
 ```
 
 `make push` and `make run` show a file menu first, including workspace files,
-examples and the Sniper 3D mode-menu target. AIDE targets are not included;
+examples and the standalone Sniper 3D and Battle Royale mode-menu targets. AIDE targets are not included;
 build them with `make aide` or `AIDE/build.sh`. The selected target is built
 automatically if its binary does not exist yet.
 

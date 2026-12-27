@@ -137,8 +137,8 @@ make push ABI=arm64-v8a
 ```
 
 `make push` first shows a file list just like `make` (workspaces, examples
-and the standalone Sniper 3D mode-menu target), builds the selected
-target automatically if it is not built yet, then checks adb, lists connected
+and the standalone Sniper 3D and Battle Royale mode-menu targets), builds the
+selected target automatically if it is not built yet, then checks adb, lists connected
 devices with their name, Android version and ABI and prompts when more than one
 device is attached. It copies the selected binary to `/data/local/tmp/` and sets
 mode `755`.
@@ -468,7 +468,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 22 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md)):
+`examples/` holds 22 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -495,6 +495,7 @@ with the same Exit button already included.
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write, method invocation and managed value reads with `unityscan::Scanner` |
 | 22 | `22_font_languages.cpp` | built-in language fonts via `ani::font::get()`, alias switching and runtime font name lookup |
 | 23 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
+| 24 | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -1654,7 +1655,7 @@ project folders are complete AIDE projects like the examples: open
 `AIDE/jni/<name>` in the AIDE app to build only its `jni/<name>.cpp`, writing
 `AIDE/jni/<name>/obj/` and `AIDE/jni/<name>/libs/<abi>/android-native-imgui`.
 AIDE targets are not listed in the `make run` and `make push` file menu, which
-only lists CMake workspaces, examples and the Sniper 3D mode-menu target. Build
+only lists CMake workspaces, examples and the standalone Sniper 3D and Battle Royale mode-menu targets. Build
 AIDE targets with `make aide` or `AIDE/build.sh`, then push the binary manually
 if needed. With no terminal, `make aide` selects item 1 (AIDE main);
 `make aide ITEM=0` builds every AIDE project.

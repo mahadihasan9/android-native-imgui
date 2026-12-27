@@ -128,7 +128,7 @@ These behaviors are implemented and verified in the current tree:
 - `make aide` shows a menu with AIDE main, every added AIDE project, and all 22
   synced AIDE examples; `ITEM=n` or `ITEM=0` works non-interactively.
 - `make push` and `make run` first show the file menu (workspace files,
-  examples and the Sniper 3D mode-menu target; AIDE targets are intentionally
+  examples and the standalone mode-menu targets; AIDE targets are intentionally
   not listed), auto-build the selected target if its binary is missing, then
   select a device, push to `/data/local/tmp/<key>`, `chmod 755` and (for `run`)
   launch with `su -c`.
@@ -352,7 +352,7 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
 - `make main` builds `android-native-imgui` and
   `android-native-imgui-tmp` (plus any added workspace files).
 - `make push` / `make run` first show a file menu like `make` (workspace,
-  examples and the Sniper 3D mode-menu target; AIDE targets are not listed),
+  examples and the standalone mode-menu targets; AIDE targets are not listed),
   build the selected target if it is not built yet, then select an adb device,
   push to `/data/local/tmp/<key>` and `chmod 755`; `make run` launches with
   `su -c`. Tested with workspace, example and Sniper 3D targets, including
@@ -841,8 +841,9 @@ project and every example. With no terminal, `make aide` selects item 1.
 
 1. Builds a file list in this order: workspace files (main = `android-native-imgui`,
    tmp = `android-native-imgui-tmp`, extras = `android-native-imgui-<stem>`),
-   CMake examples (`example_<stem>`), and the standalone Sniper 3D mode-menu
-   target (`example_esp_example`). AIDE targets are not included. Missing
+   CMake examples (`example_<stem>`), and the standalone Sniper 3D and Battle
+   Royale mode-menu targets (`example_esp_example`, `example_battle_royale_esp`).
+   AIDE targets are not included. Missing
    binaries are marked `[not built]`.
 2. Selects a target first: interactive number prompt, or `BINARY=` as a number,
    key, relative path or friendly alias (`main`/`tmp`, `example:<name>`, plus
@@ -863,8 +864,8 @@ project and every example. With no terminal, `make aide` selects item 1.
 
 Device/table labels in the selectors: workspace entries use
 `Workspace 1 - Toggle + notify design` / `Workspace 2 - tmp.cpp (pure ImGui
-scratch)` / `Workspace - <stem>`, examples `Example <stem>`, and the Sniper 3D
-mode-menu `Example - Sniper 3D mode-menu`.
+scratch)` / `Workspace - <stem>`, examples `Example <stem>`, and the standalone
+mode-menus `Example - Sniper 3D mode-menu` and `Example - Battle Royale ESP`.
 
 ### 4.3 Output layout
 

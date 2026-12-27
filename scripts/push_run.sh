@@ -162,6 +162,10 @@ if [ -f "$ROOT/example-mode-menu/sniper_3d/jni/main.cpp" ]; then
     add_target "example_esp_example" "Example - Sniper 3D mode-menu" \
         "$BUILD_ABS/examples/example_esp_example" "example_esp_example"
 fi
+if [ -f "$ROOT/example-mode-menu/battle_royale_offline/jni/main.cpp" ]; then
+    add_target "example_battle_royale_esp" "Example - Battle Royale ESP" \
+        "$BUILD_ABS/examples/example_battle_royale_esp" "example_battle_royale_esp"
+fi
 
 count=${#bin_keys[@]}
 

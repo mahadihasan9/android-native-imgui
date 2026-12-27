@@ -57,6 +57,10 @@ if [ -f "$ROOT/example-mode-menu/sniper_3d/jni/main.cpp" ]; then
     names+=("Example 19 - Sniper 3D ESP + aimbot (AIDE project)")
     targets+=("example_esp_example")
 fi
+if [ -f "$ROOT/example-mode-menu/battle_royale_offline/jni/main.cpp" ]; then
+    names+=("Example - Battle Royale ESP (AIDE project)")
+    targets+=("example_battle_royale_esp")
+fi
 
 count=${#names[@]}
 NDK="${ANDROID_NDK_HOME:-}"
