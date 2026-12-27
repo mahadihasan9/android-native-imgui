@@ -969,7 +969,8 @@ provides `findClass()`, `findObjects()`, `findObject()`, `read<T>()`,
 invocation and value APIs: `findMethod()` (by argument count or parameter type
 names), `invoke<T>()`/`invoke()`/`invokeVoid()`, `unbox<T>()`, `resolveIcall()`,
 `allocRemote()`/`freeRemote()`, `makeValueArg<T>()`, `newString()`,
-`newArray()`, `readString()`, `readArray<T>()` and `getStaticField<T>()`.
+`newArray()`, `readString()`, `readArray<T>()`, `readList<T>()`,
+`readListSize()`, `isValidList()`, `isAliveObject()` and `getStaticField<T>()`.
 Invocation calls target `libil2cpp.so` functions (`il2cpp_runtime_invoke`,
 `il2cpp_object_unbox`, `il2cpp_class_get_method_from_name`,
 `il2cpp_resolve_icall`, string/array/field helpers) through cached symbols and
@@ -1706,8 +1707,9 @@ per-example build steps and troubleshooting are covered in
 
 `.github/workflows/build.yaml` runs on every push, pull request and manual
 dispatch. It downloads NDK r28c, builds all four ABIs with `make allcpu JOBS=4`,
-validates both workspaces and all 22 examples for arm64, and uploads one
-artifact:
+validates both workspaces, all 22 examples and the `example-mode-menu` projects
+for arm64, builds every AIDE project/example with `make aide ITEM=0`, and
+uploads one artifact:
 
 ```text
 android-native-imgui-all-abis

@@ -627,6 +627,9 @@ void ui_main() {
         ImGui::TextDisabled("str = scanner.newString(text); scanner.readString(str)");
         ImGui::TextDisabled("arr = scanner.newArray(elementKlass, length)");
         ImGui::TextDisabled("values = scanner.readArray<int32_t>(array)");
+        ImGui::TextDisabled("alive = scanner.isAliveObject(obj) // m_CachedPtr != 0");
+        ImGui::TextDisabled("items = scanner.readList<uintptr_t>(list); size = scanner.readListSize(list)");
+        ImGui::TextDisabled("ok = scanner.isValidList(list) // readable, size <= 512");
         ImGui::TextDisabled("address = scanner.resolveIcall(name)");
         ImGui::TextDisabled("static address = classInfo.staticFields + offset");
         ImGui::TextDisabled("instance address = object + offset");

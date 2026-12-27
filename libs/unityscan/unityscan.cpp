@@ -187,6 +187,48 @@ bool Scanner::readableAddr(uintptr_t address) const {
     return map && map->readable;
 }
 
+bool Scanner::isAliveObject(uintptr_t obj) const {
+    if (!obj || !readableAddr(obj)) return false;
+    if (obj > std::numeric_limits<uintptr_t>::max() - kObjectCachedPtrOffset)
+        return false;
+    const uintptr_t cachedPtrAddr = obj + kObjectCachedPtrOffset;
+    if (!readableAddr(cachedPtrAddr)) return false;
+    uintptr_t cachedPtr = 0;
+    if (!readBytes(cachedPtrAddr, &cachedPtr, sizeof(cachedPtr))) return false;
+    return cachedPtr != 0;
+}
+
+int Scanner::readListSize(uintptr_t listObj, int fallback) const {
+    if (!listObj || !readableAddr(listObj)) return fallback;
+    if (listObj > std::numeric_limits<uintptr_t>::max() - kListSizeOffset)
+        return fallback;
+    if (!readableAddr(listObj + kListSizeOffset)) return fallback;
+    int32_t size = fallback;
+    if (!readBytes(listObj + kListSizeOffset, &size, sizeof(size)))
+        return fallback;
+    return size;
+}
+
+bool Scanner::isValidList(uintptr_t listObj) const {
+    if (!listObj || !readableAddr(listObj)) return false;
+    if (listObj > std::numeric_limits<uintptr_t>::max() - kListSizeOffset)
+        return false;
+    uintptr_t items = 0;
+    int32_t size = -1;
+    if (!readBytes(listObj + kListItemsOffset, &items, sizeof(items)) ||
+        !readBytes(listObj + kListSizeOffset, &size, sizeof(size)))
+        return false;
+    if (size < 0 || size > kMaxValidListLength) return false;
+    if (size > 0) {
+        if (!items || !readableAddr(items)) return false;
+        if (items >
+            std::numeric_limits<uintptr_t>::max() - kListArrayDataOffset)
+            return false;
+        if (!readableAddr(items + kListArrayDataOffset)) return false;
+    }
+    return true;
+}
+
 bool Scanner::readCString(uintptr_t address, std::string &value) const {
     value.clear();
     if (!address) return false;

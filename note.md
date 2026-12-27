@@ -952,11 +952,14 @@ CMake compiles C++20 (`CMAKE_CXX_STANDARD 20`, extensions off). AIDE
 2. installs NDK r28c with `nttld/setup-ndk@v1` and exports
    `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` from the action's `ndk-path` output,
 3. runs `make check` and `make allcpu JOBS=4`,
-4. runs `make all ABI=arm64-v8a JOBS=4` to build every workspace and example,
-5. copies the four workspace binaries to `dist/android-native-imgui-<abi>` and
+4. runs `make all ABI=arm64-v8a JOBS=4` to build every workspace, example and
+   `example-mode-menu` project,
+5. runs `make aide ITEM=0 ABI=arm64-v8a JOBS=4` to build every AIDE project
+   and AIDE example,
+6. copies the four workspace binaries to `dist/android-native-imgui-<abi>` and
    uploads them as the `android-native-imgui-all-abis` artifact
    (`if-no-files-found: error`),
-6. on a tag, attaches the same files to the GitHub release.
+7. on a tag, attaches the same files to the GitHub release.
 
 The workflow uses the committed prebuilt Keystone archives, so it does not
 compile LLVM and finishes quickly. To use a different NDK, edit `ndk-version` in
@@ -1263,6 +1266,10 @@ class Scanner {
   bool invokeVoid(uintptr_t method, uintptr_t obj) const;
   template <class T> bool unbox(uintptr_t object, T &result) const;
   template <class T> std::vector<T> readArray(uintptr_t array) const;
+  bool isAliveObject(uintptr_t obj) const;
+  template <class T> std::vector<T> readList(uintptr_t listObj) const;
+  int readListSize(uintptr_t listObj, int fallback = -1) const;
+  bool isValidList(uintptr_t listObj) const;
   std::string readString(uintptr_t string) const;
   template <class T> bool getStaticField(uintptr_t klass,
       const std::string &fieldName, T &result) const;
@@ -1320,8 +1327,14 @@ exceptions or unexpected null results; `invokeVoid` ignores the result.
 `unbox` uses `il2cpp_object_unbox` with a `+0x10`/`+0x08` object-data fallback.
 `readArray<T>` uses pointer-size-aware length/data offsets (`+0x18`/`+0x20` on
 64-bit, `+0x0C`/`+0x10` on 32-bit) and rejects lengths `<= 0` or `> 100000`;
-`readString` uses `+0x10`/`+0x14` (`+0x08`/`+0x0C` on 32-bit), rejects
-`<= 0` or `> 4096`, and maps non-ASCII UTF-16 code units to `'?'`.
+`isAliveObject` checks `UnityEngine.Object`'s `m_CachedPtr` at `+0x10`/`+0x08`
+(64/32-bit); `readList<T>` reads `List<T>._items` at `+0x10`/+0x08 and `_size`
+at `+0x18`/+0x0C (64/32-bit), returns `_size` elements from the backing array
+data at `+0x20`/+0x10, and rejects invalid pointers or sizes `<= 0`/`> 100000`;
+`readListSize` returns `_size` or its fallback; `isValidList` accepts a
+readable list with `0 <= _size <= 512` and a readable backing array when
+non-empty; `readString` uses `+0x10`/`+0x14` (`+0x08`/`+0x0C` on 32-bit),
+rejects `<= 0` or `> 4096`, and maps non-ASCII UTF-16 code units to `'?'`.
 `getStaticField` resolves a field by name and calls
 `il2cpp_field_static_get_value`; managed string fields are read via
 `readString`. Native argument memory (`makeValueArg`/`allocRemote`) should be

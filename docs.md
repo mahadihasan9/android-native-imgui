@@ -1034,6 +1034,10 @@ second on large games, so run them on a button or a timer, not every frame.
 | `invokeVoid(method, obj, args = {})` | invoke and ignore the result; exceptions still return `false` |
 | `unbox<T>(object, result)` | read a trivially copyable value from a boxed object |
 | `readArray<T>(array)` | read an `Il2CppArray` length and contiguous element data |
+| `isAliveObject(obj)` | true when a managed `UnityEngine.Object` has a non-null `m_CachedPtr` (`+0x10` on 64-bit, `+0x08` on 32-bit) |
+| `readList<T>(listObj)` | read a `System.Collections.Generic.List<T>` using `_size` (pointer-size-aware `_items`/`_size`/array data offsets) |
+| `readListSize(listObj, fallback = -1)` | read only `List<T>._size`; returns `fallback` on an invalid list pointer |
+| `isValidList(listObj)` | true when a readable List has `0 <= _size <= 512` and a readable backing array when non-empty |
 | `readString(string)` | read an `Il2CppString` as ASCII with non-ASCII UTF-16 units mapped to `'?'` |
 | `getStaticField<T>(klass, name, result)` | read a static field by name; `T = std::string` reads a managed string field |
 | `getStaticField<T>(klass, name)` | value-returning static field helper |
@@ -1080,6 +1084,29 @@ Argument rules for `invoke(method, obj, args, result)` match
   `+0x20`/`+0x10` for 64/32-bit; rejects `length <= 0` or `> 100000`), and
   **`readString`** (length at `+0x10`/`+0x08`, UTF-16 chars at `+0x14`/`+0x0C`;
   rejects `<= 0` or `> 4096`, maps non-ASCII to `'?'`).
+- **`readList<T>`** reads a `System.Collections.Generic.List<T>` through its
+  `_items` pointer at `+0x10`/`+0x08` and `_size` at `+0x18`/`+0x0C`
+  (64/32-bit), then reads `_size` elements from the backing array's data at
+  `+0x20`/`+0x10`. It respects `_size` instead of capacity, returns an empty
+  vector for invalid addresses or sizes `<= 0`/`> 100000`, and requires a
+  trivially copyable `T`. **`readListSize`** reads only `_size` (with a
+  configurable fallback), and **`isValidList`** validates a readable list with
+  `0 <= _size <= 512` plus a readable backing array when non-empty.
+  **`isAliveObject`** returns true when a managed `UnityEngine.Object` has a
+  non-null `m_CachedPtr` at `+0x10`/`+0x08` (64/32-bit), so destroyed Unity
+  objects can be skipped safely before reading fields.
+
+```cpp
+uintptr_t list = scanner.read<uintptr_t>(registry + 0x28, 0);
+if (scanner.isValidList(list)) {
+    std::vector<uintptr_t> items = scanner.readList<uintptr_t>(list);
+    int size = scanner.readListSize(list);
+    for (uintptr_t obj : items) {
+        if (!scanner.isAliveObject(obj)) continue;
+        // read fields from the live object
+    }
+}
+```
 
 ```cpp
 // Static value/string return and overload resolution
@@ -2694,9 +2721,11 @@ sets `-std=c++17`.
 ### GitHub Actions
 
 `.github/workflows/build.yaml` installs NDK r28c, builds all four ABIs with
-`make allcpu JOBS=4`, builds both workspaces and all examples for arm64 for
-validation, and uploads the `android-native-imgui-all-abis` artifact. A tag push
-also attaches the four binaries to the release.
+`make allcpu JOBS=4`, builds both workspaces, all examples and every
+`example-mode-menu` project for arm64, builds all AIDE projects/examples with
+`make aide ITEM=0 ABI=arm64-v8a JOBS=4`, and uploads the
+`android-native-imgui-all-abis` artifact. A tag push also attaches the four
+binaries to the release.
 
 ---
 

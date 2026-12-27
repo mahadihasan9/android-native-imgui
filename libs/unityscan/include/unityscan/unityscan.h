@@ -188,6 +188,60 @@ public:
         return result;
     }
 
+    // True when a managed UnityEngine.Object (Component, Transform, GameObject,
+    // Behaviour, etc.) still has a non-null native m_CachedPtr. The field is
+    // at object + 2 * sizeof(uintptr_t): +0x10 on 64-bit, +0x08 on 32-bit.
+    bool isAliveObject(uintptr_t obj) const;
+
+    // Read a System.Collections.Generic.List<T> as a vector, respecting
+    // List<T>._size instead of the backing array capacity. Layout follows the
+    // pointer size (64-bit: _items +0x10, _size +0x18, array data +0x20;
+    // 32-bit: _items +0x08, _size +0x0C, array data +0x10). Invalid addresses,
+    // size <= 0 and size > 100000 return an empty vector.
+    template <class T>
+    std::vector<T> readList(uintptr_t listObj) const {
+        static_assert(std::is_trivially_copyable<T>::value,
+                      "readList<T> requires a trivially copyable element type");
+        std::vector<T> result;
+        if (!listObj || !readableAddr(listObj)) return result;
+        if (listObj > static_cast<uintptr_t>(-1) - kListSizeOffset)
+            return result;
+        if (!readableAddr(listObj + kListItemsOffset) ||
+            !readableAddr(listObj + kListSizeOffset))
+            return result;
+
+        uintptr_t items = 0;
+        int32_t size = 0;
+        if (!readBytes(listObj + kListItemsOffset, &items, sizeof(items)) ||
+            !readBytes(listObj + kListSizeOffset, &size, sizeof(size)))
+            return result;
+        if (!items || size <= 0 || size > kMaxListLength) return result;
+        if (static_cast<size_t>(size) >
+            static_cast<size_t>(-1) / sizeof(T))
+            return result;
+        if (items > static_cast<uintptr_t>(-1) - kListArrayDataOffset)
+            return result;
+        if (!readableAddr(items) ||
+            !readableAddr(items + kListArrayDataOffset))
+            return result;
+
+        const size_t count = static_cast<size_t>(size);
+        result.resize(count);
+        if (!readBytes(items + kListArrayDataOffset, result.data(),
+                       count * sizeof(T))) {
+            result.clear();
+        }
+        return result;
+    }
+
+    // Read List<T>._size only; returns fallback on an invalid list pointer.
+    int readListSize(uintptr_t listObj, int fallback = -1) const;
+
+    // True when listObj is a readable List with 0 <= _size <= 512 and, when
+    // non-empty, a readable backing array pointer. Useful for validating
+    // candidate registry objects before reading their entries.
+    bool isValidList(uintptr_t listObj) const;
+
     // Read an Il2CppString as ASCII; non-ASCII UTF-16 code units become '?'.
     // Invalid addresses, length <= 0 and length > 4096 return an empty string.
     std::string readString(uintptr_t string) const;
@@ -258,6 +312,16 @@ private:
         uintptr_t domainGet = 0;
         uintptr_t threadAttach = 0;
     };
+
+    // IL2CPP layouts are pointer-size aware: Il2CppObject is two pointers
+    // (klass + monitor), an Il2CppArray header is four pointers, and List<T>
+    // stores _items after the object header and _size after _items.
+    static constexpr uintptr_t kObjectCachedPtrOffset = 2 * sizeof(uintptr_t);
+    static constexpr uintptr_t kListItemsOffset = 2 * sizeof(uintptr_t);
+    static constexpr uintptr_t kListSizeOffset = 3 * sizeof(uintptr_t);
+    static constexpr uintptr_t kListArrayDataOffset = 4 * sizeof(uintptr_t);
+    static constexpr int32_t kMaxListLength = 100000;
+    static constexpr int32_t kMaxValidListLength = 512;
 
     const KittyMemoryMgr &memory_;
     pid_t pid_ = 0;
