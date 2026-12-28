@@ -7,8 +7,6 @@
 #pragma once
 
 #include "imgui.h"
-#include "imgui_notify.h"
-#include "imgui_toggle.h"
 
 namespace ani {
 void run();
@@ -25,4 +23,3 @@ void ui_main();
 void blockSS(bool enable);
 void setTouchThrough(bool enable);
 void debug(bool enable);
-void notify(const char *message, int type = 0, int duration_ms = 3000);

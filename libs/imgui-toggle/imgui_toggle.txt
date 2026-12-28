@@ -4,4 +4,5 @@ kind=library
 path=libs/imgui-toggle
 sources=*.cpp
 includes=libs/imgui-toggle
-notes=Animated toggle switch widget exposed as ImGui::Toggle.
+header=include/ani/ui/toggle.h
+notes=Animated toggle switch widget exposed as ImGui::Toggle and selected by including ani/ui/toggle.h.

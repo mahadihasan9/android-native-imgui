@@ -5,6 +5,7 @@
  */
 
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
 
 static bool s_aimbot = false;
 static float s_fov = 120.0f;
@@ -23,7 +24,7 @@ void ui_main() {
         if (ImGui::BeginTabItem("Settings")) {
             ImGui::Text("Settings live here.");
             if (ImGui::Button("Notify")) {
-                notify("Settings tab", 3);
+                notify("Settings tab", NotifyType::Info);
             }
             ImGui::EndTabItem();
         }

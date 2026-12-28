@@ -58,10 +58,14 @@ class Library:
         self.includes = split_values(values.get("includes", ""))
         self.depends = split_values(values.get("depends", ""))
         self.artifact = values.get("artifact", "").strip()
+        self.header = values.get("header", "").strip()
 
         for inc in self.includes:
             if not (root / inc).is_dir():
                 raise ValueError(f"{meta_path}: include directory missing: {inc}")
+
+        if self.header and not (root / self.header).is_file():
+            raise ValueError(f"{meta_path}: header file missing: {self.header}")
 
         if self.compile in {"source-glob", "source-static"}:
             if not self.sources:
@@ -468,6 +472,7 @@ def cmd_remove(root, arg):
     if target == libs_dir or libs_dir not in target.parents:
         raise ValueError(f"refusing to remove outside libs/: {target}")
     metadata = []
+    headers = []
     for meta in metadata_files(root):
         try:
             rel = meta.resolve().relative_to(libs_dir)
@@ -483,6 +488,8 @@ def cmd_remove(root, arg):
                 values[key.strip()] = value.strip()
             if values.get("name"):
                 metadata.append((meta, values["name"]))
+            if values.get("header"):
+                headers.append((root / values["header"]).resolve())
     if not metadata:
         raise ValueError(f"no library metadata found in: {target}")
     name = metadata[0][1]
@@ -506,6 +513,10 @@ def cmd_remove(root, arg):
         )
     relative = target.relative_to(root.resolve())
     shutil.rmtree(target)
+    root_resolved = root.resolve()
+    for header in headers:
+        if header.is_file() and root_resolved in header.parents:
+            header.unlink()
     write_generated(root)
     print(f"Removed {name} ({relative})")
 

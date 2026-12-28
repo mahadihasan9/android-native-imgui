@@ -6,6 +6,8 @@
 
 #include "ani/config.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
+#include "ani/ui/toggle.h"
 
 static bool s_touch_through = false;
 static bool s_block = false;
@@ -24,14 +26,14 @@ void ui_main() {
                        "True sends every touch to the app below.");
     if (ImGui::Toggle("Touch through", &s_touch_through)) {
         setTouchThrough(s_touch_through);
-        notify(s_touch_through ? "All touches pass through" : "Menu touches are captured", 0);
+        notify(s_touch_through ? "All touches pass through" : "Menu touches are captured", NotifyType::Success);
     }
 
     ImGui::Separator();
     ImGui::TextWrapped("Blocking screenshots recreates the surface, so the menu is rebuilt.");
     if (ImGui::Toggle("Block screenshots", &s_block)) {
         blockSS(s_block);
-        notify(s_block ? "Screenshot blocking on" : "Screenshot blocking off", 0);
+        notify(s_block ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
 
     ImGui::Separator();

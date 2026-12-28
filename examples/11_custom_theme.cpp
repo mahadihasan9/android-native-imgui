@@ -5,6 +5,7 @@
  */
 
 #include "ani/ui.h"
+#include "ani/ui/toggle.h"
 
 static int s_theme = 0;
 

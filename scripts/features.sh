@@ -32,7 +32,9 @@ for meta in "$ROOT"/libs/*/*.txt; do
     lpath=${lpath%/}
     linc=$(sed -n 's/^[[:space:]]*includes[[:space:]]*=[[:space:]]*//p' "$meta" | head -n 1)
     ldep=$(sed -n 's/^[[:space:]]*depends[[:space:]]*=[[:space:]]*//p' "$meta" | head -n 1)
-    LIB_RECORDS="${LIB_RECORDS}${id}|${lpath}|${linc}|${ldep}
+    lheader=$(sed -n 's/^[[:space:]]*header[[:space:]]*=[[:space:]]*//p' "$meta" | head -n 1)
+    lheader=$(trim "$lheader")
+    LIB_RECORDS="${LIB_RECORDS}${id}|${lpath}|${linc}|${ldep}|${lheader}
 "
     incs=$(printf '%s' "$linc" | tr ',' '\n')
     while IFS= read -r inc; do
@@ -65,7 +67,7 @@ add_lib_found() {
 
 lib_for_path() {
     rel_path=$1
-    while IFS='|' read -r id lpath linc ldep; do
+    while IFS='|' read -r id lpath linc ldep lheader; do
         [ -n "$id" ] || continue
         case "$rel_path" in
             "$lpath"/*)
@@ -79,9 +81,23 @@ EOF
     return 1
 }
 
+lib_for_header() {
+    rel_path=$1
+    while IFS='|' read -r id lpath linc ldep lheader; do
+        [ -n "$id" ] || continue
+        if [ -n "$lheader" ] && [ "$lheader" = "$rel_path" ]; then
+            printf '%s\n' "$id"
+            return 0
+        fi
+    done <<EOF
+$LIB_RECORDS
+EOF
+    return 1
+}
+
 lib_depends_for() {
     wanted=$1
-    while IFS='|' read -r id lpath linc ldep; do
+    while IFS='|' read -r id lpath linc ldep lheader; do
         [ -n "$id" ] || continue
         if [ "$id" = "$wanted" ]; then
             printf '%s\n' "$ldep"
@@ -165,6 +181,10 @@ scan_file() {
         lib=$(lib_for_path "$child" || true)
         if [ -n "$lib" ]; then
             add_lib_found "$lib"
+        fi
+        header_lib=$(lib_for_header "$child" || true)
+        if [ -n "$header_lib" ]; then
+            add_lib_found "$header_lib"
         fi
 
         case "$child" in

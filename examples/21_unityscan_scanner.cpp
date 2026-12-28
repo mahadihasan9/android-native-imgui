@@ -13,6 +13,7 @@
 
 #include "ani/memory.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
 
 static KittyMemoryMgr s_memory;
 static std::unique_ptr<unityscan::Scanner> s_scanner;
@@ -177,20 +178,20 @@ static void attachProcess() {
     if (pid <= 0) {
         detachProcess();
         s_attach_status = "process not found";
-        notify("process not found", 2);
+        notify("process not found", NotifyType::Error);
         return;
     }
     if (!s_memory.initialize(pid, EK_MEM_OP_SYSCALL, true)) {
         detachProcess();
         s_attach_status = "memory initialize failed";
-        notify("memory initialize failed", 2);
+        notify("memory initialize failed", NotifyType::Error);
         return;
     }
     s_scanner = std::make_unique<unityscan::Scanner>(s_memory, pid);
     if (!s_scanner->valid()) {
         detachProcess();
         s_attach_status = "scanner not valid";
-        notify("scanner not valid", 2);
+        notify("scanner not valid", NotifyType::Error);
         return;
     }
     s_class = {};
@@ -199,7 +200,7 @@ static void attachProcess() {
     s_scan_status = "idle";
     s_attach_status = "attached to " + s_memory.processName() + " (" +
                       std::to_string(static_cast<long long>(pid)) + ")";
-    notify("attached", 0);
+    notify("attached", NotifyType::Success);
 }
 
 static void findClass() {
@@ -210,7 +211,7 @@ static void findClass() {
     s_class = s_scanner->findClass(s_class_name, s_class_namespace);
     resetClassState();
     s_scan_status = s_class.klass ? "class found" : "class not found";
-    notify(s_scan_status.c_str(), s_class.klass ? 0 : 2);
+    notify(s_scan_status.c_str(), s_class.klass ? NotifyType::Success : NotifyType::Error);
 }
 
 static void inspectMetadata() {

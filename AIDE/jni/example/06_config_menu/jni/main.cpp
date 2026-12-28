@@ -9,6 +9,7 @@
 
 #include "ani/config.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
 
 static char s_name[64] = "player";
 static int s_level = 3;
@@ -39,7 +40,7 @@ void ui_main() {
         data["level"] = s_level;
         const char *password = s_password[0] ? s_password : nullptr;
         saveConfig(data, s_path, password);
-        notify(password ? "Saved encrypted" : "Saved as plain JSON", 0);
+        notify(password ? "Saved encrypted" : "Saved as plain JSON", NotifyType::Success);
     }
     ImGui::SameLine();
     if (ImGui::Button("Load")) {
@@ -49,9 +50,9 @@ void ui_main() {
             std::snprintf(s_name, sizeof(s_name), "%s",
                           data.value("name", std::string("player")).c_str());
             s_level = data.value("level", 3);
-            notify("Loaded", 0);
+            notify("Loaded", NotifyType::Success);
         } else {
-            notify("No config found or wrong password", 1);
+            notify("No config found or wrong password", NotifyType::Warning);
         }
     }
     ImGui::SameLine();

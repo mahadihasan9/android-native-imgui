@@ -12,7 +12,9 @@
 
 #include <unistd.h>
 
+#ifdef ANI_FEATURE_NOTIFY
 #include "imgui_notify.h"
+#endif
 
 namespace ani {
 
@@ -108,7 +110,9 @@ void initFonts() {
     }
     io.FontDefault = font;
 
+#ifdef ANI_FEATURE_NOTIFY
     ImGui::MergeIconsWithLatestFont(font_size, false);
+#endif
 }
 
 }

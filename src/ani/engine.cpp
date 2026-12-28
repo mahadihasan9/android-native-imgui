@@ -25,6 +25,9 @@
 
 #include "ANativeWindowCreator.h"
 #include "ani/ui.h"
+#ifdef ANI_FEATURE_NOTIFY
+#include "ani/ui/notify.h"
+#endif
 #include "imgui_impl_opengl3.h"
 
 #define ANI_LOG(...) ::ani::logMessage(__VA_ARGS__)
@@ -346,7 +349,9 @@ void run() {
         drawAudioWindows();
 #endif
         virtualKeyboard();
+#ifdef ANI_FEATURE_NOTIFY
         ImGui::RenderNotifications();
+#endif
 
         ImGui::Render();
         presentFrame();
@@ -400,15 +405,18 @@ void debug(bool enable) {
     ani::setDebugLogging(enable);
 }
 
-void notify(const char *message, int type, int duration_ms) {
-    int toast_type = ImGuiToastType_Info;
+#ifdef ANI_FEATURE_NOTIFY
+void notify(const char *message, NotifyType type, int duration_ms) {
+    ImGuiToastType toast_type = ImGuiToastType_Info;
     switch (type) {
-        case 0: toast_type = ImGuiToastType_Success; break;
-        case 1: toast_type = ImGuiToastType_Warning; break;
-        case 2: toast_type = ImGuiToastType_Error; break;
+        case NotifyType::Success: toast_type = ImGuiToastType_Success; break;
+        case NotifyType::Warning: toast_type = ImGuiToastType_Warning; break;
+        case NotifyType::Error: toast_type = ImGuiToastType_Error; break;
+        case NotifyType::Info:
         default: toast_type = ImGuiToastType_Info; break;
     }
     ImGuiToast toast(toast_type, duration_ms);
     toast.set_content("%s", message ? message : "");
     ImGui::InsertNotification(toast);
 }
+#endif

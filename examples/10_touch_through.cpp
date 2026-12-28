@@ -5,6 +5,7 @@
  */
 
 #include "ani/ui.h"
+#include "ani/ui/toggle.h"
 
 static bool s_touch = false;
 static bool s_block = false;

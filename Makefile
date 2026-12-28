@@ -43,7 +43,7 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide push run add-file font-add font-rename font-remove clean check help ndk
+.PHONY: menu all main examples build allcpu aide push run add-file add-lib font-add font-rename font-remove clean check help ndk
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)" "$(ABI_WAS_SET)"
@@ -109,6 +109,9 @@ run:
 add-file:
 	@bash "$(ROOT)/scripts/add_file.sh" "$(KIND)" "$(NAME)"
 
+add-lib:
+	@bash "$(ROOT)/scripts/add_file.sh" library "$(NAME)"
+
 font-add:
 	@bash "$(ROOT)/scripts/add_font.sh" "$(FONT_SOURCE)" "$(NAME)" "$(FORCE)"
 
@@ -146,9 +149,10 @@ help:
 	ani_help_item "make aide" "Show AIDE build list and build with ndk-build"; \
 	ani_help_item "make aide ITEM=n" "Build AIDE menu item n (0 = all, 1 = main)"; \
 	ani_section "Files"; \
-	ani_help_item "make add-file" "Create a new workspace file or AIDE project"; \
+	ani_help_item "make add-file" "Create a new workspace file, AIDE project or library"; \
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
 	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/jni/ project with cpp and mk files"; \
+	ani_help_item "make add-file KIND=lib NAME=x" "Create libs/x/ with metadata and ani/ui/x.h (alias: make add-lib NAME=x)"; \
 	ani_help_item "make font-add path/font.ttf" "Add a font to assets/fonts and FontList.txt (NAME=name, FORCE=1)"; \
 	ani_help_item "make font-add path/font.ttf NAME=x" "Choose the get(\"x\") name explicitly"; \
 	ani_help_item "make font-rename OLD NEW" "Rename a custom font file and its FontList.txt entry"; \
@@ -162,4 +166,4 @@ help:
 	ani_help_item "make check" "Validate environment, metadata and wiring"; \
 	ani_help_item "make ndk" "Print the detected NDK path"; \
 	ani_help_item "make clean" "Remove build outputs"; \
-	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · ITEM=<n> · DEVICE=<serial> · BINARY=<name> · KIND=<workspace|aide> · NAME=<name> · FORCE=1 · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"
+	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · ITEM=<n> · DEVICE=<serial> · BINARY=<name> · KIND=<workspace|aide|lib> · NAME=<name> · FORCE=1 · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"

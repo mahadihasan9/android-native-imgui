@@ -8,6 +8,7 @@
 
 #include "ani/http.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
 
 static char s_url[256] = "http://example.com/";
 static std::string s_status = "idle";
@@ -25,7 +26,7 @@ void ui_main() {
                        ? "status " + std::to_string(response.status)
                        : response.error;
         std::snprintf(s_body, sizeof(s_body), "%s", response.body.c_str());
-        notify(s_status.c_str(), response.ok() ? 0 : 2);
+        notify(s_status.c_str(), response.ok() ? NotifyType::Success : NotifyType::Error);
     }
     ImGui::SameLine();
     if (ImGui::Button("GET JSON")) {

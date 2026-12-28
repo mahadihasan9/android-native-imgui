@@ -1,0 +1,8 @@
+name=ImGui Wheels
+compile=source-glob
+kind=library
+path=libs/imgui-wheels
+sources=imgui-wheels.cpp
+includes=libs/imgui-wheels
+header=include/ani/ui/wheel.h
+notes=Draggable barrel wheel float/int widgets selected by including ani/ui/wheel.h; helpers wheelFloat/wheelInt wrap ImGuiWheels.

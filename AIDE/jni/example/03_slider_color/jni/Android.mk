@@ -18,9 +18,6 @@ ANI_FEATURES := $(shell "$(ANI_PYTHON)" "$(PROJECT_ROOT)/scripts/features.py" "$
 ifeq ($(strip $(ANI_FEATURES)),)
 ANI_FEATURES := $(shell sh "$(PROJECT_ROOT)/scripts/features.sh" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
 endif
-ifeq ($(strip $(ANI_FEATURES)),)
-ANI_FEATURES := imgui_notify imgui_toggle
-endif
 
 include $(CLEAR_VARS)
 
@@ -86,6 +83,18 @@ endif
 
 ifneq ($(filter font,$(ANI_FEATURES)),)
 LOCAL_CPPFLAGS += -DANI_FEATURE_FONT
+endif
+
+ifneq ($(filter imgui_notify,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_NOTIFY
+endif
+
+ifneq ($(filter imgui_toggle,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_TOGGLE
+endif
+
+ifneq ($(filter imgui_wheels,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_WHEELS
 endif
 
 LOCAL_LDLIBS := -landroid -llog -lEGL -lGLESv3 -ldl -lz -lm

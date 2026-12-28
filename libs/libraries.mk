@@ -12,6 +12,7 @@ ANI_LIBRARY_IDS += mbedtls
 ANI_LIBRARY_IDS += images
 ANI_LIBRARY_IDS += imgui_notify
 ANI_LIBRARY_IDS += imgui_toggle
+ANI_LIBRARY_IDS += imgui_wheels
 ANI_LIBRARY_IDS += keystone
 ANI_LIBRARY_IDS += kittymemoryex
 ANI_LIBRARY_IDS += nlohmann
@@ -82,6 +83,13 @@ ANI_LIB_imgui_toggle_INCLUDES :=
 ANI_LIB_imgui_toggle_LDLIBS :=
 ANI_LIB_imgui_toggle_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/imgui-toggle/*.cpp)
 ANI_LIB_imgui_toggle_INCLUDES += $(PROJECT_ROOT)/libs/imgui-toggle
+
+ANI_LIB_imgui_wheels_KIND := source-glob
+ANI_LIB_imgui_wheels_SOURCES :=
+ANI_LIB_imgui_wheels_INCLUDES :=
+ANI_LIB_imgui_wheels_LDLIBS :=
+ANI_LIB_imgui_wheels_SOURCES += $(PROJECT_ROOT)/libs/imgui-wheels/imgui-wheels.cpp
+ANI_LIB_imgui_wheels_INCLUDES += $(PROJECT_ROOT)/libs/imgui-wheels
 
 ANI_LIB_keystone_KIND := prebuilt-archive
 ANI_LIB_keystone_SOURCES :=

@@ -41,6 +41,8 @@
 #include "ani/log.h"
 #include "ani/memory.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
+#include "ani/ui/toggle.h"
 
 namespace {
 
@@ -503,7 +505,7 @@ static void detachProcess(bool announce = true) {
     g_attached_pid = 0;
     g_mgr.reset();
     publishEmpty("not attached");
-    if (announce) notify("Detached", 1);
+    if (announce) notify("Detached", NotifyType::Warning);
 }
 
 static bool attachProcess(pid_t pid) {
@@ -511,20 +513,20 @@ static bool attachProcess(pid_t pid) {
 
     auto mgr = std::make_unique<KittyMemoryMgr>();
     if (!mgr->initialize(pid, EK_MEM_OP_SYSCALL, true) || !mgr->isMemValid()) {
-        notify("Attach failed (root required)", 2);
+        notify("Attach failed (root required)", NotifyType::Error);
         return false;
     }
     mgr->trace.setRemoteCallTimeout(1500);
 
     ElfScanner elf = mgr->elfScanner.findElf("libil2cpp.so");
     if (!elf.isValid()) {
-        notify("libil2cpp.so not found", 2);
+        notify("libil2cpp.so not found", NotifyType::Error);
         return false;
     }
 
     auto scanner = std::make_unique<unityscan::Scanner>(*mgr, pid);
     if (!scanner->valid()) {
-        notify("unityscan not ready", 2);
+        notify("unityscan not ready", NotifyType::Error);
         return false;
     }
 
@@ -535,7 +537,7 @@ static bool attachProcess(pid_t pid) {
     g_attached_pid = pid;
     publishEmpty("starting scan...");
     startWorker();
-    notify("Attached to game", 0);
+    notify("Attached to game", NotifyType::Success);
     return true;
 }
 
@@ -543,7 +545,7 @@ static void updateLive() {
     if (g_mgr) {
         if (!g_mgr->trace.isAlive()) {
             detachProcess(false);
-            notify("Game closed", 2);
+            notify("Game closed", NotifyType::Error);
         }
         return;
     }
@@ -689,7 +691,7 @@ void ui_main() {
     ImGui::Spacing();
     if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
         blockSS(s_block_ss);
-        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", 0);
+        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
     ImGui::TextDisabled("Hides the overlay from screenshots and recording.");
 

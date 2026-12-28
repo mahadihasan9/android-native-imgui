@@ -65,13 +65,16 @@ Everything else — the surface, OpenGL ES 3 context, input, fonts, theme,
 keyboard, config and networking — is handled by the engine before and after
 your frame.
 
-`ani/ui.h` is the lightweight header for UI-only code. Prefer it over
-`#include "ani/ani.h"`: the umbrella header includes every feature header and
-media library, so using it pulls config, HTTP/mbedTLS, KittyMemoryEx/Keystone,
-terminal, images, video and audio declarations into the translation unit and
-slows compilation. Keep `ani/ani.h` only for compatibility or files that
-genuinely need many features, and include only the specific feature headers a
-file uses.
+`ani/ui.h` is the lightweight header for UI-only code: it includes only
+`imgui.h` and the base lifecycle/display/touch helpers, and pulls in no optional
+UI library. Optional UI features are opt-in headers: include
+`ani/ui/notify.h` for toasts, `ani/ui/toggle.h` for `ImGui::Toggle`, or
+`ani/ui/wheel.h` for the drag wheels. Each library's `.txt` metadata declares
+its public UI header with `header=`, so the include graph selects only the
+libraries a source actually includes. Prefer these headers over
+`#include "ani/ani.h"`: the compatibility umbrella includes every feature
+header and media library, slowing compilation. Keep `ani/ani.h` only for
+legacy code or files that genuinely need many features.
 
 ---
 
@@ -80,7 +83,7 @@ file uses.
 |  |  |  |
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
-| **Text & state**<br>Built-in Noto language fonts (`ani::font::get`, `FontList.txt` registry), encrypted JSON config, notifications, animated toggles | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
+| **Text & state**<br>Built-in Noto language fonts (`ani::font::get`, `FontList.txt` registry), encrypted JSON config, enum-based toasts, animated toggles, drag wheels | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
 | **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner and method invoker | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 Feature selection follows each source's include graph (see
@@ -340,9 +343,11 @@ non-interactively:
 | `make ABI=x86_64` | skip the ABI prompt and build for another ABI |
 | `make JOBS=2` | limit parallel jobs |
 | `make build TARGET=<target>` | build one CMake target |
-| `make add-file` | create a new `workspace/<name>.cpp` file or `AIDE/jni/<name>/` project |
+| `make add-file` | create a new `workspace/<name>.cpp` file, `AIDE/jni/<name>/` project or `libs/<name>/` library |
 | `make add-file KIND=workspace NAME=x` | create `workspace/x.cpp` without prompting |
 | `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/` project (`jni/x.cpp` + mk files) without prompting |
+| `make add-file KIND=lib NAME=x` | create `libs/x/` metadata, sources and `include/ani/ui/x.h` without prompting |
+| `make add-lib NAME=x` | shorthand for `make add-file KIND=lib NAME=x` |
 | `make font-add path/myfont.ttf` | copy a TTF/OTF/TTC into `assets/fonts/myfont.ttf` and add it to `FontList.txt` for `ani::font::get("myfont")` |
 | `make font-add path/myfont.ttf NAME=x` | store it as `assets/fonts/x.<ext>` (`NAME` overrides the file stem) |
 | `make font-add path/myfont.ttf FORCE=1` | replace an existing `assets/fonts/<name>.<ext>` |
@@ -365,19 +370,20 @@ non-interactively:
 > the selected ABI is missing, configure fails with a clear error; restore
 > `libs/keystone` from the repository.
 
-### Add a new file or AIDE project
+### Add a new file, AIDE project or library
 
 ```sh
 make add-file
 ```
 
-`make add-file` asks for the location and the file name, then creates a working
-template with an **Exit** button (`ani::requestExit()`):
+`make add-file` asks for the location and the name, then creates a working
+template:
 
 | Location | Created | Build process | Where it appears |
 | --- | --- | --- | --- |
 | Workspace | `workspace/<name>.cpp` | CMake target `android-native-imgui-<name>` | `make` menu, `make main`, `make run` / `make push` binary list |
 | AIDE | `AIDE/jni/<name>/jni/` containing `<name>.cpp`, `Android.mk`, `Application.mk` | its own standalone AIDE project folder, ndk-build with copied makefiles | AIDE app (open `AIDE/jni/<name>`) and `make aide` list |
+| Library | `libs/<name>/<name>.cpp`, `libs/<name>/include/<name>/<name>.h`, `libs/<name>/<name>.txt` and `include/ani/ui/<name>.h` | metadata library selected by including `ani/ui/<name>.h`; wiring refreshed automatically | all CMake and AIDE targets that include `ani/ui/<name>.h` |
 
 Workspace files are compiled by CMake (`make`, `make main` or
 `make build TARGET=android-native-imgui-<name>`), and their binaries land in
@@ -391,9 +397,14 @@ line binaries land in
 project folder in the AIDE app writes `AIDE/jni/<name>/obj/` and
 `AIDE/jni/<name>/libs/<abi>/android-native-imgui`. AIDE targets are not listed
 in the `make run` / `make push` file menu; build them with `make aide` or
-`AIDE/build.sh`, then push or run the output manually if needed. Existing files
-and project folders are never overwritten; non-interactive use is
-`make add-file KIND=workspace|aide NAME=<name>`.
+`AIDE/build.sh`, then push or run the output manually if needed. The Library
+choice creates `libs/<name>/` with source, public header, metadata
+(`header=include/ani/ui/<name>.h`) and `include/ani/ui/<name>.h`, then refreshes
+`libs/libraries.cmake` / `libs/libraries.mk` and AIDE examples through
+`libs/install.sh`; include `ani/ui/<name>.h` to select it. Existing files,
+project folders and libraries are never overwritten; non-interactive use is
+`make add-file KIND=workspace|aide|lib NAME=<name>` (or
+`make add-lib NAME=<name>`).
 
 ---
 
@@ -460,7 +471,7 @@ adb logcat -s android-native-imgui:V
 
 | File | Output | Purpose |
 | --- | --- | --- |
-| `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, config, notifications, helpers |
+| `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, toasts, wheels, config, helpers |
 | `workspace/tmp.cpp` | `android-native-imgui-tmp` | clean scratch file with standard ImGui widgets |
 
 Every workspace, example and synced AIDE example has an **Exit** button that
@@ -504,28 +515,35 @@ Build one with `make ITEM=<n>` or all with `make all`; they land in
 void ui_main();
 ```
 
-`ani/ani.h` is the compatibility umbrella header: it already includes ImGui,
-`imgui_internal.h`, notifications, toggles, nlohmann/json, KittyMemoryEx, and
-the feature headers for the UI, keyboard, logging, config, HTTP, memory,
-terminal, image, video, audio and font helpers. New code can include a lighter feature
-header instead (`ani/ui.h`, `ani/log.h`, `ani/config.h`, `ani/http.h` —
-`ani/net.h` remains as its compatibility alias — `ani/memory.h`,
-`ani/terminal.h`, `ani/images.h`, `ani/video.h`, `ani/audio.h`,
-`ani/font.h`, `ani/keyboard.h`). Both CMake and AIDE/ndk-build scan each
-executable's source plus `src/entry.cpp` (AIDE uses `scripts/features.sh` when
-`python3` is missing on-device), follow the local `#include` graph and compile
-only the selected engine feature files and libraries. Including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
-its metadata library under `libs/images`, `libs/video` or `libs/audio`;
-including `ani/font.h` selects the `font` feature (`font.cpp`, `shaping.cpp`,
-HarfBuzz and bidi); the umbrella `ani/ani.h` includes them all. CMake still
-scans the target for literal `ani::font::get()` calls to decide which font
-files to embed. A `ui.h`-only workspace therefore builds the base engine and
-ImGui/toggle/notify without compiling config, HTTP/mbedTLS, KittyMemoryEx,
-Keystone, memory, terminal, logs, images, video, audio, HarfBuzz or bidi.
+`ani/ani.h` is the compatibility umbrella header: it includes ImGui,
+`imgui_internal.h`, the optional UI headers (`ui/notify.h`, `ui/toggle.h`,
+`ui/wheel.h`), nlohmann/json, KittyMemoryEx, and the feature headers for the UI,
+keyboard, logging, config, HTTP, memory, terminal, image, video, audio and font
+helpers. New code should include only the lighter headers it actually uses:
+`ani/ui.h` for ImGui/core, plus `ani/ui/notify.h`, `ani/ui/toggle.h` or
+`ani/ui/wheel.h` for those widgets, and feature headers such as `ani/log.h`,
+`ani/config.h`, `ani/http.h` (`ani/net.h` remains as its compatibility alias),
+`ani/memory.h`, `ani/terminal.h`, `ani/images.h`, `ani/video.h`,
+`ani/audio.h`, `ani/font.h` and `ani/keyboard.h`. Both CMake and AIDE/ndk-build
+scan each executable's source plus `src/entry.cpp` (AIDE uses
+`scripts/features.sh` when `python3` is missing on-device), follow the local
+`#include` graph and compile only the selected engine feature files and
+libraries. Including `ani/ui/notify.h`, `ani/ui/toggle.h` or `ani/ui/wheel.h`
+selects its metadata library (`imgui-notify`, `imgui-toggle` or
+`imgui-wheels`) through the `header=` entry in that library's `.txt`; including
+`ani/images.h`, `ani/video.h` or `ani/audio.h` selects its metadata library
+under `libs/images`, `libs/video` or `libs/audio`; including `ani/font.h`
+selects the `font` feature (`font.cpp`, `shaping.cpp`, HarfBuzz and bidi); the
+umbrella `ani/ani.h` includes them all. CMake still scans the target for literal
+`ani::font::get()` calls to decide which font files to embed. A `ui.h`-only
+workspace therefore builds only the base engine and ImGui, without compiling
+imgui-notify, imgui-toggle, imgui-wheels, config, HTTP/mbedTLS,
+KittyMemoryEx, Keystone, memory, terminal, logs, images, video, audio,
+HarfBuzz or bidi.
 
 Use the narrowest header that declares what a file calls (`ani/ui.h` for
-ImGui-only windows, `ani/log.h` only for logging, and so on). Do not default to
-`#include "ani/ani.h"`: it is the compatibility umbrella and includes every
+ImGui-only windows, `ani/ui/wheel.h` only for wheels, and so on). Do not default
+to `#include "ani/ani.h"`: it is the compatibility umbrella and includes every
 feature header and media library, which makes builds significantly slower.
 All bundled examples, workspaces and generated `make add-file` templates use
 lightweight headers for this reason. See
@@ -534,8 +552,9 @@ table.
 
 ```cpp
 ImGui::Text("hello");
-ImGui::Toggle("Touch through", &flag);
-notify("saved", 0);
+ImGui::Toggle("Touch through", &flag);        // ani/ui/toggle.h
+notify("saved", NotifyType::Success);        // ani/ui/notify.h
+wheelFloat("Speed", &speed, 0.0f, 10.0f);    // ani/ui/wheel.h
 saveConfig(data, configPath(), nullptr);
 nlohmann::json config = loadConfig(nullptr, configPath());
 ani::http::Response response = ani::http::get("https://example.com/");
@@ -600,9 +619,10 @@ Full signatures, argument tables and return values are in
 **[docs.md, section 5](docs.md#5-built-in-functions)**. This is the quick
 reference. The public declarations live in lightweight feature headers under
 `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
-`memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`), with
-`net.h` kept as a compatibility wrapper for `http.h`. Include only the feature
-headers a source actually needs. `#include "ani/ani.h"` keeps older code
+`memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) plus the
+opt-in UI headers (`ui/notify.h`, `ui/toggle.h`, `ui/wheel.h`), with `net.h`
+kept as a compatibility wrapper for `http.h`. Include only the feature headers
+a source actually needs. `#include "ani/ani.h"` keeps older code
 working, but it pulls in every feature header and media library and makes
 compilation slower.
 
@@ -720,18 +740,91 @@ workspace, examples or new code.
 
 ### Notifications
 
+Include `ani/ui/notify.h` (this selects the header-only `imgui-notify` library).
+
 ```cpp
-void notify(const char *message, int type = 0, int duration_ms = 3000);
+#include "ani/ui/notify.h"
+
+enum class NotifyType {
+    Success = 0,
+    Warning = 1,
+    Error = 2,
+    Info = 3
+};
+
+void notify(const char *message, NotifyType type = NotifyType::Success,
+            int duration_ms = 3000);
 ```
 
-| `type` | Toast |
-| :---: | --- |
-| `0` | success |
-| `1` | warning |
-| `2` | error |
-| anything else | info |
+`NotifyType::Success` is the default; `Warning`, `Error` and `Info` select the
+matching toast type. Use the enum instead of numeric literals. The engine
+renders the toast queue after `ui_main()` when `ANI_FEATURE_NOTIFY` is enabled;
+do not render it yourself.
 
-The engine renders the toast queue after `ui_main()`; do not render it yourself.
+```cpp
+notify("Config saved");                          // NotifyType::Success
+notify("File not found", NotifyType::Error, 5000);
+```
+
+### Toggle widgets
+
+Include `ani/ui/toggle.h` to use the animated toggle from `imgui-toggle` (that
+header selects the library):
+
+```cpp
+#include "ani/ui/toggle.h"
+
+bool flag = false;
+ImGui::Toggle("Touch through", &flag);
+```
+
+### Wheel widgets
+
+Include `ani/ui/wheel.h` (this selects the `imgui-wheels` library). Simple
+cross-platform helpers mirror the `ImGuiWheels::` API with useful default sizes:
+
+```cpp
+#include "ani/ui/wheel.h"
+
+ImVec2 aniWheelDefaultSize(bool vertical);
+
+bool wheelFloat(const char *label, float *v, float v_min, float v_max,
+                const char *format = "%.2f", float speed = 1.0f,
+                bool invert_colors = false);
+bool wheelFloatHorizontal(const char *label, float *v, float v_min, float v_max,
+                          const char *format = "%.2f", float speed = 1.0f,
+                          bool invert_colors = false);
+bool wheelFloatVertical(const char *label, float *v, float v_min, float v_max,
+                        const char *format = "%.2f", float speed = 1.0f,
+                        bool invert_colors = false);
+bool wheelInt(const char *label, int *v, int v_min, int v_max,
+              const char *format = "%d", float speed = 1.0f,
+              bool invert_colors = false);
+bool wheelIntHorizontal(const char *label, int *v, int v_min, int v_max,
+                        const char *format = "%d", float speed = 1.0f,
+                        bool invert_colors = false);
+bool wheelIntVertical(const char *label, int *v, int v_min, int v_max,
+                      const char *format = "%d", float speed = 1.0f,
+                      bool invert_colors = false);
+```
+
+Each helper returns `true` while dragging changes the value. A helper overload
+also accepts an explicit `ImVec2 size` and `ImGuiWheels::WheelOrientation`; pass
+`ImVec2(0, 0)` to use the default horizontal or vertical size. Use `SameLine()`
+for side-by-side wheels, or place vertical wheels on separate lines:
+
+```cpp
+if (ImGui::BeginTable("wheels", 2, ImGuiTableFlags_SizingStretchSame)) {
+    ImGui::TableSetupColumn("speed", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+    ImGui::TableSetupColumn("level", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableNextRow();
+    ImGui::TableSetColumnIndex(0);
+    wheelFloat("Speed", &speed, 0.0f, 10.0f);
+    ImGui::TableSetColumnIndex(1);
+    wheelIntVertical("Level", &level, 1, 10);
+    ImGui::EndTable();
+}
+```
 
 ### Terminal
 
@@ -1504,8 +1597,9 @@ is refreshed; if only content changes, rebuild directly. Never hand-edit
 | KittyMemoryEx | `libs/kittymemoryex` | source glob, depends on Keystone |
 | Keystone | `libs/keystone` | prebuilt archives + public headers |
 | mbedTLS | `libs/mbedtls` | static source build (2.28.10) |
-| ImGui Notify | `libs/imgui-notify` | header only |
-| ImGui Toggle | `libs/imgui-toggle` | source glob |
+| ImGui Notify | `libs/imgui-notify` | header only, selected by `ani/ui/notify.h` |
+| ImGui Toggle | `libs/imgui-toggle` | source glob, selected by `ani/ui/toggle.h` |
+| ImGui Wheels | `libs/imgui-wheels` | source glob, selected by `ani/ui/wheel.h` |
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | ani Images (`images`) | `libs/images` | source glob + stb_image (`libs/images/stb`) |
@@ -1520,13 +1614,17 @@ A source that includes `nlohmann/json.hpp` directly gets only the header-only
 nlohmann include root; including `ani/config.h` selects nlohmann plus
 `config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
 and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
-`unityscan`; including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects
-its metadata library under `libs/`; including `examplelibs/examplelibs.h`
-selects `examplelibs.cpp`. Including `ani/font.h` selects `font.cpp`,
-`shaping.cpp`, HarfBuzz and bidi (CMake embeds only literal
-`ani::font::get("name")` calls). The
-step-by-step library workflow (metadata, `install.sh`/`remove.sh` and verify)
-is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
+`unityscan`; including `ani/ui/notify.h`, `ani/ui/toggle.h` or
+`ani/ui/wheel.h` selects the `imgui_notify`, `imgui_toggle` or `imgui_wheels`
+library via its `header=` metadata entry; including `ani/images.h`,
+`ani/video.h` or `ani/audio.h` selects its metadata library under `libs/`;
+including `examplelibs/examplelibs.h` selects `examplelibs.cpp`. Including
+`ani/font.h` selects `font.cpp`, `shaping.cpp`, HarfBuzz and bidi (CMake embeds
+only literal `ani::font::get("name")` calls). Use
+`make add-file KIND=lib NAME=mylib` (or `make add-lib NAME=mylib`) to scaffold a
+new library with `ani/ui/mylib.h`, `libs/mylib/mylib.txt` and refreshed wiring.
+The step-by-step library workflow (metadata, `header=`, `install.sh`/`remove.sh`
+and verify) is in **[docs.md, section 12](docs.md#12-add-a-new-library)**.
 
 ### Common library mistakes
 
@@ -1546,6 +1644,7 @@ adding or changing a library.
 | editing metadata or deleting `libs/<name>/` without the installer | `make check` reports generated wiring out of date or a wired library missing from disk | rerun `cd libs && ./install.sh <name>/<name>.txt` or `./remove.sh <name>`; never edit `libs/libraries.cmake` or `libs/libraries.mk` by hand |
 | adding a source or include by hand to `CMakeLists.txt` or `AIDE/jni/Android.mk` | CMake and AIDE wiring drift apart | revert the manual edit and register the library through metadata and `libs/install.sh` |
 | missing `depends=` for a library that uses another one | link or include failures, and removal order can break the tree | declare `depends=keystone` (comma-separated for several) and keep the referenced library present |
+| public UI header not declared with `header=` in the library `.txt` | including `ani/ui/mylib.h` does not select the library | add `header=include/ani/ui/mylib.h` (path relative to the project root) and rerun `libs/install.sh`, or create the library with `make add-file KIND=lib NAME=mylib` |
 | prebuilt archive missing for one ABI | validation fails even if you only build one ABI | provide `artifact=` for every ABI (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) |
 | AIDE projects not refreshed after a pull | AIDE examples keep old `LOCAL_SRC_FILES` / `LOCAL_C_INCLUDES` | `install.sh` and `remove.sh` sync automatically; after a pull run `./scripts/sync_aide_examples.sh` |
 
@@ -1567,10 +1666,12 @@ includes=libs/mylib/include
 header=libs/mylib/include/mylib/mylib.h
 ```
 
-Both `mylib.cpp` and `workspace/main.cpp` include `<mylib/mylib.h>`. Register
-or refresh the library with `cd libs && ./install.sh mylib/mylib.txt`, then
-build with `make main` (or `make all`) rather than relying on `make check`
-alone.
+Both `mylib.cpp` and `workspace/main.cpp` include `<mylib/mylib.h>`. To expose
+an opt-in UI header outside the library folder (like `ani/ui/mylib.h`), set
+`header=include/ani/ui/mylib.h`; including that header then selects the library
+even when no file under `libs/<name>/` is included directly. Register or refresh
+the library with `cd libs && ./install.sh mylib/mylib.txt`, then build with
+`make main` (or `make all`) rather than relying on `make check` alone.
 
 ---
 

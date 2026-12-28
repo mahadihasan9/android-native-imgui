@@ -14,7 +14,6 @@
 #include <string>
 #include <vector>
 
-#include "font_awesome_5.h"
 
 namespace ani {
 
@@ -176,7 +175,7 @@ void buildLayout(float width, float height) {
     addKey(s_keys, enter_x, y, wide, row_height, "Enter", KeyEnter);
 
     float back_x = enter_x - gap - wide;
-    addKey(s_keys, back_x, y, wide, row_height, ICON_FA_BACKSPACE, KeyBackspace);
+    addKey(s_keys, back_x, y, wide, row_height, "Del", KeyBackspace);
 
     float arrow = std::max(unit * 0.8f, wide * 0.62f);
     float left_x = pad + wide + gap;

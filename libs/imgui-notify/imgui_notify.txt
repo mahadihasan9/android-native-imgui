@@ -3,4 +3,5 @@ compile=header-only
 kind=library
 path=libs/imgui-notify
 includes=libs/imgui-notify
-notes=Toast notifications. Render is called by the engine after the user menu.
+header=include/ani/ui/notify.h
+notes=Toast notifications selected by including ani/ui/notify.h. Render is called by the engine after the user menu when imgui_notify is selected.

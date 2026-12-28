@@ -5,6 +5,8 @@
  */
 
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
+#include "ani/ui/toggle.h"
 
 static bool s_touch = false;
 static int s_count = 0;
@@ -26,7 +28,7 @@ void ui_main() {
     ImGui::Separator();
     if (ImGui::Toggle("Touch through", &s_touch)) {
         setTouchThrough(s_touch);
-        notify(s_touch ? "Touches pass through" : "Touches captured", 0);
+        notify(s_touch ? "Touches pass through" : "Touches captured", NotifyType::Success);
     }
 
     ImGui::Separator();

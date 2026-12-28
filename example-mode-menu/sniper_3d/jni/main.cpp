@@ -38,6 +38,8 @@
 #include "ani/log.h"
 #include "ani/memory.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
+#include "ani/ui/toggle.h"
 
 namespace {
 
@@ -485,7 +487,7 @@ void detachProcess(bool announce = true) {
     g_attached_pid = 0;
     g_il2cpp = ElfScanner{};
     if (announce) {
-        notify("Detached", 1);
+        notify("Detached", NotifyType::Warning);
     }
 }
 
@@ -495,14 +497,14 @@ bool attachProcess(pid_t pid) {
     }
     auto mgr = std::make_unique<KittyMemoryMgr>();
     if (!mgr->initialize(pid, EK_MEM_OP_SYSCALL, true) || !mgr->isMemValid()) {
-        notify("Attach failed (root required)", 2);
+        notify("Attach failed (root required)", NotifyType::Error);
         return false;
     }
     // Avoid waiting forever if the game enters a bad state during a remote call.
     mgr->trace.setRemoteCallTimeout(1500);
     ElfScanner elf = mgr->elfScanner.findElf("libil2cpp.so");
     if (!elf.isValid()) {
-        notify("libil2cpp.so not found", 2);
+        notify("libil2cpp.so not found", NotifyType::Error);
         return false;
     }
     g_mgr = std::move(mgr);
@@ -517,7 +519,7 @@ bool attachProcess(pid_t pid) {
     g_scan_gen.fetch_add(1);
     g_scan_pid.store(pid);
     startWorker();
-    notify("Attached to game", 0);
+    notify("Attached to game", NotifyType::Success);
     return true;
 }
 
@@ -525,7 +527,7 @@ void updateLive() {
     if (g_mgr) {
         if (!g_mgr->trace.isAlive()) {
             detachProcess(false);
-            notify("Game closed", 2);
+            notify("Game closed", NotifyType::Error);
         }
         return;
     }
@@ -662,7 +664,7 @@ void ui_main() {
     ImGui::Spacing();
     if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
         blockSS(s_block_ss);
-        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", 0);
+        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
     ImGui::TextDisabled("Hides the overlay from screenshots and recording.");
 

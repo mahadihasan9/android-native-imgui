@@ -13,6 +13,7 @@
 
 #include "ani/memory.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
 
 static unsigned int s_value = 0x11223344;
 static char s_address[32] = "";
@@ -41,7 +42,7 @@ void ui_main() {
         MemoryPatch patch = KittyMemoryEx::hexPatch(address, s_hex);
         bool ok = patch.isValid() && patch.Modify();
         s_result = ok ? "hex patch applied" : "hex patch failed";
-        notify(s_result.c_str(), ok ? 0 : 2);
+        notify(s_result.c_str(), ok ? NotifyType::Success : NotifyType::Error);
     }
 
     ImGui::Separator();
@@ -51,7 +52,7 @@ void ui_main() {
         MemoryPatch patch = KittyMemoryEx::bytesPatch(address, &bytes, sizeof(bytes));
         bool ok = patch.isValid() && patch.Modify();
         s_result = ok ? "bytes patch applied" : "bytes patch failed";
-        notify(s_result.c_str(), ok ? 0 : 2);
+        notify(s_result.c_str(), ok ? NotifyType::Success : NotifyType::Error);
     }
 
     ImGui::Separator();

@@ -55,7 +55,7 @@ def resolve_include(root, current, name, include_paths):
     return None
 
 
-def scan_file(root, path, libraries, include_paths, state):
+def scan_file(root, path, libraries, library_headers, include_paths, state):
     if path in state["visited"]:
         return
     state["visited"].add(path)
@@ -79,6 +79,10 @@ def scan_file(root, path, libraries, include_paths, state):
         if feature:
             state["builtins"].add(feature)
 
+        header_lib = library_headers.get(rel)
+        if header_lib:
+            state["libraries"].add(header_lib)
+
         for lib in libraries:
             if lib.compile == "built-in":
                 continue
@@ -91,7 +95,7 @@ def scan_file(root, path, libraries, include_paths, state):
 
         if rel.startswith(("core/", "libs/", "build/")):
             continue
-        scan_file(root, resolved, libraries, include_paths, state)
+        scan_file(root, resolved, libraries, library_headers, include_paths, state)
 
 
 def select_features(root, sources):
@@ -108,13 +112,18 @@ def select_features(root, sources):
         for inc in lib.includes:
             include_paths.append(root / inc)
 
+    library_headers = {
+        lib.header: lib.id for lib in libraries if lib.header
+    }
+
     state = {
         "visited": set(),
         "builtins": set(),
         "libraries": set(),
     }
     for source in sources:
-        scan_file(root, source.resolve(), libraries, include_paths, state)
+        scan_file(root, source.resolve(), libraries, library_headers,
+                  include_paths, state)
 
     by_id = {lib.id: lib for lib in libraries}
     needs = set(state["builtins"]) | set(state["libraries"])

@@ -58,9 +58,6 @@ ANI_FEATURES := $(shell "$(ANI_PYTHON)" "$(PROJECT_ROOT)/scripts/features.py" "$
 ifeq ($(strip $(ANI_FEATURES)),)
 ANI_FEATURES := $(shell sh "$(PROJECT_ROOT)/scripts/features.sh" "$(PROJECT_ROOT)" "$(ANI_UI_PATH)" "$(PROJECT_ROOT)/src/entry.cpp" 2>/dev/null)
 endif
-ifeq ($(strip $(ANI_FEATURES)),)
-ANI_FEATURES := imgui_notify imgui_toggle
-endif
 ...
 LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/entry.cpp \
@@ -89,10 +86,13 @@ The canonical module now also runs `scripts/features.py` at make time to build
 engine features and metadata libraries. `ANI_PYTHON` can override the command.
 When Python is unavailable (for example inside AIDE on Android), the module
 automatically runs `scripts/features.sh`, a POSIX `sh`/`sed`/`grep` scanner that
-mirrors the same include-graph and `depends=` resolution, so only included
-features/libraries compile. If both scans fail it falls back to the minimal
-`imgui_notify imgui_toggle` base rather than compiling every feature/library.
-See [Selective feature compilation](#selective-feature-compilation).
+mirrors the same include-graph, metadata `header=` and `depends=` resolution,
+so only included features/libraries compile. Including `ani/ui/notify.h`,
+`ani/ui/toggle.h` or `ani/ui/wheel.h` selects `imgui-notify`, `imgui-toggle` or
+`imgui-wheels`; `ani/ui.h` alone leaves all three out. If both scans return
+nothing (or fail), the token list is empty and only the base engine + ImGui is
+built rather than compiling every feature/library. See
+[Selective feature compilation](#selective-feature-compilation).
 
 `make add-file` in AIDE mode creates a separate standalone project folder
 `AIDE/jni/<name>/` containing:
@@ -153,7 +153,10 @@ the canonical module or adding an example. Library changes through
 
 Add a new AIDE project from the repository root with `make add-file`, choose
 AIDE, and enter a name. You can also run
-`make add-file KIND=aide NAME=<name>` without prompts. It creates
+`make add-file KIND=aide NAME=<name>` without prompts. (The same command can
+choose Workspace or Library; `make add-file KIND=lib NAME=<name>` or
+`make add-lib NAME=<name>` scaffolds a `libs/` library and its opt-in
+`include/ani/ui/<name>.h` header.) It creates
 `AIDE/jni/<name>/jni/` with `<name>.cpp` (MIT header and Exit button),
 `Android.mk` and `Application.mk`; it never overwrites an existing folder.
 The generator uses Bash builtins/tools only (no Python), and the copied
@@ -172,17 +175,24 @@ editing `Android.mk`.
 Both CMake and AIDE/ndk-build scan the target source plus `src/entry.cpp`
 (CMake and make with Python use `scripts/features.py`; AIDE falls back to
 `scripts/features.sh` when `python3` is absent). The scan follows local
-`#include` lines through the project
-headers, maps built-in headers to feature tokens (`log`, `config`, `http`,
-`memory`, `terminal`, `images`, `video`, `audio`, `font`), and maps library
-folders to library IDs, then closes over `depends=` metadata. In the make module:
+`#include` lines through the project headers, maps built-in headers to feature
+tokens (`log`, `config`, `http`, `memory`, `terminal`, `images`, `video`,
+`audio`, `font`), maps library folders and metadata `header=` paths to library
+IDs (`include/ani/ui/notify.h` → `imgui_notify`, `ui/toggle.h` →
+`imgui_toggle`, `ui/wheel.h` → `imgui_wheels`), then closes over `depends=`
+metadata. In the make module:
 
-- `ui.h`-only code selects base engine (`entry`, `engine`, `input`, `keyboard`,
-  `fonts`), ImGui sources and `imgui-toggle` sources; `imgui-notify` only adds
-  its include directory. It does not compile `config.cpp`/`crypto.cpp`,
-  `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx, `log.cpp`, `terminal.cpp`,
-  `libs/images/images.cpp`, `libs/video/video.cpp` or `libs/audio/audio.cpp`,
-  and does not link Keystone.
+- `ani/ui.h`-only code selects only base engine (`entry`, `engine`, `input`,
+  `keyboard`, `fonts`) and ImGui sources; it compiles no optional UI library
+  (`imgui-notify`, `imgui-toggle`, `imgui-wheels`), no
+  `config.cpp`/`crypto.cpp`, `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx,
+  `log.cpp`, `terminal.cpp`, `libs/images/images.cpp`, `libs/video/video.cpp`
+  or `libs/audio/audio.cpp`, and does not link Keystone.
+- `ani/ui/notify.h` adds `imgui-notify` include roots and `ANI_FEATURE_NOTIFY`;
+  `ani/ui/toggle.h` adds `imgui-toggle` sources and `ANI_FEATURE_TOGGLE`;
+  `ani/ui/wheel.h` adds `imgui-wheels` sources and `ANI_FEATURE_WHEELS` (the
+  same defines are set per target in CMake). Include only the UI headers the
+  source actually uses.
 - `ani/config.h` adds `config.cpp`/`crypto.cpp`, nlohmann include and
   `nlohmann/json.hpp` consumers.
 - `ani/http.h` (or `ani/net.h`) adds `net.cpp`, mbedTLS sources/include and
@@ -441,7 +451,10 @@ To add a library the same way:
    `libs/mylib/mylib.cpp`, `libs/mylib/include/mylib/mylib.h` and
    `libs/mylib/mylib.txt` metadata (copy `libs/examplelibs/examplelibs.txt`).
    `sources=` entries are relative to `path=`; `includes=` entries are relative
-   to the repository root.
+   to the repository root. Add `header=include/ani/ui/mylib.h` (relative to the
+   repository root, pointing at an existing opt-in header) when including that
+   header should select the library, like `ani/ui/notify.h`, `ui/toggle.h` and
+   `ui/wheel.h` do for the bundled UI libraries.
 2. Register it with the installer from `libs/` (or call
    `libs/install.sh mylib/mylib.txt` from the repository root):
 
@@ -450,10 +463,15 @@ To add a library the same way:
    ./install.sh mylib/mylib.txt
    ```
 
-   The installer validates the metadata, regenerates `libs/libraries.cmake`
-   (CMake for workspaces and examples) and `libs/libraries.mk` (the canonical
-   AIDE module), and re-syncs every AIDE example project. Do not add the source
-   or include path manually to `CMakeLists.txt` or `AIDE/jni/Android.mk`.
+   The installer validates the metadata (including that `header=` exists),
+   regenerates `libs/libraries.cmake` (CMake for workspaces and examples) and
+   `libs/libraries.mk` (the canonical AIDE module), and re-syncs every AIDE
+   example project. Do not add the source, include path or auto-generated
+   `Android.mk` / `Application.mk` files manually. You can also scaffold the
+   whole library with `make add-file KIND=lib NAME=mylib` (or `make add-lib
+   NAME=mylib`), which creates `libs/mylib/` and `include/ani/ui/mylib.h` and
+   refreshes the wiring for you; edit `mylib.txt`/sources afterward and rerun
+   `libs/install.sh` if metadata or source files change.
 3. Include and call it from `ui_main()`:
 
    ```cpp
@@ -482,7 +500,9 @@ Rules that keep AIDE happy:
   `ANI_FEATURES`; engine sources stay listed explicitly in `AIDE/jni/Android.mk`
   behind the same feature filters.
 - Point `includes=` at the folder that contains the public header directory
-  (`libs/mylib/include`), not at the header file itself.
+  (`libs/mylib/include`), not at the header file itself. Put selectable UI
+  headers under `include/ani/ui/` and declare them with
+  `header=include/ani/ui/<name>.h`.
 - Keep paths relative to `$(PROJECT_ROOT)` for engine and library sources and to
   `$(ANI_PROJECT_DIR)` for the example's own `main.cpp`.
 - Prebuilt libraries are declared with `compile=prebuilt-archive` and

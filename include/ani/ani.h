@@ -13,12 +13,13 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"
-#include "imgui_notify.h"
-#include "imgui_toggle.h"
 
 #include "KittyMemoryEx/KittyMemoryMgr.hpp"
 
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
+#include "ani/ui/toggle.h"
+#include "ani/ui/wheel.h"
 #include "ani/keyboard.h"
 #include "ani/log.h"
 #include "ani/config.h"

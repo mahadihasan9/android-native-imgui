@@ -9,6 +9,7 @@
 
 #include "ani/memory.h"
 #include "ani/ui.h"
+#include "ani/ui/notify.h"
 
 static char s_address[32] = "";
 static char s_asm[256] = "ret";
@@ -28,7 +29,7 @@ void ui_main() {
         uintptr_t address = static_cast<uintptr_t>(std::strtoull(s_address, nullptr, 16));
         bool ok = KittyMemoryEx::patchWithAsm(address, s_asm);
         s_result = ok ? "patched" : "failed";
-        notify(s_result.c_str(), ok ? 0 : 2);
+        notify(s_result.c_str(), ok ? NotifyType::Success : NotifyType::Error);
     }
     ImGui::SameLine();
     if (ImGui::Button("Assemble only")) {
@@ -36,7 +37,7 @@ void ui_main() {
         MemoryPatch patch = KittyMemoryEx::asmPatch(address, s_asm);
         s_result = patch.isValid() ? "assembled " + std::to_string(patch.get_PatchSize()) + " bytes"
                                    : "assembly error";
-        notify(s_result.c_str(), patch.isValid() ? 3 : 2);
+        notify(s_result.c_str(), patch.isValid() ? NotifyType::Info : NotifyType::Error);
     }
 
     ImGui::Text("Result: %s", s_result.c_str());
