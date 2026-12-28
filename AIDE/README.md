@@ -25,6 +25,10 @@ AIDE/
   jni/example/20_audio_player/jni/      complete AIDE project for example 20
   jni/example/21_unityscan_scanner/jni/ complete AIDE project for example 21
   jni/example/22_font_languages/jni/    complete AIDE project for example 22
+  jni/example/23_knobs_demo/jni/        complete AIDE project for example 23
+  jni/example/24_spinner_demo/jni/      complete AIDE project for example 24
+  jni/example/25_search_demo/jni/       complete AIDE project for example 25
+  jni/example/26_filebrowser_demo/jni/  complete AIDE project for example 26
   build.sh                              command-line wrapper around ndk-build
 ```
 
@@ -88,8 +92,10 @@ When Python is unavailable (for example inside AIDE on Android), the module
 automatically runs `scripts/features.sh`, a POSIX `sh`/`sed`/`grep` scanner that
 mirrors the same include-graph, metadata `header=` and `depends=` resolution,
 so only included features/libraries compile. Including `ani/ui/notify.h`,
-`ani/ui/toggle.h` or `ani/ui/wheel.h` selects `imgui-notify`, `imgui-toggle` or
-`imgui-wheels`; `ani/ui.h` alone leaves all three out. If both scans return
+`ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`,
+`ani/ui/search.h` or `ani/ui/filebrowser.h` selects `imgui-notify`,
+`imgui-toggle`, `imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search`
+or `imgui-filebrowser`; `ani/ui.h` alone leaves all of them out. If both scans return
 nothing (or fail), the token list is empty and only the base engine + ImGui is
 built rather than compiling every feature/library. See
 [Selective feature compilation](#selective-feature-compilation).
@@ -179,20 +185,29 @@ Both CMake and AIDE/ndk-build scan the target source plus `src/entry.cpp`
 tokens (`log`, `config`, `http`, `memory`, `terminal`, `images`, `video`,
 `audio`, `font`), maps library folders and metadata `header=` paths to library
 IDs (`include/ani/ui/notify.h` → `imgui_notify`, `ui/toggle.h` →
-`imgui_toggle`, `ui/wheel.h` → `imgui_wheels`), then closes over `depends=`
+`imgui_toggle`, `ui/wheel.h` → `imgui_wheels`, `ui/knob.h` → `imgui_knobs`,
+`ui/spinner.h` → `imgui_spinner`, `ui/search.h` → `imgui_search`,
+`ui/filebrowser.h` → `imgui_filebrowser`), then closes over `depends=`
 metadata. In the make module:
 
 - `ani/ui.h`-only code selects only base engine (`entry`, `engine`, `input`,
   `keyboard`, `fonts`) and ImGui sources; it compiles no optional UI library
-  (`imgui-notify`, `imgui-toggle`, `imgui-wheels`), no
-  `config.cpp`/`crypto.cpp`, `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx,
-  `log.cpp`, `terminal.cpp`, `libs/images/images.cpp`, `libs/video/video.cpp`
-  or `libs/audio/audio.cpp`, and does not link Keystone.
+  (`imgui-notify`, `imgui-toggle`, `imgui-wheels`, `imgui-knobs`,
+  `imgui-spinner`, `imgui-search`, `imgui-filebrowser`), no
+  `config.cpp`/`crypto.cpp`,
+  `net.cpp`/mbedTLS, `memory.cpp`/KittyMemoryEx, `log.cpp`, `terminal.cpp`,
+  `libs/images/images.cpp`, `libs/video/video.cpp` or `libs/audio/audio.cpp`,
+  and does not link Keystone.
 - `ani/ui/notify.h` adds `imgui-notify` include roots and `ANI_FEATURE_NOTIFY`;
   `ani/ui/toggle.h` adds `imgui-toggle` sources and `ANI_FEATURE_TOGGLE`;
-  `ani/ui/wheel.h` adds `imgui-wheels` sources and `ANI_FEATURE_WHEELS` (the
-  same defines are set per target in CMake). Include only the UI headers the
-  source actually uses.
+  `ani/ui/wheel.h` adds `imgui-wheels` sources and `ANI_FEATURE_WHEELS`;
+  `ani/ui/knob.h` adds `imgui-knobs` sources; `ani/ui/spinner.h` adds the
+  header-only `imgui-spinner` include root; `ani/ui/search.h` adds
+  `imgui-search` sources and `ANI_FEATURE_SEARCH` (so the engine owns the
+  ImSearch context);
+  `ani/ui/filebrowser.h` adds `imgui-filebrowser` sources and its `Dirent`
+  include root (the same defines are set per target in CMake). Include only the
+  UI headers the source actually uses.
 - `ani/config.h` adds `config.cpp`/`crypto.cpp`, nlohmann include and
   `nlohmann/json.hpp` consumers.
 - `ani/http.h` (or `ani/net.h`) adds `net.cpp`, mbedTLS sources/include and
@@ -435,7 +450,12 @@ methods (`findMethod`, `invoke`/`invokeVoid`, `unbox`, `makeValueArg`) and
 reading managed values (`newString`/`newArray`, `readString`, `readArray`,
 `resolveIcall`, `getStaticField`); its ready-to-open AIDE project is
 `AIDE/jni/example/21_unityscan_scanner`. The library APIs are documented in
-docs.md section 5.12.
+docs.md section 5.12. The newer UI libraries follow the same pattern and are
+demonstrated by examples 23-26 and their AIDE copies: `libs/imgui-knobs`
+(`ani/ui/knob.h`), header-only `libs/imgui-spinner` (`ani/ui/spinner.h`),
+`libs/imgui-search` (`ani/ui/search.h`, engine manages its context under
+`ANI_FEATURE_SEARCH`) and `libs/imgui-filebrowser` (`ani/ui/filebrowser.h`,
+with its `Dirent` support files).
 
 To update an existing library, edit its files and/or its `.txt` metadata in
 place, keeping `sources=` relative to `path=` and `includes=` relative to the
@@ -575,6 +595,11 @@ build/aide/<abi>/obj/
 build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui           added AIDE project
 build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui       AIDE example
 ```
+
+`.github/workflows/build.yaml` builds every AIDE target for all four ABIs with
+`make aide ITEM=0 ABI=<abi>` and publishes `aide-main-<abi>`,
+`aide-example-<name>-<abi>` and `aide-project-<name>-<abi>` in the
+`android-native-imgui-all-abis` artifact.
 
 All ndk-build output from `make aide` and `AIDE/build.sh` stays under
 `build/`; nothing is written into the source folders. Building inside the AIDE

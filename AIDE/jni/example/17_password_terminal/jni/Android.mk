@@ -97,6 +97,10 @@ ifneq ($(filter imgui_wheels,$(ANI_FEATURES)),)
 LOCAL_CPPFLAGS += -DANI_FEATURE_WHEELS
 endif
 
+ifneq ($(filter imgui_search,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_SEARCH
+endif
+
 LOCAL_LDLIBS := -landroid -llog -lEGL -lGLESv3 -ldl -lz -lm
 ifneq ($(filter video audio,$(ANI_FEATURES)),)
 LOCAL_LDLIBS += -lmediandk -lOpenSLES

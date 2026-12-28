@@ -10,7 +10,11 @@ ANI_LIBRARY_IDS += harfbuzz
 ANI_LIBRARY_IDS += http
 ANI_LIBRARY_IDS += mbedtls
 ANI_LIBRARY_IDS += images
+ANI_LIBRARY_IDS += imgui_filebrowser
+ANI_LIBRARY_IDS += imgui_knobs
 ANI_LIBRARY_IDS += imgui_notify
+ANI_LIBRARY_IDS += imgui_search
+ANI_LIBRARY_IDS += imgui_spinner
 ANI_LIBRARY_IDS += imgui_toggle
 ANI_LIBRARY_IDS += imgui_wheels
 ANI_LIBRARY_IDS += keystone
@@ -71,11 +75,38 @@ ANI_LIB_images_SOURCES += $(PROJECT_ROOT)/libs/images/images.cpp
 ANI_LIB_images_INCLUDES += $(PROJECT_ROOT)/include/ani
 ANI_LIB_images_INCLUDES += $(PROJECT_ROOT)/libs/images/stb
 
+ANI_LIB_imgui_filebrowser_KIND := source-glob
+ANI_LIB_imgui_filebrowser_SOURCES :=
+ANI_LIB_imgui_filebrowser_INCLUDES :=
+ANI_LIB_imgui_filebrowser_LDLIBS :=
+ANI_LIB_imgui_filebrowser_SOURCES += $(PROJECT_ROOT)/libs/imgui-filebrowser/ImGuiFileBrowser.cpp
+ANI_LIB_imgui_filebrowser_INCLUDES += $(PROJECT_ROOT)/libs/imgui-filebrowser
+
+ANI_LIB_imgui_knobs_KIND := source-glob
+ANI_LIB_imgui_knobs_SOURCES :=
+ANI_LIB_imgui_knobs_INCLUDES :=
+ANI_LIB_imgui_knobs_LDLIBS :=
+ANI_LIB_imgui_knobs_SOURCES += $(PROJECT_ROOT)/libs/imgui-knobs/imgui-knobs.cpp
+ANI_LIB_imgui_knobs_INCLUDES += $(PROJECT_ROOT)/libs/imgui-knobs
+
 ANI_LIB_imgui_notify_KIND := header-only
 ANI_LIB_imgui_notify_SOURCES :=
 ANI_LIB_imgui_notify_INCLUDES :=
 ANI_LIB_imgui_notify_LDLIBS :=
 ANI_LIB_imgui_notify_INCLUDES += $(PROJECT_ROOT)/libs/imgui-notify
+
+ANI_LIB_imgui_search_KIND := source-glob
+ANI_LIB_imgui_search_SOURCES :=
+ANI_LIB_imgui_search_INCLUDES :=
+ANI_LIB_imgui_search_LDLIBS :=
+ANI_LIB_imgui_search_SOURCES += $(PROJECT_ROOT)/libs/imgui-search/imsearch.cpp
+ANI_LIB_imgui_search_INCLUDES += $(PROJECT_ROOT)/libs/imgui-search
+
+ANI_LIB_imgui_spinner_KIND := header-only
+ANI_LIB_imgui_spinner_SOURCES :=
+ANI_LIB_imgui_spinner_INCLUDES :=
+ANI_LIB_imgui_spinner_LDLIBS :=
+ANI_LIB_imgui_spinner_INCLUDES += $(PROJECT_ROOT)/libs/imgui-spinner
 
 ANI_LIB_imgui_toggle_KIND := source-glob
 ANI_LIB_imgui_toggle_SOURCES :=

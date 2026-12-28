@@ -58,6 +58,7 @@ about 60 times per second. Everything else is optional.
 | KittyMemoryEx + Keystone | Runtime memory patches and assembly |
 | Unity Scan (`unityscan`) | External Unity IL2CPP class/object heap scanner and method invoker |
 | imgui-notify + imgui-toggle + imgui-wheels | Enum-based toasts, animated toggles and drag wheels |
+| imgui-knobs + imgui-spinner + imgui-search + imgui-filebrowser | Rotary knobs, loading spinners, fuzzy search bar and file browser dialog |
 | stb_image | PNG/JPEG decoding from embedded bytes |
 
 The executable is PIE with a static C++ runtime and static third-party code.
@@ -91,11 +92,14 @@ executable's source plus `src/entry.cpp`, follow the local `#include` graph,
 and compile only the engine features and libraries that source actually
 reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips imgui-notify, imgui-toggle,
-imgui-wheels, config, HTTP/mbedTLS, KittyMemoryEx, Keystone, `unityscan`,
-terminal, logging, images, video, audio and font. Optional UI libraries are
-opt-in through their headers: `ani/ui/notify.h` selects `imgui_notify`,
-`ani/ui/toggle.h` selects `imgui_toggle` and `ani/ui/wheel.h` selects
-`imgui_wheels`. The header-to-library link is declared with `header=` in each
+imgui-wheels, imgui-knobs, imgui-spinner, imgui-search, imgui-filebrowser,
+config, HTTP/mbedTLS, KittyMemoryEx, Keystone, `unityscan`, terminal, logging,
+images, video, audio and font. Optional UI libraries are opt-in through their
+headers: `ani/ui/notify.h` selects `imgui_notify`, `ani/ui/toggle.h` selects
+`imgui_toggle`, `ani/ui/wheel.h` selects `imgui_wheels`, `ani/ui/knob.h`
+selects `imgui_knobs`, `ani/ui/spinner.h` selects `imgui_spinner`,
+`ani/ui/search.h` selects `imgui_search` and `ani/ui/filebrowser.h` selects
+`imgui_filebrowser`. The header-to-library link is declared with `header=` in each
 library's `.txt` metadata. Including `ani/font.h` selects the `font` feature
 (font code, HarfBuzz and bidi); including `ani/ani.h` selects every feature
 header and media library for compatibility.
@@ -103,7 +107,7 @@ header and media library for compatibility.
 Do not include `ani/ani.h` by default. It is the compatibility umbrella that
 pulls every feature header and media library into the translation unit, which
 increases compile time and binary inputs even for a simple ImGui window. All
-22 examples, workspaces and generated `make add-file` templates instead include
+26 examples, workspaces and generated `make add-file` templates instead include
 only the lightweight headers they need (`ani/ui.h`, plus a feature header such
 as `ani/config.h`, `ani/http.h` or `ani/images.h` when required).
 
@@ -269,6 +273,10 @@ uses to keep compile times down:
 | `ani/ui/notify.h` | `NotifyType` enum and `notify()` | `imgui_notify.h` (selects `imgui-notify`) |
 | `ani/ui/toggle.h` | `ImGui::Toggle` | `imgui.h`, `imgui_toggle.h` (selects `imgui-toggle`) |
 | `ani/ui/wheel.h` | `wheelFloat*`/`wheelInt*` helpers and `ImGuiWheels::` | `imgui.h`, `imgui-wheels.h` (selects `imgui-wheels`) |
+| `ani/ui/knob.h` | `ImGuiKnobs::Knob`/`KnobInt` | `imgui.h`, `imgui-knobs.h` (selects `imgui-knobs`) |
+| `ani/ui/spinner.h` | `ImSpinner::Spinner*` | `imgui.h`, `imspinner*.h` (selects header-only `imgui-spinner`) |
+| `ani/ui/search.h` | `ImSearch::BeginSearch`/`SearchBar`/`SearchableItem`/`EndSearch` | `<new>`, `imgui.h`, `imsearch.h` (selects `imgui-search`) |
+| `ani/ui/filebrowser.h` | `imgui_addons::ImGuiFileBrowser` | `imgui.h`, `ImGuiFileBrowser.h` (selects `imgui-filebrowser`) |
 | `ani/keyboard.h` | on-screen keyboard helpers | `imgui.h` |
 | `ani/log.h` | `LOGI`, `LOGW`, `LOGE`, `LOGD` | nothing |
 | `ani/config.h` | `saveConfig`, `loadConfig`, `configPath` | `nlohmann/json.hpp` |
@@ -287,7 +295,8 @@ So `ImGui::` and the lifecycle/display helpers are available after
 fonts and the rest.
 
 The compatibility umbrella `ani/ani.h` includes `imgui.h`, `imgui_internal.h`,
-`ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`, `KittyMemoryMgr.hpp`,
+`ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`,
+`ani/ui/spinner.h`, `ani/ui/search.h`, `ani/ui/filebrowser.h`, `KittyMemoryMgr.hpp`,
 `<cstdint>`, `<string>`, `<nlohmann/json.hpp>` and every feature header above.
 Avoid it as a
 default: it pulls every feature header and media library into the translation
@@ -528,7 +537,8 @@ Everything below is available from the matching lightweight header under
 `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h` with
 `net.h` as its compatibility alias, `memory.h`, `terminal.h`, `images.h`,
 `video.h`, `audio.h` and `font.h`) or an opt-in UI header under
-`include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`). The compatibility umbrella `ani/ani.h`
+`include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`, `spinner.h`,
+`search.h`, `filebrowser.h`). The compatibility umbrella `ani/ani.h`
 includes all of them plus `nlohmann/json.hpp` and `KittyMemoryMgr.hpp`, which
 selects every feature/media library and slows compilation; include only the
 specific headers a source uses. Functions in `namespace ani` must be written as
@@ -545,6 +555,8 @@ int ani::screenWidth();
 int ani::screenHeight();
 int ani::touchRotation();
 bool ani::swipe(float start_x, float start_y, float end_x, float end_y);
+bool ani::appOpen(const char *package);
+bool ani::appClose(const char *package);
 ```
 
 | Function | Arguments | Returns | Description |
@@ -557,6 +569,8 @@ bool ani::swipe(float start_x, float start_y, float end_x, float end_y);
 | `ani::screenHeight()` | none | `int` | Surface height in pixels. |
 | `ani::touchRotation()` | none | `int` | Current touch rotation in degrees (`0`, `90`, `180`, `270`). |
 | `ani::swipe(sx, sy, ex, ey)` | surface pixel coordinates | `bool` | Sends one synthetic single-finger swipe to the app below; `false` if the virtual touch device cannot be created. |
+| `ani::appOpen(package)` | Android package name, e.g. `"com.example.myapp"` | `bool` | Starts the package's launcher activity through `am start`; `false` on invalid name or command failure. |
+| `ani::appClose(package)` | Android package name, e.g. `"com.example.myapp"` | `bool` | Force-stops the package through `am force-stop`; `false` on invalid name or command failure. |
 
 `ani::requestExit()` sets the engine's running flag to `false`. The current
 `ui_main()` call finishes and the current frame is presented, then the loop
@@ -592,6 +606,25 @@ if (ImGui::Button("Swipe up")) {
     if (!ok) {
         notify("swipe device unavailable", NotifyType::Error);
     }
+}
+```
+
+`ani::appOpen()` and `ani::appClose()` run Android's `am` command in a child
+process without invoking a shell. `appOpen("com.example.myapp")` runs
+`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p
+com.example.myapp`; `appClose("com.example.myapp")` runs `am force-stop
+com.example.myapp`. The package name is validated (letters, digits, `.` and `_`
+only) so option injection is rejected. Both functions return `true` when `am`
+exits with status 0 and `false` otherwise. They wait for `am` to finish, so call
+them from button handlers rather than every frame; root is required on devices
+where apps cannot otherwise be force-stopped.
+
+```cpp
+if (ImGui::Button("Open Settings")) {
+    ani::appOpen("com.android.settings");
+}
+if (ImGui::Button("Close Settings")) {
+    ani::appClose("com.android.settings");
 }
 ```
 
@@ -1637,6 +1670,119 @@ built-in aliases, language selection, and loading a runtime font by name.
 > use the fallback glyph, and `InputText` editing remains UTF-8 code-point based
 > even though its text is shaped on screen.
 
+### 5.16 Knobs (`ani/ui/knob.h`)
+
+`ani/ui/knob.h` exposes the MIT `imgui-knobs` library (selected by the header
+through `libs/imgui-knobs/imgui-knobs.txt`):
+
+```cpp
+#include "ani/ui/knob.h"
+
+float gain = 4.2f;
+int quality = 6;
+ImGuiKnobs::Knob("Gain", &gain, 0.0f, 10.0f, 0.05f, "%.2f",
+                 ImGuiKnobVariant_Wiper);
+ImGuiKnobs::KnobInt("Quality", &quality, 1, 10, 0.1f, "%d",
+                    ImGuiKnobVariant_Stepped);
+```
+
+Drag a knob up or down to change its value. `ImGuiKnobs::Knob` takes the label,
+float pointer, min, max, step, optional format string, variant and size/speed/
+angle options; `KnobInt` is the integer version. The common variants are
+`ImGuiKnobVariant_Wiper`, `_Tick`, `_Dot`, `_Stepped`, `_WiperOnly`,
+`_WiperDot` and `_Space`. Example 23 shows four variants and prints the
+current values.
+
+### 5.17 Spinners (`ani/ui/spinner.h`)
+
+`ani/ui/spinner.h` exposes the header-only MIT `imgui-spinner` library
+(`libs/imgui-spinner`: `imspinner.h`, `imspinner_bars.h`, `imspinner_dots.h`,
+`imspinner_shapes.h`, `imspinner_text.h` and `imspinner_compat.h`; selected by
+the header through `libs/imgui-spinner/imgui-spinner.txt`). Every
+`ImSpinner::Spinner*` draws an animated
+spinner at the current cursor and advances from `ImGui::GetTime()`, so it needs
+no per-frame state of its own:
+
+```cpp
+#include "ani/ui/spinner.h"
+
+const ImColor accent(0.42f, 0.78f, 0.98f, 1.0f);
+const ImColor dim(0.24f, 0.28f, 0.38f, 1.0f);
+
+ImSpinner::SpinnerAng("ang", 24.0f, 4.0f, accent, dim, 2.8f);
+ImSpinner::SpinnerRainbow("rainbow", 24.0f, 4.0f, accent, 6.0f);
+ImSpinner::SpinnerBounceDots("bounce", 5.0f, 3.0f, accent, 2.8f, 3);
+ImSpinner::SpinnerMorphShape("morph", 20.0f, 4.0f, accent, 1.2f);
+```
+
+The first argument is the ImGui ID label, followed by the radius and thickness
+(and colors/speed/counts where the spinner supports them). Example 24 shows a
+3x3 grid of spinners and captions. `imgui-spinner` is header-only, so no
+source is compiled or linked; only the include root is added.
+
+### 5.18 Search bar (`ani/ui/search.h`)
+
+`ani/ui/search.h` exposes the MIT `imgui-search` library (`libs/imgui-search`).
+The engine creates the ImSearch context right after `ImGui::CreateContext()`
+and destroys it before `ImGui::DestroyContext()` whenever the target selects
+`imgui-search` (`imgui_search` token, `ANI_FEATURE_SEARCH` defined in both
+CMake and AIDE), so applications never
+call `ImSearch::CreateContext()` themselves:
+
+```cpp
+#include "ani/ui/search.h"
+
+if (ImSearch::BeginSearch()) {
+    ImSearch::SearchBar("Filter items");
+    ImGui::Separator();
+    for (int i = 0; i < count; ++i) {
+        ImSearch::SearchableItem(items[i], [i](const char *name) {
+            if (ImGui::Selectable(name, selected == i)) {
+                selected = i;
+            }
+        });
+    }
+    ImSearch::EndSearch();
+}
+```
+
+`SearchBar` draws the filter field (with its clear/magnifier icons) and updates
+the fuzzy match text. `SearchableItem` calls your draw callback only for items
+matching the current query and hides the rest. Example 25 filters a short list
+and updates the selected item.
+
+### 5.19 File browser (`ani/ui/filebrowser.h`)
+
+`ani/ui/filebrowser.h` exposes the MIT `imgui-addons` FileBrowser
+(`imgui_addons::ImGuiFileBrowser`, selected through
+`libs/imgui-filebrowser/imgui-filebrowser.txt`; its bundled `Dirent/dirent.h`
+and `LICENSE` stay in the library folder):
+
+```cpp
+#include "ani/ui/filebrowser.h"
+
+static imgui_addons::ImGuiFileBrowser browser;
+
+if (ImGui::Button("Browse...")) {
+    ImGui::OpenPopup("Browse...");
+}
+
+auto mode = imgui_addons::ImGuiFileBrowser::DialogMode::OPEN;
+if (browser.showFileDialog("Browse...", mode, ImVec2(520.0f, 520.0f), "*.*")) {
+    // browser.selected_fn, browser.selected_path
+}
+```
+
+The dialog is an ImGui popup, so opening the popup ID (`"Browse..."` here) and
+calling `showFileDialog` with the same label every frame is enough.
+`DialogMode::OPEN` selects an existing file, `SAVE` enters a new file name and
+`SELECT` (with an empty `valid_types`) chooses a folder. The size argument is
+the dialog's initial size; it is clamped to the display. `valid_types` is a
+comma-separated list such as `".txt,.log,*.*"` (use `"*.*"` to show all files).
+On success `selected_fn` holds the chosen name and `selected_path` the folder.
+Example 26 offers Open/Save/Folder modes and prints the selection; the dialog
+opens on start so it is visible in fresh screenshots.
+
 ---
 
 ## 6. Terminal input, output and logs
@@ -2181,6 +2327,42 @@ Bangla, Hindi, Arabic and Urdu samples alongside a mixed right-to-left/number
 preview using the bundled HarfBuzz/bidi layout hooks; Arabic and Urdu use the
 metric-based visual scale so their text is readable at the same size as Latin.
 
+### 23: knobs
+
+`23_knobs_demo.cpp` includes `ani/ui/knob.h` and displays four knobs from
+`imgui-knobs`: `Gain` (wiper, float), `Tone` (tick, float), `Mix` (dot,
+percent) and `Quality` (`KnobInt`, stepped). Drag any knob up or down to change
+it; the current values are printed below the grid. The header selects the
+`imgui-knobs` library, so no other feature code is compiled.
+
+### 24: spinners
+
+`24_spinner_demo.cpp` includes `ani/ui/spinner.h` (header-only `imgui-spinner`) and
+shows a 3x3 grid of animated loaders: Ang, Rainbow, Pulsar, Bounce dots, Fade
+bars, Morph, Filling, Clock and Wiper, each labelled. No state is needed because
+the spinners animate from ImGui's clock each frame. The example runs on both
+CMake and AIDE builds with no extra sources.
+
+### 25: search
+
+`25_search_demo.cpp` includes `ani/ui/search.h`. `ImSearch::BeginSearch()`
+starts the search section, `ImSearch::SearchBar()` draws the filter box and
+`ImSearch::SearchableItem()` draws only matching rows from a fixed list of
+names; tapping a row updates `Selected: <name>`. The engine owns the ImSearch
+context when `ANI_FEATURE_SEARCH` is selected, so the example never calls
+`CreateContext`/`DestroyContext`.
+
+### 26: file browser
+
+`26_filebrowser_demo.cpp` includes `ani/ui/filebrowser.h` and shows three mode
+radio buttons (Open, Save, Folder) plus a `Browse...` button. The dialog uses
+the `"Browse..."` popup ID and opens automatically on the first frame so the
+screenshot shows the browser; `DialogMode::OPEN` lists files, `SAVE` adds a file
+name field and `SELECT` picks a directory. The selected name and path are shown
+in the host window after Open/Save is tapped. Like the other UI libraries, the
+header selects `imgui-filebrowser` and its `Dirent` support files, with no
+manual wiring in CMake or AIDE.
+
 ---
 
 ## 10. Create a new window
@@ -2455,11 +2637,15 @@ declares `depends=keystone`. KittyMemoryEx keeps its own relative
 `Deps/Keystone/includes` headers, so no compatibility shim library is needed.
 The optional UI libraries declare their opt-in headers with `header=`:
 `libs/imgui-notify/imgui_notify.txt` has `header=include/ani/ui/notify.h`,
-`libs/imgui-toggle/imgui_toggle.txt` has `header=include/ani/ui/toggle.h`, and
+`libs/imgui-toggle/imgui_toggle.txt` has `header=include/ani/ui/toggle.h`,
 `libs/imgui-wheels/imgui-wheels.txt` has
-`header=include/ani/ui/wheel.h`. The header path must be relative to the
-project root and point to an existing file (`scripts/libraries.py` validates
-it).
+`header=include/ani/ui/wheel.h`, and the four newer UI libraries declare
+`include/ani/ui/knob.h`, `spinner.h`, `search.h` and `filebrowser.h` in
+`libs/imgui-knobs/imgui-knobs.txt`, `libs/imgui-spinner/imgui-spinner.txt`,
+`libs/imgui-search/imgui-search.txt` and
+`libs/imgui-filebrowser/imgui-filebrowser.txt`.
+The header path must be relative to the project root and point to an existing
+file (`scripts/libraries.py` validates it).
 
 ### 12.3 Add, update or remove a library
 
@@ -2601,6 +2787,16 @@ shows a `examplelibs::sum()` line.
 - `libs/imgui-wheels` — source-glob, `imgui-wheels.cpp`; selected by
   `ani/ui/wheel.h` through `header=include/ani/ui/wheel.h`. The wrapper header
   provides `wheelFloat*`/`wheelInt*` helpers with default sizing.
+- `libs/imgui-knobs` — source-glob, `imgui-knobs.cpp`; selected by
+  `ani/ui/knob.h` through `header=include/ani/ui/knob.h` (example 23).
+- `libs/imgui-spinner` — header-only with a single include root; selected by
+  `ani/ui/spinner.h` through `header=include/ani/ui/spinner.h` (example 24).
+- `libs/imgui-search` — source-glob, `imsearch.cpp`; selected by
+  `ani/ui/search.h` through `header=include/ani/ui/search.h`; the engine
+  creates/destroys its context under `ANI_FEATURE_SEARCH` (example 25).
+- `libs/imgui-filebrowser` — source-glob, `ImGuiFileBrowser.cpp` plus its
+  `Dirent` support header; selected by `ani/ui/filebrowser.h` through
+  `header=include/ani/ui/filebrowser.h` (example 26).
 - `libs/nlohmann` — header-only, single `json.hpp`.
 - `libs/kittymemoryex` — source-glob with a relocatable `KittyMemoryEx/`
   subdirectory, `depends=keystone`.
@@ -2701,10 +2897,12 @@ make aide
 - Public functions are declared in the matching header under `include/ani/`
   (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`/`net.h`, `memory.h`,
   `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) or an opt-in UI
-  header under `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`). The
-  umbrella `include/ani/ani.h` includes them all.
+  header under `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`,
+  `spinner.h`, `search.h`, `filebrowser.h`). The umbrella `include/ani/ani.h`
+  includes them all.
 - Keep lightweight headers lightweight: `ui.h` includes only `imgui.h` and must
   not pull in `imgui_notify.h`, `imgui_toggle.h`, `imgui-wheels.h`,
+  `imgui-knobs.h`, `imspinner*.h`, `imsearch.h`, `ImGuiFileBrowser.h`,
   `nlohmann/json.hpp`, `KittyMemoryMgr.hpp` or `imgui_internal.h`; `ui/*.h`
   feature headers include only what they declare, and optional library headers
   are selected through `header=` metadata rather than compiler flags.
@@ -2843,12 +3041,13 @@ sets `-std=c++17`.
 
 ### GitHub Actions
 
-`.github/workflows/build.yaml` installs NDK r28c, builds all four ABIs with
-`make allcpu JOBS=4`, builds both workspaces, all examples and every
-`example-mode-menu` project for arm64, builds all AIDE projects/examples with
-`make aide ITEM=0 ABI=arm64-v8a JOBS=4`, and uploads the
-`android-native-imgui-all-abis` artifact. A tag push also attaches the four
-binaries to the release.
+`.github/workflows/build.yaml` installs NDK r28c, runs `make check`, then runs
+`make all ABI="$abi" JOBS=4` and `make aide ITEM=0 ABI="$abi" JOBS=4` for each
+of the four ABIs. That builds both workspaces, all 26 examples, both
+`example-mode-menu` projects, the AIDE main project and every AIDE project and
+example for all four ABIs. Everything is uploaded in the
+`android-native-imgui-all-abis` artifact with unique `-<abi>` file names. A tag
+push also attaches every staged binary to the release.
 
 ---
 
@@ -3028,8 +3227,15 @@ included in the repository.
 
 ### CI artifacts
 
-Open the workflow run, download `android-native-imgui-all-abis`, and pick the
-binary for the device ABI. `adb shell getprop ro.product.cpu.abi` prints the ABI.
+Open the workflow run and download `android-native-imgui-all-abis`. The
+artifact contains workspaces (`android-native-imgui-<abi>`,
+`android-native-imgui-<name>-<abi>`), CMake examples
+(`example_<name>-<abi>`), both mode-menu binaries
+(`example_esp_example-<abi>`, `example_battle_royale_esp-<abi>`), AIDE main
+(`aide-main-<abi>`), AIDE examples (`aide-example-<name>-<abi>`) and added AIDE
+projects (`aide-project-<name>-<abi>`), each for `arm64-v8a`, `armeabi-v7a`,
+`x86` and `x86_64`. `adb shell getprop ro.product.cpu.abi` prints the device
+ABI.
 
 ---
 
@@ -3061,6 +3267,10 @@ android-native-imgui/
     ui/notify.h               NotifyType enum + notify API (selects imgui-notify)
     ui/toggle.h               opt-in ImGui::Toggle header (selects imgui-toggle)
     ui/wheel.h                wheelFloat*/wheelInt* helpers (selects imgui-wheels)
+    ui/knob.h                 ImGuiKnobs::Knob/KnobInt (selects imgui-knobs)
+    ui/spinner.h              ImSpinner::Spinner* (selects header-only imgui-spinner)
+    ui/search.h               ImSearch::BeginSearch/SearchBar/EndSearch (selects imgui-search)
+    ui/filebrowser.h          imgui_addons::ImGuiFileBrowser (selects imgui-filebrowser)
     keyboard.h                on-screen keyboard API
     log.h                     LOGI/LOGW/LOGE/LOGD declarations
     config.h                  JSON config save/load/path API
@@ -3106,6 +3316,10 @@ android-native-imgui/
     imgui-notify/              toast notifications (header=include/ani/ui/notify.h)
     imgui-toggle/              animated toggles (header=include/ani/ui/toggle.h)
     imgui-wheels/              drag wheels + helpers (header=include/ani/ui/wheel.h)
+    imgui-knobs/               rotary knob widgets + metadata (header=include/ani/ui/knob.h)
+    imgui-spinner/             header-only loading spinners + metadata (header=include/ani/ui/spinner.h)
+    imgui-search/              search bar and fuzzy filter + metadata (header=include/ani/ui/search.h)
+    imgui-filebrowser/         open/save/folder dialog + Dirent + metadata (header=include/ani/ui/filebrowser.h)
     nlohmann/                  JSON
     http/                      metadata for the built-in HTTP layer
     examplelibs/                demo library used by example 18
@@ -3116,7 +3330,7 @@ android-native-imgui/
     jni/Android.mk            wrapper that builds workspace/main.cpp in AIDE
     jni/Application.mk        wrapper for the workspace AIDE project
   examples/                   22 standalone examples
-  docs/screenshots/           real device screenshots for the README (01-20, 22)
+  docs/screenshots/           real device screenshots for the README (01-20, 22-26)
   scripts/
     colors.sh                 shared terminal banner, color and status helpers
     find_ndk.sh               NDK detection

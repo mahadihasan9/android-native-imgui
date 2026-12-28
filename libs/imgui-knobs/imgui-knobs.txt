@@ -1,0 +1,8 @@
+name=ImGui Knobs
+compile=source-glob
+kind=library
+path=libs/imgui-knobs
+sources=imgui-knobs.cpp
+includes=libs/imgui-knobs
+header=include/ani/ui/knob.h
+notes=Rotary knob and integer knob widgets (ImGuiKnobs::Knob/KnobInt) selected by including ani/ui/knob.h.

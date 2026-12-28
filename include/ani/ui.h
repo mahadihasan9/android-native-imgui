@@ -16,6 +16,8 @@ int screenWidth();
 int screenHeight();
 int touchRotation();
 bool swipe(float start_x, float start_y, float end_x, float end_y);
+bool appOpen(const char *package);
+bool appClose(const char *package);
 }
 
 void ui_main();

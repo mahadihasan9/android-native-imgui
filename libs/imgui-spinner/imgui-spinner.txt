@@ -1,0 +1,7 @@
+name=ImGui Spinner
+compile=header-only
+kind=library
+path=libs/imgui-spinner
+includes=libs/imgui-spinner
+header=include/ani/ui/spinner.h
+notes=Header-only loading spinner library (ImSpinner::Spinner*) selected by including ani/ui/spinner.h.

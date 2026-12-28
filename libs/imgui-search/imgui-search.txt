@@ -1,0 +1,8 @@
+name=ImGui Search
+compile=source-glob
+kind=library
+path=libs/imgui-search
+sources=imsearch.cpp
+includes=libs/imgui-search
+header=include/ani/ui/search.h
+notes=Search bar and fuzzy filtering helpers (ImSearch::BeginSearch/SearchBar/EndSearch) selected by including ani/ui/search.h. The engine creates and destroys the ImSearch context with the ImGui context.

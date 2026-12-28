@@ -260,7 +260,7 @@ Rebuild the binary or examples after pulling:
 
 ```sh
 make main        # workspace/main.cpp and workspace/tmp.cpp, arm64-v8a
-make all         # both workspaces + all 22 examples, arm64-v8a
+make all         # both workspaces + all 26 examples, arm64-v8a
 make ABI=x86_64 main
 ```
 
@@ -288,11 +288,13 @@ adb shell chmod 755 /data/local/tmp/android-native-imgui
 adb shell su -c /data/local/tmp/android-native-imgui
 ```
 
-To download a prebuilt binary, open the repository's **Actions** tab, select
-the latest **Build all ABIs** run on `main` (pushing to `main` or using
-**Run workflow** starts one), download the `android-native-imgui-all-abis`
-artifact, and use `android-native-imgui-arm64-v8a` (or
-`android-native-imgui-<abi>` for another ABI).
+To download prebuilt binaries without a PC, open the repository's **Actions**
+tab, select the latest **Build all ABIs** run on `main` (pushing to `main` or
+using **Run workflow** starts one), download the `android-native-imgui-all-abis`
+artifact, and pick the file for your device ABI. The artifact contains every
+workspace, all 26 examples, both `example-mode-menu` projects, the AIDE main
+project, every AIDE example and any added AIDE project, each built for
+`arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`; file names end with `-<abi>`.
 
 ---
 
@@ -313,6 +315,10 @@ artifact, and use `android-native-imgui-arm64-v8a` (or
  22) Example 20 audio player
  23) Example 21 unityscan scanner
  24) Example 22 font languages
+ 25) Example 23 knobs
+ 26) Example 24 spinners
+ 27) Example 25 search
+ 28) Example 26 file browser
 ```
 
 After you choose a target it asks for the ABI:
@@ -471,7 +477,7 @@ adb logcat -s android-native-imgui:V
 
 | File | Output | Purpose |
 | --- | --- | --- |
-| `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, toasts, wheels, config, helpers |
+| `workspace/main.cpp` | `android-native-imgui` | full demo: toggles, toasts, wheels, config, helpers (examples 23-26 show the new UI libraries) |
 | `workspace/tmp.cpp` | `android-native-imgui-tmp` | clean scratch file with standard ImGui widgets |
 
 Every workspace, example and synced AIDE example has an **Exit** button that
@@ -479,7 +485,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 22 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
+`examples/` holds 26 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -505,8 +511,12 @@ with the same Exit button already included.
 | 20 | `20_audio_player.cpp` | MP3-only audio player with Play/Pause, ±10s seek and Audio ON/OFF controls |
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write, method invocation and managed value reads with `unityscan::Scanner` |
 | 22 | `22_font_languages.cpp` | built-in language fonts via `ani::font::get()`, alias switching and runtime font name lookup |
-| 23 | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
-| 24 | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
+| 23 | `23_knobs_demo.cpp` | rotary float and integer knobs with `ImGuiKnobs::Knob`/`KnobInt` |
+| 24 | `24_spinner_demo.cpp` | animated loading spinners with `ImSpinner::Spinner*` |
+| 25 | `25_search_demo.cpp` | fuzzy-filtered list with `ImSearch::SearchBar`/`SearchableItem` |
+| 26 | `26_filebrowser_demo.cpp` | Open/Save/Folder dialog with `ImGuiFileBrowser::showFileDialog` |
+| — | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
+| — | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -517,27 +527,32 @@ void ui_main();
 
 `ani/ani.h` is the compatibility umbrella header: it includes ImGui,
 `imgui_internal.h`, the optional UI headers (`ui/notify.h`, `ui/toggle.h`,
-`ui/wheel.h`), nlohmann/json, KittyMemoryEx, and the feature headers for the UI,
-keyboard, logging, config, HTTP, memory, terminal, image, video, audio and font
-helpers. New code should include only the lighter headers it actually uses:
-`ani/ui.h` for ImGui/core, plus `ani/ui/notify.h`, `ani/ui/toggle.h` or
-`ani/ui/wheel.h` for those widgets, and feature headers such as `ani/log.h`,
-`ani/config.h`, `ani/http.h` (`ani/net.h` remains as its compatibility alias),
-`ani/memory.h`, `ani/terminal.h`, `ani/images.h`, `ani/video.h`,
-`ani/audio.h`, `ani/font.h` and `ani/keyboard.h`. Both CMake and AIDE/ndk-build
-scan each executable's source plus `src/entry.cpp` (AIDE uses
+`ui/wheel.h`, `ui/knob.h`, `ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`),
+nlohmann/json, KittyMemoryEx, and the feature headers for the UI, keyboard,
+logging, config, HTTP, memory, terminal, image, video, audio and font helpers.
+New code should include only the lighter headers it actually uses: `ani/ui.h`
+for ImGui/core, plus `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`,
+`ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h` or
+`ani/ui/filebrowser.h` for those widgets, and feature headers such as
+`ani/log.h`, `ani/config.h`, `ani/http.h` (`ani/net.h` remains as its
+compatibility alias), `ani/memory.h`, `ani/terminal.h`, `ani/images.h`,
+`ani/video.h`, `ani/audio.h`, `ani/font.h` and `ani/keyboard.h`. Both CMake and
+AIDE/ndk-build scan each executable's source plus `src/entry.cpp` (AIDE uses
 `scripts/features.sh` when `python3` is missing on-device), follow the local
 `#include` graph and compile only the selected engine feature files and
-libraries. Including `ani/ui/notify.h`, `ani/ui/toggle.h` or `ani/ui/wheel.h`
-selects its metadata library (`imgui-notify`, `imgui-toggle` or
-`imgui-wheels`) through the `header=` entry in that library's `.txt`; including
-`ani/images.h`, `ani/video.h` or `ani/audio.h` selects its metadata library
-under `libs/images`, `libs/video` or `libs/audio`; including `ani/font.h`
-selects the `font` feature (`font.cpp`, `shaping.cpp`, HarfBuzz and bidi); the
-umbrella `ani/ani.h` includes them all. CMake still scans the target for literal
-`ani::font::get()` calls to decide which font files to embed. A `ui.h`-only
-workspace therefore builds only the base engine and ImGui, without compiling
-imgui-notify, imgui-toggle, imgui-wheels, config, HTTP/mbedTLS,
+libraries. Including `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`,
+`ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h` or
+`ani/ui/filebrowser.h` selects its metadata library (`imgui-notify`,
+`imgui-toggle`, `imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search`
+or `imgui-filebrowser`) through the `header=` entry in that library's `.txt`;
+including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects its metadata
+library under `libs/images`, `libs/video` or `libs/audio`; including
+`ani/font.h` selects the `font` feature (`font.cpp`, `shaping.cpp`, HarfBuzz
+and bidi); the umbrella `ani/ani.h` includes them all. CMake still scans the
+target for literal `ani::font::get()` calls to decide which font files to
+embed. A `ui.h`-only workspace therefore builds only the base engine and ImGui,
+without compiling imgui-notify, imgui-toggle, imgui-wheels, imgui-knobs,
+imgui-spinner, imgui-search, imgui-filebrowser, config, HTTP/mbedTLS,
 KittyMemoryEx, Keystone, memory, terminal, logs, images, video, audio,
 HarfBuzz or bidi.
 
@@ -570,8 +585,8 @@ showImage("sample.png", 160.0f, 0.0f);
 Taken on a rooted Android 12 device (720x1612, arm64-v8a) from the CMake
 binaries. Every example is also available as a separate AIDE project under
 `AIDE/jni/example/`. Example 21 needs a live Unity IL2CPP game, so it has no
-screenshot; examples 19, 20 and 22 are real device captures of the video, audio
-and font players.
+screenshot; examples 19, 20, 22, 23, 24, 25 and 26 are real device captures of
+the video player, audio player, fonts, knobs, spinners, search and file browser.
 
 <table>
   <tr>
@@ -609,6 +624,16 @@ and font players.
     <td align="center"><img src="docs/screenshots/20_audio_player.png" width="280" alt="20 - audio player"><br><sub>20 - audio player</sub></td>
     <td align="center"><img src="docs/screenshots/22_font_languages.png" width="280" alt="22 - fonts and languages"><br><sub>22 - fonts and languages</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/23_knobs_demo.png" width="280" alt="23 - knobs"><br><sub>23 - knobs</sub></td>
+    <td align="center"><img src="docs/screenshots/24_spinner_demo.png" width="280" alt="24 - spinners"><br><sub>24 - spinners</sub></td>
+    <td align="center"><img src="docs/screenshots/25_search_demo.png" width="280" alt="25 - search"><br><sub>25 - search</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/26_filebrowser_demo.png" width="280" alt="26 - file browser"><br><sub>26 - file browser</sub></td>
+    <td></td>
+    <td></td>
+  </tr>
 </table>
 
 ---
@@ -620,8 +645,9 @@ Full signatures, argument tables and return values are in
 reference. The public declarations live in lightweight feature headers under
 `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
 `memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) plus the
-opt-in UI headers (`ui/notify.h`, `ui/toggle.h`, `ui/wheel.h`), with `net.h`
-kept as a compatibility wrapper for `http.h`. Include only the feature headers
+opt-in UI headers (`ui/notify.h`, `ui/toggle.h`, `ui/wheel.h`, `ui/knob.h`,
+`ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`), with `net.h` kept as a
+compatibility wrapper for `http.h`. Include only the feature headers
 a source actually needs. `#include "ani/ani.h"` keeps older code
 working, but it pulls in every feature header and media library and makes
 compilation slower.
@@ -636,6 +662,8 @@ int  ani::screenWidth();
 int  ani::screenHeight();
 int  ani::touchRotation();
 bool ani::swipe(float start_x, float start_y, float end_x, float end_y);
+bool ani::appOpen(const char *package);
+bool ani::appClose(const char *package);
 ```
 
 `ui_main()` is your frame callback. `ani::screenWidth()` and
@@ -668,6 +696,23 @@ shutdown and needs root.
 ```cpp
 ani::swipe(ani::screenWidth() * 0.5f, ani::screenHeight() * 0.8f,
            ani::screenWidth() * 0.5f, ani::screenHeight() * 0.2f);
+```
+
+`ani::appOpen("com.example.myapp")` starts the package's launcher activity via
+`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p
+<package>`; `ani::appClose("com.example.myapp")` stops it with `am force-stop`.
+Both return `true` when the `am` command exits successfully and `false` for an
+invalid package name or a failed command. Package names may contain only
+letters, digits, `.` and `_`; the call runs without a shell and briefly waits
+for `am` to finish, so use it in button handlers, not every frame.
+
+```cpp
+if (ImGui::Button("Open app")) {
+    ani::appOpen("com.example.myapp");
+}
+if (ImGui::Button("Close app")) {
+    ani::appClose("com.example.myapp");
+}
 ```
 
 ### Touch, display and debug
@@ -825,6 +870,90 @@ if (ImGui::BeginTable("wheels", 2, ImGuiTableFlags_SizingStretchSame)) {
     ImGui::EndTable();
 }
 ```
+
+### Knob widgets
+
+Include `ani/ui/knob.h` (this selects `imgui-knobs`):
+
+```cpp
+#include "ani/ui/knob.h"
+
+float gain = 4.2f;
+int quality = 6;
+ImGuiKnobs::Knob("Gain", &gain, 0.0f, 10.0f, 0.05f, "%.2f",
+                 ImGuiKnobVariant_Wiper);
+ImGuiKnobs::KnobInt("Quality", &quality, 1, 10, 0.1f, "%d",
+                    ImGuiKnobVariant_Stepped);
+```
+
+Drag a knob up or down to change the value. Variants include `Wiper`, `Tick`,
+`Dot`, `Stepped`, `WiperOnly`, `WiperDot` and `Space`; see example 23.
+
+### Spinners
+
+Include `ani/ui/spinner.h` (this selects header-only `imgui-spinner`):
+
+```cpp
+#include "ani/ui/spinner.h"
+
+const ImColor accent(0.42f, 0.78f, 0.98f, 1.0f);
+const ImColor dim(0.24f, 0.28f, 0.38f, 1.0f);
+
+ImSpinner::SpinnerAng("ang", 24.0f, 4.0f, accent, dim, 2.8f);
+ImSpinner::SpinnerRainbow("rainbow", 24.0f, 4.0f, accent, 6.0f);
+ImSpinner::SpinnerBounceDots("bounce", 5.0f, 3.0f, accent, 2.8f, 3);
+ImSpinner::SpinnerMorphShape("morph", 20.0f, 4.0f, accent, 1.2f);
+```
+
+Each call draws one animated spinner at the current cursor and advances from
+ImGui's clock, so no state is required. See example 24.
+
+### Search bar
+
+Include `ani/ui/search.h` (this selects `imgui-search`; the engine creates and
+destroys the ImSearch context with the ImGui context under
+`ANI_FEATURE_SEARCH`):
+
+```cpp
+#include "ani/ui/search.h"
+
+if (ImSearch::BeginSearch()) {
+    ImSearch::SearchBar("Filter items");
+    for (int i = 0; i < count; ++i) {
+        ImSearch::SearchableItem(items[i], [i](const char *name) {
+            if (ImGui::Selectable(name, selected == i)) {
+                selected = i;
+            }
+        });
+    }
+    ImSearch::EndSearch();
+}
+```
+
+`SearchBar()` draws the filter field and `SearchableItem()` only invokes the
+draw callback for rows matching the fuzzy query. See example 25.
+
+### File browser
+
+Include `ani/ui/filebrowser.h` (this selects `imgui-filebrowser`):
+
+```cpp
+#include "ani/ui/filebrowser.h"
+
+static imgui_addons::ImGuiFileBrowser browser;
+
+if (ImGui::Button("Browse...")) {
+    ImGui::OpenPopup("Browse...");
+}
+auto mode = imgui_addons::ImGuiFileBrowser::DialogMode::OPEN;
+if (browser.showFileDialog("Browse...", mode, ImVec2(520.0f, 520.0f), "*.*")) {
+    // browser.selected_fn, browser.selected_path
+}
+```
+
+`OPEN` picks an existing file, `SAVE` enters a new file name and `SELECT`
+(with empty `valid_types`) picks a folder. The last argument is a
+comma-separated extension filter such as `".txt,.log,*.*"`. See example 26.
 
 ### Terminal
 
@@ -1600,6 +1729,10 @@ is refreshed; if only content changes, rebuild directly. Never hand-edit
 | ImGui Notify | `libs/imgui-notify` | header only, selected by `ani/ui/notify.h` |
 | ImGui Toggle | `libs/imgui-toggle` | source glob, selected by `ani/ui/toggle.h` |
 | ImGui Wheels | `libs/imgui-wheels` | source glob, selected by `ani/ui/wheel.h` |
+| ImGui Knobs | `libs/imgui-knobs` | source glob, selected by `ani/ui/knob.h` |
+| ImGui Spinner | `libs/imgui-spinner` | header only, selected by `ani/ui/spinner.h` |
+| ImGui Search | `libs/imgui-search` | source glob, selected by `ani/ui/search.h` |
+| ImGui FileBrowser | `libs/imgui-filebrowser` | source glob, selected by `ani/ui/filebrowser.h` |
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | ani Images (`images`) | `libs/images` | source glob + stb_image (`libs/images/stb`) |
@@ -1614,9 +1747,12 @@ A source that includes `nlohmann/json.hpp` directly gets only the header-only
 nlohmann include root; including `ani/config.h` selects nlohmann plus
 `config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
 and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
-`unityscan`; including `ani/ui/notify.h`, `ani/ui/toggle.h` or
-`ani/ui/wheel.h` selects the `imgui_notify`, `imgui_toggle` or `imgui_wheels`
-library via its `header=` metadata entry; including `ani/images.h`,
+`unityscan`; including `ani/ui/notify.h`, `ani/ui/toggle.h`,
+`ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h` or
+`ani/ui/filebrowser.h` selects the `imgui_notify`, `imgui_toggle`,
+`imgui_wheels`, `imgui_knobs`, `imgui_spinner`, `imgui_search` or
+`imgui_filebrowser` library via its `header=` metadata entry; including
+`ani/images.h`,
 `ani/video.h` or `ani/audio.h` selects its metadata library under `libs/`;
 including `examplelibs/examplelibs.h` selects `examplelibs.cpp`. Including
 `ani/font.h` selects `font.cpp`, `shaping.cpp`, HarfBuzz and bidi (CMake embeds
@@ -1697,6 +1833,10 @@ AIDE/jni/example/19_video_player/jni/
 AIDE/jni/example/20_audio_player/jni/
 AIDE/jni/example/21_unityscan_scanner/jni/
 AIDE/jni/example/22_font_languages/jni/
+AIDE/jni/example/23_knobs_demo/jni/
+AIDE/jni/example/24_spinner_demo/jni/
+AIDE/jni/example/25_search_demo/jni/
+AIDE/jni/example/26_filebrowser_demo/jni/
 ```
 
 Added projects from `make add-file` use the same complete AIDE project layout:
@@ -1745,7 +1885,7 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 ```
 
 The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every added project
-`AIDE/jni/<name>/` created with `make add-file`, and all 22 ready-to-open AIDE
+`AIDE/jni/<name>/` created with `make add-file`, and all 26 ready-to-open AIDE
 example projects. Each added project stores `<name>.cpp`, `Android.mk` and
 `Application.mk` in `AIDE/jni/<name>/jni/`, generated from the canonical files
 like the example projects with its own source name and relative root. It
@@ -1807,21 +1947,34 @@ per-example build steps and troubleshooting are covered in
 ## GitHub Actions
 
 `.github/workflows/build.yaml` runs on every push, pull request and manual
-dispatch. It downloads NDK r28c, builds all four ABIs with `make allcpu JOBS=4`,
-validates both workspaces, all 22 examples and the `example-mode-menu` projects
-for arm64, builds every AIDE project/example with `make aide ITEM=0`, and
-uploads one artifact:
+dispatch. It downloads NDK r28c, runs `make check`, then for each ABI
+(`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) runs:
+
+```sh
+make all ABI="$abi" JOBS=4
+make aide ITEM=0 ABI="$abi" JOBS=4
+```
+
+`make all` builds both workspaces, all 26 examples and both
+`example-mode-menu` projects; `make aide ITEM=0` builds the AIDE main project,
+every AIDE example and every added AIDE project. All binaries are staged in one
+artifact with unique names:
 
 ```text
 android-native-imgui-all-abis
-  android-native-imgui-arm64-v8a
-  android-native-imgui-armeabi-v7a
-  android-native-imgui-x86
-  android-native-imgui-x86_64
+  android-native-imgui-<abi>              workspace main
+  android-native-imgui-<name>-<abi>       other workspace files
+  example_<name>-<abi>                    all examples
+  example_esp_example-<abi>               Sniper 3D mode-menu
+  example_battle_royale_esp-<abi>         Battle Royale mode-menu
+  aide-main-<abi>                         AIDE main project
+  aide-example-<name>-<abi>               every AIDE example project
+  aide-project-<name>-<abi>               every added AIDE project
 ```
 
-Download it from the workflow run's **Artifacts** section. Pushing a tag also
-attaches the four binaries to the GitHub release:
+Download it from the workflow run's **Artifacts** section and push the binary
+whose name ends with your device ABI. Pushing a tag attaches every staged
+binary to the GitHub release:
 
 ```sh
 git tag v1.0.0

@@ -7,6 +7,8 @@
 #include "ani/internal.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -15,6 +17,8 @@
 #include <cstring>
 #include <thread>
 
+#include <fcntl.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <android/log.h>
@@ -27,6 +31,9 @@
 #include "ani/ui.h"
 #ifdef ANI_FEATURE_NOTIFY
 #include "ani/ui/notify.h"
+#endif
+#ifdef ANI_FEATURE_SEARCH
+#include "ani/ui/search.h"
 #endif
 #include "imgui_impl_opengl3.h"
 
@@ -167,6 +174,9 @@ bool initRenderer(ANativeWindow *window, int width, int height) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+#ifdef ANI_FEATURE_SEARCH
+    ImSearch::CreateContext();
+#endif
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
@@ -178,6 +188,9 @@ bool initRenderer(ANativeWindow *window, int width, int height) {
 
     if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
         ANI_LOG("ImGui_ImplOpenGL3_Init failed");
+#ifdef ANI_FEATURE_SEARCH
+        ImSearch::DestroyContext();
+#endif
         ImGui::DestroyContext();
         destroyEglContext();
         ANativeWindow_release(g_window);
@@ -207,6 +220,9 @@ void shutdownRenderer() {
 #endif
 #ifdef ANI_FEATURE_AUDIO
     resetAudios();
+#endif
+#ifdef ANI_FEATURE_SEARCH
+    ImSearch::DestroyContext();
 #endif
     ImGui::DestroyContext();
     destroyEglContext();
@@ -387,6 +403,67 @@ int screenWidth() {
 
 int screenHeight() {
     return g_display.height;
+}
+
+static bool validPackageName(const char *package) {
+    if (!package || !*package) {
+        return false;
+    }
+    for (const char *p = package; *p; ++p) {
+        unsigned char c = static_cast<unsigned char>(*p);
+        if (!std::isalnum(c) && *p != '.' && *p != '_') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool runAmCommand(bool launch, const char *package) {
+    if (!validPackageName(package)) {
+        ANI_LOG("invalid package name");
+        return false;
+    }
+    pid_t pid = fork();
+    if (pid < 0) {
+        ANI_LOG("app command fork failed: %s", std::strerror(errno));
+        return false;
+    }
+    if (pid == 0) {
+        int devnull = ::open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) {
+                close(devnull);
+            }
+        }
+        if (launch) {
+            execl("/system/bin/am", "am", "start", "-a",
+                  "android.intent.action.MAIN", "-c",
+                  "android.intent.category.LAUNCHER", "-p", package,
+                  static_cast<char *>(nullptr));
+        } else {
+            execl("/system/bin/am", "am", "force-stop", package,
+                  static_cast<char *>(nullptr));
+        }
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            return false;
+        }
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+bool appOpen(const char *package) {
+    return runAmCommand(true, package);
+}
+
+bool appClose(const char *package) {
+    return runAmCommand(false, package);
 }
 
 }
