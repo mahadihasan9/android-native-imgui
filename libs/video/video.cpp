@@ -7,6 +7,7 @@
 #include "ani/video.h"
 #include "ani/internal.h"
 #include "imgui.h"
+#include "ani/ui/volume.h"
 
 #include <algorithm>
 #include <array>
@@ -408,6 +409,7 @@ struct Player::Impl {
     bool hasAudioTrack = false;
     bool audioAvailable = false;
     bool audioEnabled = true;
+    std::atomic<float> volume{1.0f};
     std::string audioError;
     AMediaExtractor *audioExtractor = nullptr;
     int audioFd = -1;
@@ -525,6 +527,24 @@ struct Player::Impl {
         audioRingSize += count;
     }
 
+    void applyVolume(unsigned char *data, size_t size) {
+        float gain = volume.load();
+        if (gain >= 0.999f) {
+            return;
+        }
+        if (gain <= 0.0f) {
+            std::memset(data, 0, size);
+            return;
+        }
+        size_t samples = size / 2;
+        for (size_t i = 0; i < samples; ++i) {
+            int16_t sample = 0;
+            std::memcpy(&sample, data + i * 2, 2);
+            sample = static_cast<int16_t>(static_cast<float>(sample) * gain);
+            std::memcpy(data + i * 2, &sample, 2);
+        }
+    }
+
     void fillAudioBufferLocked(size_t index) {
         auto &buffer = audioBuffers[index];
         if (buffer.empty()) {
@@ -534,6 +554,7 @@ struct Player::Impl {
         if (got < buffer.size()) {
             std::memset(buffer.data() + got, 0, buffer.size() - got);
         }
+        applyVolume(buffer.data(), buffer.size());
     }
 
     static void audioCallbackEntry(SLAndroidSimpleBufferQueueItf, void *context) {
@@ -1948,6 +1969,10 @@ struct Player::Impl {
                 ImGui::Button("No audio");
                 ImGui::EndDisabled();
             }
+            float currentVolume = volume.load();
+            if (ani::ui::volumeControl("Volume", &currentVolume)) {
+                volume.store(ani::ui::clampVolume(currentVolume));
+            }
         };
 
         if (separateWindow) {
@@ -2103,6 +2128,27 @@ void Player::audioOff() {
     impl_->audioOffInternal();
 }
 
+void Player::setVolume(float value) {
+    if (value < 0.0f) {
+        value = 0.0f;
+    } else if (value > 1.0f) {
+        value = 1.0f;
+    }
+    impl_->volume.store(value);
+}
+
+float Player::volume() const {
+    return impl_->volume.load();
+}
+
+void Player::volumeUp(float step) {
+    setVolume(volume() + step);
+}
+
+void Player::volumeDown(float step) {
+    setVolume(volume() - step);
+}
+
 bool Player::audioEnabled() const {
     return impl_->audioAvailable && impl_->audioEnabled;
 }
@@ -2248,6 +2294,33 @@ void closeVideo(const char *path) {
             ++it;
         }
     }
+}
+
+void setVideoVolume(const char *path, float volume) {
+    if (!path) {
+        return;
+    }
+    std::string normalized = ani::normalizedVideoSource(path);
+    auto &players = ani::managedPlayers();
+    for (auto &entry : players) {
+        if (entry.second && ani::sameVideoSource(*entry.second, normalized)) {
+            entry.second->setVolume(volume);
+        }
+    }
+}
+
+float videoVolume(const char *path) {
+    if (!path) {
+        return 1.0f;
+    }
+    std::string normalized = ani::normalizedVideoSource(path);
+    auto &players = ani::managedPlayers();
+    for (auto &entry : players) {
+        if (entry.second && ani::sameVideoSource(*entry.second, normalized)) {
+            return entry.second->volume();
+        }
+    }
+    return 1.0f;
 }
 
 bool videoVisible(const char *path) {

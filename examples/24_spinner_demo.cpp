@@ -21,39 +21,49 @@ void ui_main() {
     if (ImGui::BeginTable("spinners", 3, ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ani::ui::SpinnerAng("ang", 24.0f, 4.0f, accent, dim, 2.8f);
+        ani::ui::spinner("ang", ani::ui::SpinnerType::Ang, accent, nullptr, 24.0f, 4.0f, 2.8f);
         ImGui::TextUnformatted("Ang");
         ImGui::TableSetColumnIndex(1);
-        ani::ui::SpinnerRainbow("rainbow", 24.0f, 4.0f, accent, 6.0f);
+        ani::ui::spinner("rainbow", ani::ui::SpinnerType::Rainbow, accent, nullptr, 24.0f, 4.0f, 6.0f);
         ImGui::TextUnformatted("Rainbow");
         ImGui::TableSetColumnIndex(2);
-        ani::ui::SpinnerPulsar("pulsar", 24.0f, 4.0f, dim, 2.8f);
+        ani::ui::spinner("pulsar", ani::ui::SpinnerType::Pulsar, dim, nullptr, 24.0f, 4.0f, 2.8f);
         ImGui::TextUnformatted("Pulsar");
 
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ani::ui::SpinnerBounceDots("bounce", 5.0f, 3.0f, accent, 2.8f, 3);
+        ani::ui::spinner("bounce", ani::ui::SpinnerType::BounceDots, accent, nullptr, 5.0f, 3.0f, 2.8f);
         ImGui::TextUnformatted("Bounce dots");
         ImGui::TableSetColumnIndex(1);
-        ani::ui::SpinnerFadeBars("bars", 6.0f, accent, 2.8f, 3);
+        ani::ui::spinner("bars", ani::ui::SpinnerType::FadeBars, accent, nullptr, 6.0f, 3.0f, 2.8f);
         ImGui::TextUnformatted("Fade bars");
         ImGui::TableSetColumnIndex(2);
-        ani::ui::SpinnerMorphShape("morph", 20.0f, 4.0f, accent, 1.2f);
+        ani::ui::spinner("morph", ani::ui::SpinnerType::Morph, accent, nullptr, 20.0f, 4.0f, 1.2f);
         ImGui::TextUnformatted("Morph");
 
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ani::ui::SpinnerFilling("fill", 18.0f, 4.0f, accent, dim, 2.8f);
+        ani::ui::spinner("fill", ani::ui::SpinnerType::Filling, accent, nullptr, 18.0f, 4.0f, 2.8f);
         ImGui::TextUnformatted("Filling");
         ImGui::TableSetColumnIndex(1);
-        ani::ui::SpinnerClock("clock", 20.0f, 4.0f, accent, dim, 2.8f);
+        ani::ui::spinner("clock", ani::ui::SpinnerType::Clock, accent, nullptr, 20.0f, 4.0f, 2.8f);
         ImGui::TextUnformatted("Clock");
         ImGui::TableSetColumnIndex(2);
-        ani::ui::SpinnerWiperArrow("wiper", 20.0f, 4.0f, accent, 1.2f);
+        ani::ui::spinner("wiper", ani::ui::SpinnerType::Wiper, accent, nullptr, 20.0f, 4.0f, 1.2f);
         ImGui::TextUnformatted("Wiper");
         ImGui::EndTable();
     }
 
+    ImGui::Separator();
+    ImGui::Text("Unified ani::ui::spinner / loading helpers");
+    ani::ui::spinner("unified", ani::ui::SpinnerType::Dots, accent, nullptr, 16.0f, 3.0f, 2.8f);
+    ImGui::SameLine();
+    static bool s_loading = true;
+    if (ani::ui::loading("loading", &s_loading, "Loading example...", accent)) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(active)");
+    }
+    ImGui::Checkbox("Loading active", &s_loading);
     ImGui::Separator();
     ImGui::Text("Spinners animate automatically every frame.");
 

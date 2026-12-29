@@ -28,6 +28,7 @@
 #include <GLES3/gl3.h>
 
 #include "ANativeWindowCreator.h"
+#include "ani/async.h"
 #include "ani/ui.h"
 #ifdef ANI_FEATURE_NOTIFY
 #include "ani/ui/notify.h"
@@ -87,6 +88,8 @@ static EGLDisplay s_egl_display = EGL_NO_DISPLAY;
 static EGLSurface s_egl_surface = EGL_NO_SURFACE;
 static EGLContext s_egl_context = EGL_NO_CONTEXT;
 static bool s_imgui_ready = false;
+static std::atomic<int> s_target_fps{60};
+static std::atomic<int> s_idle_fps{30};
 
 static bool createEglContext() {
     const EGLint config_attributes[] = {
@@ -262,16 +265,31 @@ static void closeSurface() {
 
 static void recreateSurface() {
     ANI_LOG("recreating surface (blockSS=%d)", g_block_ss.load() ? 1 : 0);
-    shutdownRenderer();
+    destroyEglContext();
     closeSurface();
     if (!openSurface()) {
         g_running = false;
         return;
     }
-    if (!initRenderer(g_window, g_display.width, g_display.height)) {
+    ANativeWindow_acquire(g_window);
+    if (!createEglContext()) {
+        destroyEglContext();
+        ANativeWindow_release(g_window);
+        g_window = nullptr;
         g_running = false;
         return;
     }
+    ImGui_ImplOpenGL3_Shutdown();
+    if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
+        ANI_LOG("ImGui renderer re-init failed");
+        g_running = false;
+        return;
+    }
+    ImGuiIO &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(static_cast<float>(g_display.width),
+                            static_cast<float>(g_display.height));
+    io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+    glViewport(0, 0, g_display.width, g_display.height);
 }
 
 void requestSurfaceRecreate() {
@@ -335,7 +353,9 @@ void run() {
 
     auto last = std::chrono::steady_clock::now();
     auto last_display_check = last;
-    while (g_running.load()) {
+    auto last_activity = last;
+    while (g_running.load() && !ani::async::stopping()) {
+        ani::async::pumpMain();
         auto now = std::chrono::steady_clock::now();
         if (now - last_display_check >= std::chrono::milliseconds(250)) {
             last_display_check = now;
@@ -350,7 +370,14 @@ void run() {
             }
         }
 
-        drainInput(ImGui::GetIO());
+        ImGuiIO &io = ImGui::GetIO();
+        drainInput(io);
+        if (io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2] ||
+            io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f ||
+            io.MouseWheel != 0.0f || io.InputQueueCharacters.Size > 0 ||
+            ImGui::IsAnyItemActive()) {
+            last_activity = now;
+        }
         ImGui_ImplOpenGL3_NewFrame();
         ImGui::NewFrame();
 
@@ -376,13 +403,23 @@ void run() {
         android::ANativeWindowCreator::ProcessMirrorDisplay();
 
         now = std::chrono::steady_clock::now();
+        int fps = s_target_fps.load();
+        int idle_fps = s_idle_fps.load();
+        auto idle_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           now - last_activity)
+                           .count();
+        if (fps > 0 && idle_fps > 0 && idle_fps < fps && idle_ms >= 2000) {
+            fps = idle_fps;
+        }
+        long long frame_us = fps > 0 ? 1000000LL / fps : 0;
         auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
-        if (elapsed < 16000) {
-            std::this_thread::sleep_for(std::chrono::microseconds(16000 - elapsed));
+        if (frame_us > 0 && elapsed < frame_us) {
+            std::this_thread::sleep_for(std::chrono::microseconds(frame_us - elapsed));
         }
         last = now;
     }
 
+    async::shutdown();
     shutdownInput();
     shutdownRenderer();
     closeSurface();
@@ -390,7 +427,34 @@ void run() {
 }
 
 void requestExit() {
+    async::requestStop();
     g_running = false;
+}
+
+void setTargetFPS(int fps) {
+    if (fps < 0) {
+        fps = 0;
+    } else if (fps > 1000) {
+        fps = 1000;
+    }
+    s_target_fps = fps;
+}
+
+int targetFPS() {
+    return s_target_fps.load();
+}
+
+void setIdleFPS(int fps) {
+    if (fps < 0) {
+        fps = 0;
+    } else if (fps > 1000) {
+        fps = 1000;
+    }
+    s_idle_fps = fps;
+}
+
+int idleFPS() {
+    return s_idle_fps.load();
 }
 
 bool touchThrough() {

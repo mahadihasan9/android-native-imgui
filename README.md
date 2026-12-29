@@ -731,7 +731,7 @@ if (ImGui::Button("Close app")) {
 | Function | What it does |
 | --- | --- |
 | `setTouchThrough(bool enable)` | `true` forwards every touch to the app while the menu still receives its own input. `false` (default) captures touches that start on a menu window. |
-| `blockSS(bool enable)` | Recreates the surface with `FLAG_SECURE` enabled or disabled, blocking screenshots and screen recording. Each change causes one surface recreation, so expect a brief flicker and re-created ImGui state. |
+| `blockSS(bool enable)` | Recreates the surface with `FLAG_SECURE` enabled or disabled, blocking screenshots and screen recording. Each change recreates only the EGL/native surface while preserving the ImGui context and UI state. |
 | `debug(bool enable)` | Mirrors the engine's **automatic** logs to stderr. `ANI_DEBUG=1` enables the mirror from startup; logcat always receives the same messages. |
 
 ```cpp
@@ -920,6 +920,14 @@ ani::ui::SpinnerAng("ang", 24.0f, 4.0f, accent, dim, 2.8f);
 ani::ui::SpinnerRainbow("rainbow", 24.0f, 4.0f, accent, 6.0f);
 ani::ui::SpinnerBounceDots("bounce", 5.0f, 3.0f, accent, 2.8f, 3);
 ani::ui::SpinnerMorphShape("morph", 20.0f, 4.0f, accent, 1.2f);
+```
+
+The header also provides a unified enum-based wrapper and loading row:
+
+```cpp
+ani::ui::spinner("dots", ani::ui::SpinnerType::Dots, accent);
+static bool loading = true;
+ani::ui::loading("loading", &loading, "Working...", accent);
 ```
 
 Each call draws one animated spinner at the current cursor and advances from
@@ -1120,6 +1128,8 @@ void showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
 void hideVideo(const char *path);
 void closeVideo(const char *path);
 bool videoVisible(const char *path);
+void setVideoVolume(const char *path, float volume);
+float videoVolume(const char *path);
 
 namespace ani::video {
 class Player {
@@ -1137,6 +1147,10 @@ public:
     void seekTo(double seconds);
     void audioOn();
     void audioOff();
+    void setVolume(float volume);
+    float volume() const;
+    void volumeUp(float step = 0.1f);
+    void volumeDown(float step = 0.1f);
     bool audioEnabled() const;
     bool hasAudio() const;
     bool playing() const;
@@ -1180,6 +1194,8 @@ void showAudio(const char *path, bool separateWindow = true);
 void hideAudio(const char *path);
 void closeAudio(const char *path);
 bool audioVisible(const char *path);
+void setAudioVolume(const char *path, float volume);
+float audioVolume(const char *path);
 
 namespace ani::audio {
 class Player {
@@ -1199,6 +1215,10 @@ public:
     bool paused() const;
     void seekBy(double seconds);
     void seekTo(double seconds);
+    void setVolume(float volume);
+    float volume() const;
+    void volumeUp(float step = 0.1f);
+    void volumeDown(float step = 0.1f);
     bool visible() const;
     bool opened() const;
     bool playing() const;
@@ -1383,10 +1403,13 @@ nlohmann::json j = r.json(); // parsed body, or {} if the body is not JSON
 > store is unreadable. AIDE builds do not embed the bundle and use the system
 > store only. A failed certificate check fills `r.error` and returns no body.
 
-The transport is synchronous and runs on the calling thread. It supports chunked
-responses, `Content-Length` and redirects, but not HTTP/2, cookies, proxies,
-streaming or async cancellation. Each attempt or redirect can block for up to
-`timeout_ms` (10 seconds by default).
+The synchronous calls run on the calling thread and block it for each attempt.
+For non-blocking UI work, use `getAsync()`, `postAsync()`, the other method
+variants or callback overloads. Task results are collected on the ImGui/main
+thread; no network object or response is touched directly from the worker.
+The transport supports chunked responses, `Content-Length` and redirects, but
+not HTTP/2, cookies, proxies or streaming. Each attempt or redirect can block
+for up to `timeout_ms` (10 seconds by default).
 
 ```cpp
 ani::http::Response r =
@@ -1398,6 +1421,27 @@ if (!r.error.empty()) {
 } else {
     LOGI("HTTP %d, %zu bytes", r.status, r.body.size());
 }
+```
+
+Asynchronous HTTP:
+
+```cpp
+ani::async::Task<ani::http::Response> task =
+    ani::http::getAsync("https://httpbin.org/anything");
+
+if (task.ready()) {
+    ani::http::Response response;
+    if (task.take(response)) {
+        // response is available on the render/main thread
+    }
+    task.reset();
+}
+
+// Callback form; callback runs on the render/main thread:
+ani::http::getAsync("https://httpbin.org/anything",
+                    [](ani::http::Response response) {
+                        // handle response
+                    });
 ```
 
 `13_http_rest.cpp` exercises GET, POST, PUT, PATCH and DELETE against
@@ -2174,17 +2218,18 @@ or logcat.
 - **Assembly patches need Keystone.** The prebuilt archives and headers are in
   `libs/keystone`, and both CMake and AIDE link the archive for the target ABI;
   there is no Keystone source build or `kNO_KEYSTONE` fallback.
-- **Screenshot blocking** replaces the surface, so ImGui state (positions,
-  inputs) is re-created when it is toggled.
+- **Screenshot blocking** replaces only the native/EGL surface. The ImGui
+  context remains alive, preserving widget positions and input state.
 - **Standard library / ABI.** CMake compiles with C++20, while AIDE/ndk-build
   intentionally uses C++17 (`-std=c++17`); keep new code compatible with both.
 - **Static linking.** The binary is not fully static in the ELF sense:
   Android's `libgui` is reached through `dlopen` and the platform graphics
   libraries are dynamic.
-- **Long requests block the UI.** `ani::http` is synchronous and each attempt or
-  redirect can block up to `timeout_ms` (10 seconds by default). For slow
-  endpoints, run the request on a worker thread and transfer the result back to
-  `ui_main()` with a mutex or atomic.
+- **Synchronous requests block the UI.** `ani::http` synchronous calls and each
+  redirect can block up to `timeout_ms` (10 seconds by default). Use
+  `getAsync()`, the other `*Async()` task APIs or callback overloads for slow
+  endpoints; task results and callbacks are delivered back to the render/main
+  thread.
 
 ---
 

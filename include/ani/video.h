@@ -16,6 +16,8 @@ void showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
 void hideVideo(const char *path);
 void closeVideo(const char *path);
 bool videoVisible(const char *path);
+void setVideoVolume(const char *path, float volume);
+float videoVolume(const char *path);
 
 namespace ani::video {
 
@@ -44,6 +46,10 @@ public:
     void seekTo(double seconds);
     void audioOn();
     void audioOff();
+    void setVolume(float volume);
+    float volume() const;
+    void volumeUp(float step = 0.1f);
+    void volumeDown(float step = 0.1f);
     void setSize(float height, float width);
 
     bool visible() const;

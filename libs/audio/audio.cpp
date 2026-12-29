@@ -7,6 +7,7 @@
 #include "ani/audio.h"
 #include "ani/internal.h"
 #include "imgui.h"
+#include "ani/ui/volume.h"
 
 #include <algorithm>
 #include <array>
@@ -323,6 +324,7 @@ struct Player::Impl {
     std::atomic<bool> queueStarted{false};
     std::atomic<bool> playStatePlaying{false};
     std::atomic<bool> playingFlag{false};
+    std::atomic<float> volume{1.0f};
     std::recursive_mutex audioMutex;
     std::vector<unsigned char> ring;
     size_t ringHead = 0;
@@ -376,6 +378,24 @@ struct Player::Impl {
         ringSize += count;
     }
 
+    void applyVolume(unsigned char *data, size_t size) {
+        float gain = volume.load();
+        if (gain >= 0.999f) {
+            return;
+        }
+        if (gain <= 0.0f) {
+            std::memset(data, 0, size);
+            return;
+        }
+        size_t samples = size / 2;
+        for (size_t i = 0; i < samples; ++i) {
+            int16_t sample = 0;
+            std::memcpy(&sample, data + i * 2, 2);
+            sample = static_cast<int16_t>(static_cast<float>(sample) * gain);
+            std::memcpy(data + i * 2, &sample, 2);
+        }
+    }
+
     void fillBufferLocked(size_t index) {
         auto &buffer = buffers[index];
         if (buffer.empty()) {
@@ -385,6 +405,7 @@ struct Player::Impl {
         if (got < buffer.size()) {
             std::memset(buffer.data() + got, 0, buffer.size() - got);
         }
+        applyVolume(buffer.data(), buffer.size());
     }
 
     static void callbackEntry(SLAndroidSimpleBufferQueueItf, void *context) {
@@ -1218,6 +1239,10 @@ struct Player::Impl {
                     audioOnInternal();
                 }
             }
+            float currentVolume = volume.load();
+            if (ani::ui::volumeControl("Volume", &currentVolume)) {
+                volume.store(ani::ui::clampVolume(currentVolume));
+            }
             if (!error.empty()) {
                 ImGui::TextDisabled("%s", error.c_str());
             }
@@ -1322,6 +1347,16 @@ void Player::draw() {
     impl_->drawCurrent();
 }
 
+void Player::update() {
+    if (!impl_->enabled) {
+        return;
+    }
+    if (!impl_->ensureOpen()) {
+        return;
+    }
+    impl_->updatePlayback();
+}
+
 void Player::audioOn() {
     impl_->audioOnInternal();
 }
@@ -1356,6 +1391,27 @@ void Player::seekBy(double seconds) {
 
 void Player::seekTo(double seconds) {
     impl_->seekInternal(seconds * 1000000.0);
+}
+
+void Player::setVolume(float volume) {
+    if (volume < 0.0f) {
+        volume = 0.0f;
+    } else if (volume > 1.0f) {
+        volume = 1.0f;
+    }
+    impl_->volume.store(volume);
+}
+
+float Player::volume() const {
+    return impl_->volume.load();
+}
+
+void Player::volumeUp(float step) {
+    setVolume(volume() + step);
+}
+
+void Player::volumeDown(float step) {
+    setVolume(volume() - step);
 }
 
 bool Player::visible() const {
@@ -1396,7 +1452,251 @@ const char *Player::error() const {
 
 }
 
+namespace ani::music {
+
+namespace {
+struct MusicState {
+    std::unique_ptr<audio::Player> player;
+    std::string path;
+    float volume = 1.0f;
+    bool muted = false;
+    bool window = true;
+};
+
+MusicState &state() {
+    static MusicState value;
+    return value;
+}
+
+float effectiveVolume(const MusicState &s) {
+    return s.muted ? 0.0f : s.volume;
+}
+
+void applyVolume(MusicState &s) {
+    if (s.player) {
+        s.player->setVolume(effectiveVolume(s));
+    }
+}
+}
+
+bool play(const char *path, bool showWindow) {
+    if (!path || !*path) {
+        return false;
+    }
+    MusicState &s = state();
+    s.player.reset();
+    s.path = path;
+    s.window = showWindow;
+    s.player = std::make_unique<audio::Player>(path, showWindow);
+    applyVolume(s);
+    bool ok = s.player->open();
+    if (ok && showWindow) {
+        s.player->show(true);
+    }
+    return ok;
+}
+
+void stop() {
+    MusicState &s = state();
+    if (s.player) {
+        s.player->close();
+        s.player.reset();
+    }
+    s.path.clear();
+}
+
+void pause() {
+    if (state().player) {
+        state().player->pause();
+    }
+}
+
+void resume() {
+    if (state().player) {
+        state().player->resume();
+    }
+}
+
+void toggle() {
+    if (!state().player) {
+        return;
+    }
+    if (state().player->paused()) {
+        state().player->resume();
+    } else {
+        state().player->pause();
+    }
+}
+
+bool playing() {
+    return state().player && state().player->playing();
+}
+
+bool paused() {
+    return state().player && state().player->paused();
+}
+
+void setVolume(float value) {
+    MusicState &s = state();
+    if (value < 0.0f) {
+        value = 0.0f;
+    } else if (value > 1.0f) {
+        value = 1.0f;
+    }
+    s.volume = value;
+    if (value > 0.0f && s.muted) {
+        s.muted = false;
+    }
+    applyVolume(s);
+}
+
+float volume() {
+    return state().volume;
+}
+
+void volumeUp(float step) {
+    setVolume(volume() + step);
+}
+
+void volumeDown(float step) {
+    setVolume(volume() - step);
+}
+
+void mute() {
+    MusicState &s = state();
+    s.muted = true;
+    applyVolume(s);
+}
+
+void unmute() {
+    MusicState &s = state();
+    s.muted = false;
+    applyVolume(s);
+}
+
+bool muted() {
+    return state().muted;
+}
+
+void show() {
+    MusicState &s = state();
+    if (s.player) {
+        s.player->show(true);
+    }
+}
+
+void hide() {
+    MusicState &s = state();
+    if (s.player) {
+        s.player->hide();
+    }
+}
+
+}
+
+namespace ani::sound {
+
+namespace {
+struct SoundEntry {
+    std::unique_ptr<audio::Player> player;
+};
+
+struct SoundState {
+    std::vector<SoundEntry> active;
+    float volume = 1.0f;
+};
+
+SoundState &state() {
+    static SoundState value;
+    return value;
+}
+
+void applyVolume(SoundState &s) {
+    for (auto &entry : s.active) {
+        if (entry.player) {
+            entry.player->setVolume(s.volume);
+        }
+    }
+}
+
+void update() {
+    SoundState &s = state();
+    for (auto it = s.active.begin(); it != s.active.end();) {
+        if (!it->player) {
+            it = s.active.erase(it);
+            continue;
+        }
+        it->player->update();
+        if (!it->player->opened() || !it->player->audioEnabled()) {
+            it->player->close();
+            it = s.active.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+}
+
+bool play(const char *path, float gain) {
+    if (!path || !*path) {
+        return false;
+    }
+    SoundState &s = state();
+    auto player = std::make_unique<audio::Player>(path, false);
+    player->setVolume(s.volume * (gain < 0.0f ? 0.0f : gain));
+    if (!player->open()) {
+        return false;
+    }
+    s.active.push_back(SoundEntry{std::move(player)});
+    return true;
+}
+
+void stopAll() {
+    SoundState &s = state();
+    for (auto &entry : s.active) {
+        if (entry.player) {
+            entry.player->close();
+        }
+    }
+    s.active.clear();
+}
+
+void setVolume(float value) {
+    SoundState &s = state();
+    if (value < 0.0f) {
+        value = 0.0f;
+    } else if (value > 1.0f) {
+        value = 1.0f;
+    }
+    s.volume = value;
+    applyVolume(s);
+}
+
+float volume() {
+    return state().volume;
+}
+
+void volumeUp(float step) {
+    setVolume(volume() + step);
+}
+
+void volumeDown(float step) {
+    setVolume(volume() - step);
+}
+
+}
+
 namespace ani {
+
+namespace {
+void updateAudioHelpers() {
+    ani::music::MusicState &music = ani::music::state();
+    if (music.player && !music.player->visible()) {
+        music.player->update();
+    }
+    ani::sound::update();
+}
+}
 
 void resetAudios() {
     auto players = allPlayers();
@@ -1408,6 +1708,7 @@ void resetAudios() {
 }
 
 void drawAudioWindows() {
+    updateAudioHelpers();
     auto players = activePlayers();
     for (audio::Player *player : players) {
         if (player && player->visible()) {
@@ -1478,6 +1779,33 @@ bool audioVisible(const char *path) {
         }
     }
     return false;
+}
+
+void setAudioVolume(const char *path, float volume) {
+    if (!path) {
+        return;
+    }
+    std::string normalized = ani::normalizedAudioSource(path);
+    auto &players = ani::managedPlayers();
+    for (auto &entry : players) {
+        if (entry.second && ani::sameSource(*entry.second, normalized)) {
+            entry.second->setVolume(volume);
+        }
+    }
+}
+
+float audioVolume(const char *path) {
+    if (!path) {
+        return 1.0f;
+    }
+    std::string normalized = ani::normalizedAudioSource(path);
+    auto &players = ani::managedPlayers();
+    for (auto &entry : players) {
+        if (entry.second && ani::sameSource(*entry.second, normalized)) {
+            return entry.second->volume();
+        }
+    }
+    return 1.0f;
 }
 
 #ifndef ANI_HAS_EMBEDDED_AUDIO

@@ -653,11 +653,10 @@ inside the menu. A gesture that starts outside every window passes through to th
 app underneath. `setTouchThrough(true)` forwards every touch to the app while the
 menu still receives it. The current value is returned by `ani::touchThrough()`.
 
-`blockSS(true)` recreates the surface with `FLAG_SECURE`, which blocks
-screenshots and screen recording. `blockSS(false)` removes it. Surface recreation
-recreates ImGui state (window positions, active inputs) and releases cached image
-textures, so expect one flicker. The same surface recreation happens when the
-display size or rotation changes.
+`blockSS(true)` recreates the native/EGL surface with `FLAG_SECURE`, which blocks
+screenshots and screen recording. `blockSS(false)` removes it. The ImGui context
+is preserved, so window positions and active input state remain intact. The same
+surface recreation happens when the display size or rotation changes.
 
 ### 5.3 Automatic logs: `debug(bool)`
 
@@ -974,6 +973,18 @@ ani::http::Response ani::http::del(url, headers = {});
 ani::http::Response ani::http::head(url, headers = {});
 ani::http::Response ani::http::request(method, url, body = {},
                                        headers = {}, timeout_ms = 10000);
+ani::async::Task<ani::http::Response>
+    ani::http::getAsync(url, headers = {});
+ani::async::Task<ani::http::Response>
+    ani::http::postAsync(url, body, headers = {});
+ani::async::Task<ani::http::Response>
+    ani::http::putAsync(url, body, headers = {});
+ani::async::Task<ani::http::Response>
+    ani::http::patchAsync(url, body, headers = {});
+ani::async::Task<ani::http::Response>
+    ani::http::delAsync(url, headers = {});
+ani::async::Task<ani::http::Response>
+    ani::http::headAsync(url, headers = {});
 ```
 
 `ani::http::Headers` is `std::map<std::string, std::string>`. Responses use
@@ -1001,8 +1012,33 @@ if (!r.error.empty()) {
 
 `r.json()` does not throw when the body is not valid JSON; it returns an empty
 object, so use `r.body` if you need the raw response. Check both `r.error` and
-`r.ok()` (or `r.status`) for success. Requests are synchronous and can block
-`ui_main()`; see [HTTPS and certificates](#7-https-and-certificates).
+`r.ok()` (or `r.status`) for success.
+
+For background work, retain a task in frame state and take its result once it
+is ready:
+
+```cpp
+static ani::async::Task<ani::http::Response> task;
+
+if (ImGui::Button("GET async")) {
+    task = ani::http::getAsync("https://httpbin.org/anything");
+}
+if (task.ready()) {
+    ani::http::Response response;
+    if (task.take(response)) {
+        // handle response on the render/main thread
+    }
+    task.reset();
+}
+
+// Callback overload: callback is queued onto the render/main thread.
+ani::http::getAsync("https://httpbin.org/anything",
+                    [](ani::http::Response response) {
+                        // handle response
+                    });
+```
+
+See [HTTPS and certificates](#7-https-and-certificates).
 
 HTTPS is real TLS, not a placeholder. See [HTTPS and certificates](#7-https-and-certificates).
 
@@ -1387,7 +1423,6 @@ counting enemies.
   exposing managed exception details.
 
 ### 5.13 Video player
-### 5.13 Video player
 
 ```cpp
 void showVideo(const char *path, float height = 0.0f, float width = 0.0f,
@@ -1397,6 +1432,8 @@ void showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
 void hideVideo(const char *path);
 void closeVideo(const char *path);
 bool videoVisible(const char *path);
+void setVideoVolume(const char *path, float volume);
+float videoVolume(const char *path);
 
 namespace ani::video {
 class Player {
@@ -1418,6 +1455,10 @@ public:
     void seekTo(double seconds);
     void audioOn();
     void audioOff();
+    void setVolume(float volume);
+    float volume() const;
+    void volumeUp(float step = 0.1f);
+    void volumeDown(float step = 0.1f);
     void setSize(float height, float width);
     bool visible() const;
     bool opened() const;
@@ -1492,6 +1533,8 @@ void showAudio(const char *path, bool separateWindow = true);
 void hideAudio(const char *path);
 void closeAudio(const char *path);
 bool audioVisible(const char *path);
+void setAudioVolume(const char *path, float volume);
+float audioVolume(const char *path);
 
 namespace ani::audio {
 class Player {
@@ -1505,6 +1548,7 @@ public:
     void close();
     void releaseResources();
     void draw();
+    void update();
     void audioOn();
     void audioOff();
     void toggle();
@@ -1513,6 +1557,11 @@ public:
     bool paused() const;
     void seekBy(double seconds);
     void seekTo(double seconds);
+    void setVolume(float volume);
+    float volume() const;
+    void volumeUp(float step = 0.1f);
+    void volumeDown(float step = 0.1f);
+    void update();
     bool visible() const;
     bool opened() const;
     bool playing() const;
@@ -1575,7 +1624,8 @@ Use the returned pointer with `ImGui::PushFont(f, 0.0f)` to keep the current
 font size (or pass an explicit size) and `ImGui::PopFont()` afterward. Fonts
 are added on demand after the OpenGL backend has enabled ImGui's dynamic
 texture support, so never call `ImFontAtlas::Build()` yourself. The cache is
-reset when the surface/ImGui context is recreated.
+reset on engine/font initialization or when a font cache reset is explicitly
+requested.
 
 | Alias | File | Face |
 | --- | --- | --- |
@@ -1742,6 +1792,15 @@ The first argument is the ImGui ID label, followed by the radius and thickness
 (and colors/speed/counts where the spinner supports them). Example 24 shows a
 3x3 grid of spinners and captions. `imgui-spinner` is header-only, so no
 source is compiled or linked; only the include root is added.
+
+For a simpler stateful loading row, use `ani::ui::spinner()` or
+`ani::ui::loading()`:
+
+```cpp
+ani::ui::spinner("dots", ani::ui::SpinnerType::Dots, accent);
+static bool s_loading = true;
+ani::ui::loading("loading", &s_loading, "Working...", accent);
+```
 
 ### 5.18 Search bar (`ani/ui/search.h`)
 
@@ -2034,12 +2093,16 @@ a fresh `ca-certificates.crt` and rebuild with CMake.
 | HTTP/2, TLS 1.3 | no |
 | Cookies and cookie jar | no |
 | Proxy | no |
-| Asynchronous/streaming requests | no |
+| Asynchronous requests | yes (`*Async()` task and callback APIs) |
+| Streaming requests | no |
 
-Requests are synchronous and run on the calling thread. Each attempt or redirect
-can block `ui_main()` for up to the timeout (10 seconds by default). For long
-requests, run them on a worker thread and transfer the result to `ui_main()` with
-a mutex or atomic.
+Synchronous requests run on the calling thread and can block `ui_main()` for up
+to the timeout (10 seconds by default). Use `ani::http::getAsync()`,
+`postAsync()`, `putAsync()`, `patchAsync()`, `delAsync()`, `headAsync()` or
+`requestAsync()` for background work. The task form stores the response for
+collection on the render/main thread; callback overloads queue the callback back
+through the engine. Request cancellation is checked during the HTTP/TLS path,
+and engine shutdown stops the worker runtime.
 
 ### Test endpoints
 
@@ -2291,7 +2354,7 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 17 | `17_password_terminal.cpp` | terminal password gate | `readTerminal`, `writeTerminal`, `ImGui::Begin` |
 | 18 | `18_simple_library.cpp` | local library linked into the executable | `examplelibs::sum`, `InputInt`, `TextWrapped` |
 | 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, audio toggle, inline/separate windows | `showVideo`, `showVideoFile`, `ani::video::Player`, `audioOn`, `audioOff` |
-| 20 | `20_audio_player.cpp` | MP3-only audio player with Play/Pause, ±10s seek and Audio ON/OFF controls | `showAudio`, `hideAudio`, `closeAudio`, `audioVisible`, `ani::audio::Player`, `pause`, `resume`, `seekBy`, `seekTo` |
+| 20 | `20_audio_player.cpp` | MP3-only audio player with volume, music/sound helpers, Play/Pause, ±10s seek and Audio ON/OFF controls | `showAudio`, `hideAudio`, `closeAudio`, `audioVisible`, `ani::audio::Player`, `ani::music`, `ani::sound`, `setVolume` |
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scan, field read/write, method invocation and managed values | `unityscan::Scanner`, `findClass`, `findObjects`, `readValue`, `write`, `findMethod`, `invoke`, `invokeVoid`, `unbox`, `newString`, `newArray`, `readString`, `readArray`, `getStaticField`, `resolveIcall` |
 | 22 | `22_font_languages.cpp` | bundled language fonts, alias switching and runtime font lookup | `ani::font::init`, `ani::font::get`, `PushFont(font, 0.0f)`, `PopFont` |
 
@@ -2329,8 +2392,9 @@ to the executable, not a fixed Android path.
 `07_http_get.cpp` focuses on GET and JSON parsing. `13_http_rest.cpp` sends GET,
 POST, PUT, PATCH and DELETE to `https://httpbin.org/anything` and prints the
 returned JSON. Both go through the same `ani::http` layer and verify TLS
-certificates. Remember that `Response::json()` returns `{}` for a non-JSON body
-instead of throwing; inspect `response.body` when you need the raw text.
+certificates. Examples 7 and 13 also show task and callback async variants.
+Remember that `Response::json()` returns `{}` for a non-JSON body instead of
+throwing; inspect `response.body` when you need the raw text.
 
 ### 8 and 14: memory
 
@@ -2394,7 +2458,9 @@ default (with its AAC audio track), supports runtime paths and explicit
 `file:`/`asset:` prefixes, and opens both inline and separate views for the same
 source. The class API demo uses `ani::video::Player` with `show()`, `play()`,
 `pause()`, `show(false)`, `audioOn()`, `audioOff()` and `close()`; its
-Play/Pause control is the `ani::ui::toggle("Playing", ...)` widget rather than a
+volume control uses `setVolume()`, `volumeUp()`/`volumeDown()`, or
+`ani::ui::volumeControl()`. The Play/Pause control is the
+`ani::ui::toggle("Playing", ...)` widget rather than a
 plain button. Each video view has
 Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls; separate windows have
 titlebar minimize/collapse and close buttons (close stays closed even if
@@ -2486,7 +2552,8 @@ it; the current values are printed below the grid. The header selects the
 `24_spinner_demo.cpp` includes `ani/ui/spinner.h` (header-only `imgui-spinner`) and
 shows a 3x3 grid of animated loaders: Ang, Rainbow, Pulsar, Bounce dots, Fade
 bars, Morph, Filling, Clock and Wiper, each labelled. No state is needed because
-the spinners animate from ImGui's clock each frame. The example runs on both
+the spinners animate from ImGui's clock each frame. It also shows the unified
+`ani::ui::spinner()` and `ani::ui::loading()` helpers. The example runs on both
 CMake and AIDE builds with no extra sources.
 
 ### 25: search

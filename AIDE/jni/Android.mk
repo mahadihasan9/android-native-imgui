@@ -30,6 +30,7 @@ LOCAL_SRC_FILES := \
     $(PROJECT_ROOT)/src/entry.cpp \
     $(ANI_PROJECT_DIR)/$(ANI_UI_SOURCE) \
     $(PROJECT_ROOT)/src/ani/engine.cpp \
+    $(PROJECT_ROOT)/src/ani/async.cpp \
     $(PROJECT_ROOT)/src/ani/input.cpp \
     $(PROJECT_ROOT)/src/ani/keyboard.cpp \
     $(PROJECT_ROOT)/src/ani/fonts.cpp \

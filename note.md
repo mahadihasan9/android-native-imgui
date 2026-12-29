@@ -1269,13 +1269,15 @@ ui/filebrowser.h imgui.h, ImGuiFileBrowser.h (ani::ui::ImGuiFileBrowser + pickFi
 ui/datepicker.h imgui.h, ImGuiDatePicker.hpp (ani::ui::datePicker/datePickerEx; selects imgui-datepicker)
 ui/datepicker_emarti.h imgui.h, imgui_datepicker.h (ani::ui::DatePicker; selects imgui-datepicker-emarti)
 ui/datetime.h imgui.h (analogClock/analogDate/digitalDateTime with AM/PM; header-only)
+ui/volume.h  imgui.h (clampVolume/volumeSlider/volumeControl)
 ui/libs.h     all optional ani/ui/*.h headers + uiModules()/libs() vector (not included by ui.h)
 keyboard.h    imgui.h
 log.h       (no extra includes)
 config.h    <string>, nlohmann/json.hpp
 http.h      <map>, <string>, nlohmann/json.hpp
 net.h       includes http.h (compatibility alias)
-memory.h    <cstdint>, <string>, KittyMemoryMgr.hpp, unityscan/unityscan.h
+async.h     <functional>, Task<T>, worker pool primitives
+memory.h    <cstdint>, <string>, KittyMemoryMgr.hpp, unityscan/unityscan.h, ani/async.h
 terminal.h  <string>
 images.h    <memory>, <string>
 video.h     <memory>, <string>
@@ -1822,8 +1824,8 @@ multi-display. If text and touch are misaligned, compare the surface size from
 
 ### 10.7 blockSS
 
-Changing it recreates the surface. ImGui is destroyed and re-created; any
-transient state (window position, active text field) is lost. This is expected.
+Changing it recreates only the native/EGL surface. The ImGui context remains
+alive, preserving window position and active text field state.
 
 ### 10.8 HTTP and HTTPS
 
@@ -1834,11 +1836,14 @@ loads `/system/etc/security/cacerts`, `/etc/security/cacerts` and
 Mozilla bundle from `assets/certs/ca-bundle.pem`. A verification failure sets
 `error` and returns no body.
 
-Requests run on the render thread and block the UI. There is no cookie jar,
-proxy, HTTP/2 or streaming. Redirects are followed up to five hops, chunked and
-`Content-Length` bodies are decoded, and the response cap is 16 MiB. A slow
-server can block a frame for up to the timeout (10 seconds by default); move
-long requests to a worker thread when that matters.
+Synchronous requests run on the calling thread and block the UI. `ani/async.h`
+provides a worker pool plus task and callback APIs used by HTTP, memory and
+Unity operations. HTTP async callbacks are pumped back onto the render/main
+thread. The sync and async transports share cancellation checks, but there is
+still no cookie jar, proxy, HTTP/2 or streaming. Redirects are followed up to
+five hops, chunked and `Content-Length` bodies are decoded, and the response cap
+is 16 MiB. A slow synchronous server can block a frame for up to the timeout
+(10 seconds by default).
 
 Keep the in-house client: do not add libcurl/cpr. TLS is provided only by the
 vendored mbedTLS tree, so both CMake and AIDE builds stay self-contained.

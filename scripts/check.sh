@@ -431,7 +431,7 @@ check_pattern "AIDE wheels feature flag" "AIDE/jni/Android.mk" "ANI_FEATURE_WHEE
 check_absent "AIDE no feature fallback" "AIDE/jni/Android.mk" "ANI_FEATURES := imgui_notify|ANI_FEATURES := imgui_notify imgui_toggle"
 check_pattern "Makefile add-lib" "Makefile" "add-lib:"
 check_pattern "add-file lib metadata template" "scripts/add_file.sh" "kind=library"
-check_pattern "workspace wheel helpers" "workspace/main.cpp" "#include \"ani/ui/wheel\.h\"|wheelFloat\(|wheelIntVertical\("
+check_pattern "workspace clock and spinner helpers" "workspace/main.cpp" "ani::ui::analogClock|ani::ui::SpinnerType"
 check_pattern "workspace notify enum" "workspace/main.cpp" "NotifyType::"
 check_pattern "README FontList" "README.md" "FontList\\.txt"
 check_pattern "README font-add" "README.md" "make font-add"

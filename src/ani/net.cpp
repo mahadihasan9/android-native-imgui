@@ -144,20 +144,40 @@ int connectHost(const std::string &host, int port, int timeout_ms, std::string &
             continue;
         }
 
-        pollfd pfd{fd, POLLOUT, 0};
-        rc = poll(&pfd, 1, timeout_ms);
-        if (rc > 0) {
-            int so_error = 0;
-            socklen_t length = sizeof(so_error);
-            getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &length);
-            if (so_error == 0) {
-                fcntl(fd, F_SETFL, flags);
+        bool connected = false;
+        int remaining = timeout_ms;
+        while (remaining > 0) {
+            if (ani::async::stopping()) {
+                error = "cancelled";
                 break;
             }
+            int slice = std::min(remaining, 100);
+            pollfd pfd{fd, POLLOUT, 0};
+            rc = poll(&pfd, 1, slice);
+            remaining -= slice;
+            if (rc > 0) {
+                int so_error = 0;
+                socklen_t length = sizeof(so_error);
+                getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &length);
+                if (so_error == 0) {
+                    fcntl(fd, F_SETFL, flags);
+                    connected = true;
+                }
+                break;
+            }
+            if (rc < 0 && errno != EINTR) {
+                break;
+            }
+        }
+        if (connected) {
+            break;
         }
 
         close(fd);
         fd = -1;
+        if (ani::async::stopping()) {
+            break;
+        }
     }
 
     freeaddrinfo(result);
@@ -295,6 +315,10 @@ bool startTls(int fd, const std::string &host, Tls &tls, std::string &error) {
     mbedtls_ssl_set_bio(&tls.ssl, &tls, tlsSend, tlsRecv, nullptr);
 
     while ((rc = mbedtls_ssl_handshake(&tls.ssl)) != 0) {
+        if (ani::async::stopping()) {
+            error = "cancelled";
+            return false;
+        }
         if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) {
             continue;
         }
@@ -317,6 +341,10 @@ bool startTls(int fd, const std::string &host, Tls &tls, std::string &error) {
 bool writeData(int fd, Tls *tls, const std::string &data, std::string &error) {
     size_t sent = 0;
     while (sent < data.size()) {
+        if (ani::async::stopping()) {
+            error = "cancelled";
+            return false;
+        }
         int written = 0;
         if (tls != nullptr) {
             written = mbedtls_ssl_write(&tls->ssl,
@@ -348,6 +376,9 @@ bool writeData(int fd, Tls *tls, const std::string &data, std::string &error) {
 void readData(int fd, Tls *tls, std::string &raw) {
     char buffer[4096];
     while (true) {
+        if (ani::async::stopping()) {
+            break;
+        }
         int count = 0;
         if (tls != nullptr) {
             count = mbedtls_ssl_read(&tls->ssl,
@@ -541,6 +572,9 @@ Response requestOnce(const std::string &method, const Url &parsed, const std::st
     close(fd);
 
     parseResponse(raw, response);
+    if (ani::async::stopping()) {
+        response.error = "cancelled";
+    }
     ani::logMessage("http %d, %zu bytes", response.status, response.body.size());
     return response;
 }
@@ -593,6 +627,11 @@ Response request(const std::string &method, const std::string &url, const std::s
     Headers current_headers = headers;
 
     for (int hop = 0; hop <= 5; ++hop) {
+        if (ani::async::stopping()) {
+            Response response;
+            response.error = "cancelled";
+            return response;
+        }
         Url parsed = parseUrl(current_url);
         ani::logMessage("http %s %s", current_method.c_str(), current_url.c_str());
         if (!parsed.valid) {
@@ -657,6 +696,49 @@ Response patch(const std::string &url, const std::string &body, const Headers &h
 
 Response head(const std::string &url, const Headers &headers) {
     return request("HEAD", url, {}, headers);
+}
+
+ani::async::Task<Response> getAsync(const std::string &url, const Headers &headers) {
+    return ani::async::run([url, headers] {
+        return get(url, headers);
+    });
+}
+
+ani::async::Task<Response> postAsync(const std::string &url, const std::string &body, const Headers &headers) {
+    return ani::async::run([url, body, headers] {
+        return post(url, body, headers);
+    });
+}
+
+ani::async::Task<Response> putAsync(const std::string &url, const std::string &body, const Headers &headers) {
+    return ani::async::run([url, body, headers] {
+        return put(url, body, headers);
+    });
+}
+
+ani::async::Task<Response> patchAsync(const std::string &url, const std::string &body, const Headers &headers) {
+    return ani::async::run([url, body, headers] {
+        return patch(url, body, headers);
+    });
+}
+
+ani::async::Task<Response> delAsync(const std::string &url, const Headers &headers) {
+    return ani::async::run([url, headers] {
+        return del(url, headers);
+    });
+}
+
+ani::async::Task<Response> headAsync(const std::string &url, const Headers &headers) {
+    return ani::async::run([url, headers] {
+        return head(url, headers);
+    });
+}
+
+ani::async::Task<Response> requestAsync(const std::string &method, const std::string &url,
+                            const std::string &body, const Headers &headers, int timeout_ms) {
+    return ani::async::run([method, url, body, headers, timeout_ms] {
+        return request(method, url, body, headers, timeout_ms);
+    });
 }
 
 }

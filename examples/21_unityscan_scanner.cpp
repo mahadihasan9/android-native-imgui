@@ -14,6 +14,7 @@
 #include "ani/memory.h"
 #include "ani/ui.h"
 #include "ani/ui/notify.h"
+#include "ani/ui/spinner.h"
 
 static KittyMemoryMgr s_memory;
 static std::unique_ptr<unityscan::Scanner> s_scanner;
@@ -27,6 +28,13 @@ static char s_write_value[32] = "100";
 static bool s_filter_nonzero = false;
 static unityscan::ClassInfo s_class;
 static std::vector<uintptr_t> s_objects;
+static ani::async::Task<unityscan::ClassInfo> s_async_class;
+static ani::async::Task<std::vector<uintptr_t>> s_async_objects;
+static ani::async::Task<std::vector<uintptr_t>> s_async_metadata;
+static ani::async::Task<uintptr_t> s_async_object;
+static ani::async::Task<uintptr_t> s_async_method;
+static ani::async::Task<unityscan::ClassInfo> s_async_int32_class;
+static size_t s_async_array_length = 0;
 static std::string s_scan_status = "idle";
 static std::string s_field_status = "idle";
 static std::string s_metadata_status = "idle";
@@ -165,6 +173,10 @@ static pid_t resolveProcess(const char *text) {
 }
 
 static void detachProcess() {
+    if (s_async_objects.pending()) {
+        s_scan_status = "async scan running";
+        return;
+    }
     s_scanner.reset();
     s_class = {};
     resetClassState();
@@ -174,6 +186,10 @@ static void detachProcess() {
 }
 
 static void attachProcess() {
+    if (s_async_objects.pending()) {
+        s_scan_status = "async scan running";
+        return;
+    }
     pid_t pid = resolveProcess(s_process);
     if (pid <= 0) {
         detachProcess();
@@ -208,10 +224,8 @@ static void findClass() {
         s_scan_status = "attach first";
         return;
     }
-    s_class = s_scanner->findClass(s_class_name, s_class_namespace);
-    resetClassState();
-    s_scan_status = s_class.klass ? "class found" : "class not found";
-    notify(s_scan_status.c_str(), s_class.klass ? NotifyType::Success : NotifyType::Error);
+    s_async_class = ani::unity::findClassAsync(*s_scanner, s_class_name, s_class_namespace);
+    s_scan_status = "finding class in background...";
 }
 
 static void inspectMetadata() {
@@ -223,16 +237,8 @@ static void inspectMetadata() {
         s_metadata_status = "enter class name";
         return;
     }
-    std::vector<uintptr_t> strings =
-        s_scanner->findMetadataStrings(s_class_name);
-    if (strings.empty()) {
-        s_metadata_status = "no metadata string matches";
-        return;
-    }
-    s_metadata_status = std::to_string(strings.size()) + " string(s)";
-    for (size_t i = 0; i < strings.size() && i < 2; ++i) {
-        s_metadata_status += " " + hexAddress(strings[i]);
-    }
+    s_async_metadata = ani::unity::findMetadataStringsAsync(*s_scanner, s_class_name);
+    s_metadata_status = "inspecting metadata in background...";
 }
 
 static void findFirstObject() {
@@ -241,23 +247,18 @@ static void findFirstObject() {
         return;
     }
     const uintptr_t offset = fieldOffset();
-    uintptr_t object = 0;
+    unityscan::Scanner *scanner = s_scanner.get();
     if (s_filter_nonzero) {
-        object = s_scanner->findObject(
-            s_class_name, s_class_namespace,
-            [&](uintptr_t candidate) {
-                return s_scanner->read<int32_t>(candidate + offset, 0) != 0;
+        s_async_object = ani::unity::findObjectAsync(
+            *scanner, s_class_name, s_class_namespace,
+            [scanner, offset](uintptr_t candidate) {
+                return scanner->read<int32_t>(candidate + offset, 0) != 0;
             });
     } else {
-        object = s_scanner->findObject(s_class_name, s_class_namespace);
+        s_async_object =
+            ani::unity::findObjectAsync(*scanner, s_class_name, s_class_namespace);
     }
-    s_objects.clear();
-    if (object) {
-        s_objects.push_back(object);
-    }
-    s_instance_value = 0;
-    s_field_status = "idle";
-    s_scan_status = object ? "first object found" : "object not found";
+    s_scan_status = "finding first object in background...";
 }
 
 static void findObjects() {
@@ -265,21 +266,26 @@ static void findObjects() {
         s_scan_status = "attach first";
         return;
     }
+    if (s_async_objects.pending()) {
+        s_scan_status = "async scan running";
+        return;
+    }
     if (!s_class.klass) {
         s_scan_status = "find class first";
         return;
     }
     const uintptr_t offset = fieldOffset();
+    unityscan::Scanner *scanner = s_scanner.get();
     if (s_filter_nonzero) {
-        s_objects = s_scanner->findObjects(
-            s_class.klass, [&](uintptr_t object) {
-                return s_scanner->read<int32_t>(object + offset, 0) != 0;
+        s_async_objects = ani::unity::findObjectsAsync(
+            *scanner, s_class.klass,
+            [scanner, offset](uintptr_t object) {
+                return scanner->read<int32_t>(object + offset, 0) != 0;
             });
     } else {
-        s_objects = s_scanner->findObjects(s_class.klass);
+        s_async_objects = ani::unity::findObjectsAsync(*scanner, s_class.klass);
     }
-    s_instance_value = 0;
-    s_scan_status = std::to_string(s_objects.size()) + " object(s) found";
+    s_scan_status = "scanning in background...";
 }
 
 static void readStaticField() {
@@ -370,18 +376,18 @@ static void findMethodAction() {
     }
     std::vector<std::string> types = parseParamTypes();
     if (!types.empty()) {
-        s_method = s_scanner->findMethod(s_class.klass, s_method_name, types);
-        s_method_status = s_method ? "method found by param types"
-                                   : "method not found by param types";
+        s_async_method =
+            ani::unity::findMethodAsync(*s_scanner, s_class.klass, s_method_name, types);
+        s_method_status = "finding method in background...";
     } else {
         long argc = 0;
         if (!parseLong(s_method_argc, argc)) {
             s_method_status = "invalid argc";
             return;
         }
-        s_method = s_scanner->findMethod(
-            s_class.klass, s_method_name, static_cast<int>(argc));
-        s_method_status = s_method ? "method found" : "method not found";
+        s_async_method = ani::unity::findMethodAsync(
+            *s_scanner, s_class.klass, s_method_name, static_cast<int>(argc));
+        s_method_status = "finding method in background...";
     }
     s_boxed_result = 0;
     s_method_result = "-";
@@ -544,24 +550,9 @@ static void newArrayAction() {
         s_managed_result = "-";
         return;
     }
-    unityscan::ClassInfo int32Class = s_scanner->findClass("Int32", "System");
-    if (!int32Class.klass) {
-        s_managed_status = "System.Int32 not found";
-        s_managed_result = "-";
-        return;
-    }
-    uintptr_t array = s_scanner->newArray(
-        int32Class.klass, static_cast<size_t>(length));
-    if (!array) {
-        s_managed_status = "newArray failed";
-        s_managed_result = "-";
-        return;
-    }
-    setManagedAddress(array);
-    std::vector<int32_t> values = s_scanner->readArray<int32_t>(array);
-    s_managed_status = "newArray(int32) ok; readArray " +
-                       std::to_string(values.size()) + " element(s)";
-    s_managed_result = intArrayPreview(values);
+    s_async_int32_class = ani::unity::findClassAsync(*s_scanner, "Int32", "System");
+    s_async_array_length = static_cast<size_t>(length);
+    s_managed_status = "finding System.Int32 in background...";
 }
 
 static void readIntArrayAction() {
@@ -596,7 +587,89 @@ static void resolveIcallAction() {
                                                        : " (not readable)");
 }
 
+static void pumpUnityAsyncTasks() {
+    if (s_async_class.pending()) {
+        ani::ui::loading("unity_class", true, "Finding class in background...");
+    } else if (s_async_class.valid()) {
+        unityscan::ClassInfo result;
+        if (s_async_class.take(result)) {
+            s_class = result;
+            resetClassState();
+            s_scan_status = s_class.klass ? "class found" : "class not found";
+            notify(s_scan_status.c_str(), s_class.klass ? NotifyType::Success : NotifyType::Error);
+        }
+        s_async_class.reset();
+    }
+
+    if (s_async_metadata.pending()) {
+        ani::ui::loading("unity_metadata", true, "Inspecting metadata...");
+    } else if (s_async_metadata.valid()) {
+        std::vector<uintptr_t> strings;
+        if (s_async_metadata.take(strings) && !strings.empty()) {
+            s_metadata_status = std::to_string(strings.size()) + " string(s)";
+            for (size_t i = 0; i < strings.size() && i < 2; ++i) {
+                s_metadata_status += " " + hexAddress(strings[i]);
+            }
+        } else {
+            s_metadata_status = "no metadata string matches";
+        }
+        s_async_metadata.reset();
+    }
+
+    if (s_async_object.pending()) {
+        ani::ui::loading("unity_object", true, "Finding object...");
+    } else if (s_async_object.valid()) {
+        uintptr_t object = 0;
+        s_async_object.take(object);
+        s_objects.clear();
+        if (object) {
+            s_objects.push_back(object);
+        }
+        s_instance_value = 0;
+        s_field_status = "idle";
+        s_scan_status = object ? "first object found" : "object not found";
+        s_async_object.reset();
+    }
+
+    if (s_async_method.pending()) {
+        ani::ui::loading("unity_method", true, "Finding method...");
+    } else if (s_async_method.valid()) {
+        uintptr_t method = 0;
+        s_async_method.take(method);
+        s_method = method;
+        s_method_status = s_method ? "method found" : "method not found";
+        s_boxed_result = 0;
+        s_method_result = "-";
+        s_async_method.reset();
+    }
+
+    if (s_async_int32_class.pending()) {
+        ani::ui::loading("unity_int32", true, "Finding System.Int32...");
+    } else if (s_async_int32_class.valid()) {
+        unityscan::ClassInfo int32Class;
+        if (s_async_int32_class.take(int32Class) && int32Class.klass) {
+            uintptr_t array = s_scanner->newArray(int32Class.klass, s_async_array_length);
+            if (!array) {
+                s_managed_status = "newArray failed";
+                s_managed_result = "-";
+            } else {
+                setManagedAddress(array);
+                std::vector<int32_t> values = s_scanner->readArray<int32_t>(array);
+                s_managed_status = "newArray(int32) ok; readArray " +
+                                   std::to_string(values.size()) + " element(s)";
+                s_managed_result = intArrayPreview(values);
+            }
+        } else {
+            s_managed_status = "System.Int32 not found";
+            s_managed_result = "-";
+        }
+        s_async_array_length = 0;
+        s_async_int32_class.reset();
+    }
+}
+
 void ui_main() {
+    pumpUnityAsyncTasks();
     ImGui::SetNextWindowPos(ImVec2(30, 100), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(760, 760), ImGuiCond_FirstUseEver);
     ImGui::Begin("Unity IL2CPP scanner");
@@ -685,6 +758,19 @@ void ui_main() {
     ImGui::SameLine();
     if (ImGui::Button("Inspect metadata")) {
         inspectMetadata();
+    }
+    if (s_async_objects.pending()) {
+        ani::ui::loading("unity_scan", true, "Scanning objects in background...");
+    } else if (s_async_objects.valid()) {
+        std::vector<uintptr_t> result;
+        if (s_async_objects.take(result)) {
+            s_objects = std::move(result);
+            s_instance_value = 0;
+            s_scan_status = std::to_string(s_objects.size()) + " object(s) found (async)";
+        } else {
+            s_scan_status = "async scan failed";
+        }
+        s_async_objects.reset();
     }
     ImGui::Text("Scan: %s", s_scan_status.c_str());
     ImGui::TextDisabled(

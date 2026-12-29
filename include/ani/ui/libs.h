@@ -18,6 +18,7 @@
 #include "ani/ui/datepicker.h"
 #include "ani/ui/datepicker_emarti.h"
 #include "ani/ui/datetime.h"
+#include "ani/ui/volume.h"
 
 namespace ani::ui {
 
@@ -38,6 +39,7 @@ inline const std::vector<UiModule> &uiModules() {
         {"datepicker", "ani/ui/datepicker.h"},
         {"datepicker_emarti", "ani/ui/datepicker_emarti.h"},
         {"datetime", "ani/ui/datetime.h"},
+        {"volume", "ani/ui/volume.h"},
     };
     return modules;
 }

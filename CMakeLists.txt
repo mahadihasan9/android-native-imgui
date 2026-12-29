@@ -255,6 +255,7 @@ set(ANI_IMGUI_SOURCES
 
 set(ANI_BASE_SOURCES
     "${ANI_ROOT}/src/ani/engine.cpp"
+    "${ANI_ROOT}/src/ani/async.cpp"
     "${ANI_ROOT}/src/ani/input.cpp"
     "${ANI_ROOT}/src/ani/keyboard.cpp"
     "${ANI_ROOT}/src/ani/fonts.cpp"

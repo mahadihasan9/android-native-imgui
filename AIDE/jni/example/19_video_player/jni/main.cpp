@@ -12,6 +12,7 @@
 #include "ani/ui.h"
 #include "ani/ui/filebrowser.h"
 #include "ani/ui/toggle.h"
+#include "ani/ui/volume.h"
 
 static bool s_inline_video = true;
 static char s_video_path[256] = "Lana-Del-Rey.mp4";
@@ -64,6 +65,11 @@ void ui_main() {
     if (s_inline_video) {
         showVideo(source, 200.0f, 0.0f, false);
     }
+    float sourceVolume = videoVolume(source);
+    if (ani::ui::volumeControl("Video volume", &sourceVolume)) {
+        setVideoVolume(source, sourceVolume);
+    }
+    ImGui::TextDisabled("Volume: %.0f%%", sourceVolume * 100.0f);
 
     ImGui::Separator();
     ImGui::Text("Class-based video::Player");
@@ -108,6 +114,20 @@ void ui_main() {
             s_player.reset();
         }
         s_playing = false;
+    }
+    if (s_player) {
+        float playerVolume = s_player->volume();
+        if (ani::ui::volumeControl("Player volume", &playerVolume)) {
+            s_player->setVolume(playerVolume);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Vol -")) {
+            s_player->volumeDown();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Vol +")) {
+            s_player->volumeUp();
+        }
     }
 
     ImGui::Separator();

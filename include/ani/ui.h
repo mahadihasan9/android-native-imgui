@@ -18,6 +18,10 @@ int touchRotation();
 bool swipe(float start_x, float start_y, float end_x, float end_y);
 bool appOpen(const char *package);
 bool appClose(const char *package);
+void setTargetFPS(int fps);
+int targetFPS();
+void setIdleFPS(int fps);
+int idleFPS();
 }
 
 void ui_main();
