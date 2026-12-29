@@ -9,22 +9,29 @@
 #include "ani/ui.h"
 #include "ani/ui/filebrowser.h"
 
-static imgui_addons::ImGuiFileBrowser s_browser;
+static ani::ui::ImGuiFileBrowser s_browser;
 static int s_mode = 0;
 static bool s_open_on_start = true;
 static char s_result[512] = "No selection yet.";
 static std::string s_quick_path;
+static std::string s_folder_path;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(100, 140), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(520, 340), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(520, 400), ImGuiCond_FirstUseEver);
     ImGui::Begin("File browser");
 
-    ImGui::Text("Quick pick with the one-call helper:");
+    ImGui::TextWrapped("Quick pick with the one-call helper (starts in device storage):");
     if (ani::ui::pickFile("Quick pick file", s_quick_path, ".txt,.log,*.*")) {
         std::snprintf(s_result, sizeof(s_result), "%s", s_quick_path.c_str());
     }
+    ImGui::SameLine();
+    if (ani::ui::pickFile("Pick folder", s_folder_path, "*.*",
+                          ani::ui::FileDialogMode::Folder, "/sdcard")) {
+        std::snprintf(s_result, sizeof(s_result), "%s", s_folder_path.c_str());
+    }
     ImGui::TextWrapped("Quick path: %s", s_quick_path.empty() ? "(none)" : s_quick_path.c_str());
+    ImGui::TextWrapped("Folder: %s", s_folder_path.empty() ? "(none)" : s_folder_path.c_str());
 
     ImGui::Separator();
     ImGui::Text("Advanced ImGuiFileBrowser API:");
@@ -42,14 +49,14 @@ void ui_main() {
         ImGui::OpenPopup("Browse...");
     }
 
-    imgui_addons::ImGuiFileBrowser::DialogMode mode =
-        imgui_addons::ImGuiFileBrowser::DialogMode::OPEN;
+    ani::ui::ImGuiFileBrowser::DialogMode mode =
+        ani::ui::ImGuiFileBrowser::DialogMode::OPEN;
     const char *valid_types = "*.*";
     if (s_mode == 1) {
-        mode = imgui_addons::ImGuiFileBrowser::DialogMode::SAVE;
+        mode = ani::ui::ImGuiFileBrowser::DialogMode::SAVE;
         valid_types = ".txt,.log,*.*";
     } else if (s_mode == 2) {
-        mode = imgui_addons::ImGuiFileBrowser::DialogMode::SELECT;
+        mode = ani::ui::ImGuiFileBrowser::DialogMode::SELECT;
         valid_types = "";
     }
 

@@ -61,8 +61,13 @@ patching and terminal helpers.
   `ui.h` includes only `imgui.h`; optional UI libraries are opt-in headers under
   `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`, `spinner.h`,
   `search.h`, `filebrowser.h`, `datepicker.h`, `datepicker_emarti.h`,
-  `datetime.h`; `libs.h` aggregates all optional UI headers), each selected by
-  the `header=` entry in its library metadata.
+  `datetime.h`; `libs.h` aggregates all optional UI headers and exposes the
+  `ani::ui::uiModules()`/`libs()` registry vector), each selected by the
+  `header=` entry in its library metadata. Optional modules provide `ani::ui::`
+  wrappers (`toggle`, `knob`, `knobInt`, `Spinner*`, `searchBar`, `pickFile`,
+  `datePicker`, `DatePicker`, wheel helpers, datetime widgets); `NotifyType` and
+  `notify()` stay global so callers keep writing `NotifyType::Success` and
+  `notify(...)`.
 - **Keystone is prebuilt only.** Archives live at
   `libs/keystone/libs-android/<abi>/libkeystone.a` for all four ABIs.
 - **Feature compilation is selective.** `ui.h`-only code builds only the base
@@ -421,28 +426,41 @@ Verified with NDK 28.2.13676358, CMake 3.28.3 and Ninja 1.11.1:
   notify/toggle fallback.
 - Date/time additions (example 27, synced AIDE project and screenshot):
   `libs/imgui-datepicker` (`ani/ui/datepicker.h`, source-glob
-  `ImGuiDatePicker.cpp`, `ImGui::DatePicker`/`DatePickerEx`, MIT, patched for
-  POSIX `gmtime_r` and ImGui 1.93 `PushFont(font, size)`),
-  `libs/imgui-datepicker-emarti` (`ani/ui/datepicker_emarti.h`, header-only
-  `DatePicker` popup, MIT), and header-only `include/ani/ui/datetime.h`
-  (`analogClock`, `analogDate`, `digitalDateTime`, digital formatters,
-  `localNow`). `ani/ui/libs.h` aggregates every optional UI module without
-  changing lightweight `ani/ui.h`; `ani/ani.h` includes the new headers too.
-  Example 27 (`27_datetime_demo.cpp`) shows the analog clock/date dials,
-  digital date/time table and both date pickers; screenshot
-  `docs/screenshots/27_datetime_demo.png`.
-- New UI libraries (examples 23-26, synced AIDE projects and screenshots):
-  `libs/imgui-knobs` (`ani/ui/knob.h`, source-glob, `ImGuiKnobs::Knob/KnobInt`),
-  header-only `libs/imgui-spinner` (`ani/ui/spinner.h`, `ImSpinner::Spinner*`),
-  `libs/imgui-search` (`ani/ui/search.h`, `ImSearch::BeginSearch/SearchBar/
-  SearchableItem/EndSearch`; engine creates/destroys the ImSearch context
-  under `ANI_FEATURE_SEARCH`) and `libs/imgui-filebrowser`
-  (`ani/ui/filebrowser.h`, `imgui_addons::ImGuiFileBrowser::showFileDialog`
-  with `Dirent` support files, plus one-call `ani::ui::pickFile` helper with
-  persistent per-ID state and `FileDialogMode` Open/Save/Folder). All are
-  MIT-compatible upstreams, selected solely by `header=` metadata and built by
-  both CMake and AIDE. Examples 16/19/20 use `pickFile` for runtime image,
-  video and audio selection while retaining manual path fields. The on-screen
+  `ImGuiDatePicker.cpp`, `ani::ui::datePicker`/`datePickerEx` wrapping
+  `ImGui::DatePicker`/`DatePickerEx`, MIT, patched for POSIX `gmtime_r` and
+  ImGui 1.93 `PushFont(font, size)`), `libs/imgui-datepicker-emarti`
+  (`ani/ui/datepicker_emarti.h`, header-only `ani::ui::DatePicker` popup with
+  font-scaled column widths, MIT),
+  and header-only `include/ani/ui/datetime.h` (`analogClock`, `analogDate`,
+  `digitalDateTime`, digital formatters, `localNow`). The clock and digital
+  time accept AM/PM options (`showAmPm`, `use24Hour`) plus an AM/PM toggle in
+  example 27 (`27_datetime_demo.cpp`); `formatDigitalTime` supports both 24-hour
+  and 12-hour `AM/PM` output. `ani/ui/libs.h` aggregates every optional UI
+  module without changing lightweight `ani/ui.h`, exposes the
+  `ani::ui::uiModules()`/`libs()` vector, and `ani/ani.h` includes the new
+  headers too. Example 27 shows the analog clock/date dials, digital date/time
+  table and both date pickers; screenshot `docs/screenshots/27_datetime_demo.png`.
+- New UI libraries (examples 23-26, synced AIDE projects and screenshots),
+  all exposed under `ani::ui::`:
+  `libs/imgui-knobs` (`ani/ui/knob.h`, source-glob, `ani::ui::knob/knobInt`),
+  header-only `libs/imgui-spinner` (`ani/ui/spinner.h`, `ani::ui::Spinner*`),
+  `libs/imgui-search` (`ani/ui/search.h`, `ani::ui::searchBar` accepting a
+  vector or JSON object, rendering JSON rows as `key : value` and searching by
+  key, plus `ani::ui::BeginSearch/SearchBar/SearchableItem/EndSearch`;
+  including `<nlohmann/json.hpp>` also selects the header-only `nlohmann` root,
+  and the engine creates/destroys the ImSearch context under
+  `ANI_FEATURE_SEARCH`) and `libs/imgui-filebrowser`
+  (`ani/ui/filebrowser.h`, `ani::ui::ImGuiFileBrowser::showFileDialog` with
+  `Dirent` support files, `<-`/`->` navigation history and a default start
+  directory of `/storage/emulated/0` or `/sdcard`, plus one-call
+  `ani::ui::pickFile(buttonText, outPath, extensions, mode, startDir)` helper
+  with persistent per-button state, customizable button text and optional
+  start directory). All are MIT-compatible upstreams, selected solely by
+  `header=` metadata and built by both CMake and AIDE. Examples 16/19/20 use
+  `pickFile` for runtime image, video and audio selection while retaining
+  manual path fields; example 19 uses `ani::ui::toggle` for play/pause instead
+  of a plain Toggle button, and all examples/mode-menus call
+  `ani::ui::toggle` rather than `ImGui::Toggle`. The on-screen
   keyboard bottom row now includes `Shift` (`KeyShift`) which toggles uppercase
   letters/shifted symbols with active highlight and resets after a character or
   `?123` layout switch.
@@ -709,16 +727,16 @@ android-native-imgui/
     ani.h                     compatibility umbrella header (includes all below)
     ui.h                      lifecycle, display, touch, exit, debug API (imgui.h only)
     ui/notify.h               NotifyType enum + notify() declaration (selects imgui-notify)
-    ui/toggle.h               opt-in ImGui::Toggle include (selects imgui-toggle)
-    ui/wheel.h                wheelFloat*/wheelInt* helpers (selects imgui-wheels)
-    ui/knob.h                 ImGuiKnobs::Knob/KnobInt (selects imgui-knobs)
-    ui/spinner.h              ImSpinner::Spinner* (selects header-only imgui-spinner)
-    ui/search.h               ImSearch::BeginSearch/SearchBar/EndSearch (selects imgui-search)
-    ui/filebrowser.h          imgui_addons::ImGuiFileBrowser + pickFile (selects imgui-filebrowser)
-    ui/datepicker.h           ImGui::DatePicker (selects imgui-datepicker)
-    ui/datepicker_emarti.h    emarti DatePicker (selects imgui-datepicker-emarti)
-    ui/datetime.h             analog clock/date + digital date/time (header-only)
-    ui/libs.h                 aggregate of every optional ani/ui/*.h
+    ui/toggle.h               opt-in ani::ui::toggle wrapper (selects imgui-toggle)
+    ui/wheel.h                ani::ui::wheelFloat*/wheelInt* helpers (selects imgui-wheels)
+    ui/knob.h                 ani::ui::knob/knobInt (selects imgui-knobs)
+    ui/spinner.h              ani::ui::Spinner* (selects header-only imgui-spinner)
+    ui/search.h               ani::ui::searchBar + ImSearch mirrors (selects imgui-search + nlohmann)
+    ui/filebrowser.h          ani::ui::ImGuiFileBrowser + pickFile (selects imgui-filebrowser)
+    ui/datepicker.h           ani::ui::datePicker/datePickerEx (selects imgui-datepicker)
+    ui/datepicker_emarti.h    ani::ui::DatePicker popup widget (selects imgui-datepicker-emarti)
+    ui/datetime.h             analog clock/date + digital date/time with AM/PM (header-only)
+    ui/libs.h                 aggregate of every optional ani/ui/*.h + uiModules()/libs() vector
     keyboard.h                on-screen keyboard API
     log.h                     LOGI/LOGW/LOGE/LOGD declarations
     config.h                  JSON config save/load/path API
@@ -1242,16 +1260,16 @@ library, so prefer the specific headers to keep compile times down:
 ```text
 ui.h          imgui.h (base lifecycle/display/touch API only)
 ui/notify.h   imgui_notify.h (NotifyType enum + notify(); selects imgui-notify)
-ui/toggle.h   imgui.h, imgui_toggle.h (selects imgui-toggle)
-ui/wheel.h    imgui.h, imgui-wheels.h (wheelFloat*/wheelInt* helpers; selects imgui-wheels)
-ui/knob.h     imgui.h, imgui-knobs.h (ImGuiKnobs::Knob/KnobInt; selects imgui-knobs)
-ui/spinner.h  imgui.h, imspinner*.h (ImSpinner::Spinner*; selects header-only imgui-spinner)
-ui/search.h   <new>, imgui.h, imsearch.h (ImSearch::*; selects imgui-search)
-ui/filebrowser.h imgui.h, ImGuiFileBrowser.h (ImGuiFileBrowser + pickFile; selects imgui-filebrowser)
-ui/datepicker.h imgui.h, ImGuiDatePicker.hpp (ImGui::DatePicker; selects imgui-datepicker)
-ui/datepicker_emarti.h imgui.h, imgui_datepicker.h (DatePicker; selects imgui-datepicker-emarti)
-ui/datetime.h imgui.h (analogClock/analogDate/digitalDateTime; header-only)
-ui/libs.h     all optional ani/ui/*.h headers (aggregate; not included by ui.h)
+ui/toggle.h   imgui.h, imgui_toggle.h (ani::ui::toggle; selects imgui-toggle)
+ui/wheel.h    imgui.h, imgui-wheels.h (ani::ui::wheelFloat*/wheelInt*; selects imgui-wheels)
+ui/knob.h     imgui.h, imgui-knobs.h (ani::ui::knob/knobInt; selects imgui-knobs)
+ui/spinner.h  imgui.h, imspinner*.h (ani::ui::Spinner*; selects header-only imgui-spinner)
+ui/search.h   <new>, <string>, <vector>, imgui.h, imsearch.h, nlohmann/json.hpp (ani::ui::searchBar + ImSearch mirrors; selects imgui-search + nlohmann)
+ui/filebrowser.h imgui.h, ImGuiFileBrowser.h (ani::ui::ImGuiFileBrowser + pickFile; selects imgui-filebrowser)
+ui/datepicker.h imgui.h, ImGuiDatePicker.hpp (ani::ui::datePicker/datePickerEx; selects imgui-datepicker)
+ui/datepicker_emarti.h imgui.h, imgui_datepicker.h (ani::ui::DatePicker; selects imgui-datepicker-emarti)
+ui/datetime.h imgui.h (analogClock/analogDate/digitalDateTime with AM/PM; header-only)
+ui/libs.h     all optional ani/ui/*.h headers + uiModules()/libs() vector (not included by ui.h)
 keyboard.h    imgui.h
 log.h       (no extra includes)
 config.h    <string>, nlohmann/json.hpp

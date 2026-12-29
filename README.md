@@ -68,7 +68,7 @@ your frame.
 `ani/ui.h` is the lightweight header for UI-only code: it includes only
 `imgui.h` and the base lifecycle/display/touch helpers, and pulls in no optional
 UI library. Optional UI features are opt-in headers: include
-`ani/ui/notify.h` for toasts, `ani/ui/toggle.h` for `ImGui::Toggle`,
+`ani/ui/notify.h` for toasts, `ani/ui/toggle.h` for `ani::ui::toggle`,
 `ani/ui/wheel.h` for the drag wheels, `ani/ui/datepicker.h` for the
 `ImGuiDatePicker` calendar, or `ani/ui/datetime.h` for the analog clock/date and
 digital date/time widgets. `ani/ui/libs.h` aggregates every optional UI module. Each library's `.txt` metadata declares
@@ -513,11 +513,11 @@ with the same Exit button already included.
 | 20 | `20_audio_player.cpp` | MP3-only audio player with runtime audio picking, Play/Pause, ±10s seek and Audio ON/OFF controls |
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write, method invocation and managed value reads with `unityscan::Scanner` |
 | 22 | `22_font_languages.cpp` | built-in language fonts via `ani::font::get()`, alias switching and runtime font name lookup |
-| 23 | `23_knobs_demo.cpp` | rotary float and integer knobs with `ImGuiKnobs::Knob`/`KnobInt` |
-| 24 | `24_spinner_demo.cpp` | animated loading spinners with `ImSpinner::Spinner*` |
-| 25 | `25_search_demo.cpp` | fuzzy-filtered list with `ImSearch::SearchBar`/`SearchableItem` |
-| 26 | `26_filebrowser_demo.cpp` | Open/Save/Folder dialog with `ImGuiFileBrowser::showFileDialog` and one-call `ani::ui::pickFile` |
-| 27 | `27_datetime_demo.cpp` | analog clock/date, digital date/time and both date picker libraries |
+| 23 | `23_knobs_demo.cpp` | rotary float and integer knobs with `ani::ui::knob`/`knobInt` |
+| 24 | `24_spinner_demo.cpp` | animated loading spinners with `ani::ui::Spinner*` |
+| 25 | `25_search_demo.cpp` | vector and JSON-object filtering with `ani::ui::searchBar` |
+| 26 | `26_filebrowser_demo.cpp` | Open/Save/Folder dialog with `ani::ui::ImGuiFileBrowser`, back/forward history and one-call `ani::ui::pickFile` |
+| 27 | `27_datetime_demo.cpp` | analog clock/date, digital date/time, AM/PM switch and both date picker libraries |
 | — | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 | — | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
 
@@ -576,9 +576,9 @@ table.
 
 ```cpp
 ImGui::Text("hello");
-ImGui::Toggle("Touch through", &flag);        // ani/ui/toggle.h
+ani::ui::toggle("Touch through", &flag);     // ani/ui/toggle.h
 notify("saved", NotifyType::Success);        // ani/ui/notify.h
-wheelFloat("Speed", &speed, 0.0f, 10.0f);    // ani/ui/wheel.h
+ani::ui::wheelFloat("Speed", &speed, 0.0f, 10.0f); // ani/ui/wheel.h
 saveConfig(data, configPath(), nullptr);
 nlohmann::json config = loadConfig(nullptr, configPath());
 ani::http::Response response = ani::http::get("https://example.com/");
@@ -813,7 +813,9 @@ void notify(const char *message, NotifyType type = NotifyType::Success,
 ```
 
 `NotifyType::Success` is the default; `Warning`, `Error` and `Info` select the
-matching toast type. Use the enum instead of numeric literals. The engine
+matching toast type. Use the enum instead of numeric literals. `NotifyType` and
+`notify()` stay in the global namespace as before (an `ani::ui::notify`
+forwarding helper also exists for namespace-consistent code). The engine
 renders the toast queue after `ui_main()` when `ANI_FEATURE_NOTIFY` is enabled;
 do not render it yourself.
 
@@ -825,13 +827,15 @@ notify("File not found", NotifyType::Error, 5000);
 ### Toggle widgets
 
 Include `ani/ui/toggle.h` to use the animated toggle from `imgui-toggle` (that
-header selects the library):
+header selects the library). Use `ani::ui::toggle()` instead of calling
+`ImGui::Toggle` directly; it forwards the size, flags, animation-duration,
+rounding and `ImGuiToggleConfig` overloads:
 
 ```cpp
 #include "ani/ui/toggle.h"
 
 bool flag = false;
-ImGui::Toggle("Touch through", &flag);
+ani::ui::toggle("Touch through", &flag);
 ```
 
 ### Wheel widgets
@@ -842,8 +846,8 @@ cross-platform helpers mirror the `ImGuiWheels::` API with useful default sizes:
 ```cpp
 #include "ani/ui/wheel.h"
 
+namespace ani::ui {
 ImVec2 aniWheelDefaultSize(bool vertical);
-
 bool wheelFloat(const char *label, float *v, float v_min, float v_max,
                 const char *format = "%.2f", float speed = 1.0f,
                 bool invert_colors = false);
@@ -862,12 +866,14 @@ bool wheelIntHorizontal(const char *label, int *v, int v_min, int v_max,
 bool wheelIntVertical(const char *label, int *v, int v_min, int v_max,
                       const char *format = "%d", float speed = 1.0f,
                       bool invert_colors = false);
+}
 ```
 
 Each helper returns `true` while dragging changes the value. A helper overload
 also accepts an explicit `ImVec2 size` and `ImGuiWheels::WheelOrientation`; pass
-`ImVec2(0, 0)` to use the default horizontal or vertical size. Use `SameLine()`
-for side-by-side wheels, or place vertical wheels on separate lines:
+`ImVec2(0, 0)` to use the default horizontal or vertical size. The historical
+global helpers remain as compatibility aliases. Use `SameLine()` for
+side-by-side wheels, or place vertical wheels on separate lines:
 
 ```cpp
 if (ImGui::BeginTable("wheels", 2, ImGuiTableFlags_SizingStretchSame)) {
@@ -875,9 +881,9 @@ if (ImGui::BeginTable("wheels", 2, ImGuiTableFlags_SizingStretchSame)) {
     ImGui::TableSetupColumn("level", ImGuiTableColumnFlags_WidthStretch, 1.0f);
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
-    wheelFloat("Speed", &speed, 0.0f, 10.0f);
+    ani::ui::wheelFloat("Speed", &speed, 0.0f, 10.0f);
     ImGui::TableSetColumnIndex(1);
-    wheelIntVertical("Level", &level, 1, 10);
+    ani::ui::wheelIntVertical("Level", &level, 1, 10);
     ImGui::EndTable();
 }
 ```
@@ -891,10 +897,10 @@ Include `ani/ui/knob.h` (this selects `imgui-knobs`):
 
 float gain = 4.2f;
 int quality = 6;
-ImGuiKnobs::Knob("Gain", &gain, 0.0f, 10.0f, 0.05f, "%.2f",
-                 ImGuiKnobVariant_Wiper);
-ImGuiKnobs::KnobInt("Quality", &quality, 1, 10, 0.1f, "%d",
-                    ImGuiKnobVariant_Stepped);
+ani::ui::knob("Gain", &gain, 0.0f, 10.0f, 0.05f, "%.2f",
+              ImGuiKnobVariant_Wiper);
+ani::ui::knobInt("Quality", &quality, 1, 10, 0.1f, "%d",
+                 ImGuiKnobVariant_Stepped);
 ```
 
 Drag a knob up or down to change the value. Variants include `Wiper`, `Tick`,
@@ -910,10 +916,10 @@ Include `ani/ui/spinner.h` (this selects header-only `imgui-spinner`):
 const ImColor accent(0.42f, 0.78f, 0.98f, 1.0f);
 const ImColor dim(0.24f, 0.28f, 0.38f, 1.0f);
 
-ImSpinner::SpinnerAng("ang", 24.0f, 4.0f, accent, dim, 2.8f);
-ImSpinner::SpinnerRainbow("rainbow", 24.0f, 4.0f, accent, 6.0f);
-ImSpinner::SpinnerBounceDots("bounce", 5.0f, 3.0f, accent, 2.8f, 3);
-ImSpinner::SpinnerMorphShape("morph", 20.0f, 4.0f, accent, 1.2f);
+ani::ui::SpinnerAng("ang", 24.0f, 4.0f, accent, dim, 2.8f);
+ani::ui::SpinnerRainbow("rainbow", 24.0f, 4.0f, accent, 6.0f);
+ani::ui::SpinnerBounceDots("bounce", 5.0f, 3.0f, accent, 2.8f, 3);
+ani::ui::SpinnerMorphShape("morph", 20.0f, 4.0f, accent, 1.2f);
 ```
 
 Each call draws one animated spinner at the current cursor and advances from
@@ -928,21 +934,28 @@ destroys the ImSearch context with the ImGui context under
 ```cpp
 #include "ani/ui/search.h"
 
-if (ImSearch::BeginSearch()) {
-    ImSearch::SearchBar("Filter items");
-    for (int i = 0; i < count; ++i) {
-        ImSearch::SearchableItem(items[i], [i](const char *name) {
-            if (ImGui::Selectable(name, selected == i)) {
-                selected = i;
-            }
-        });
-    }
-    ImSearch::EndSearch();
+std::vector<std::string> items = {"Alpha", "Bravo", "Charlie"};
+int selected = -1;
+ani::ui::searchBar("Filter items", items, &selected);
+
+nlohmann::json settings = {
+    {"theme", "dark"},
+    {"font_size", 18},
+    {"touch_through", false},
+};
+std::string key;
+std::string value;
+if (ani::ui::searchBar("Filter settings", settings, &key, &value)) {
+    // key / value selected from the JSON object
 }
 ```
 
-`SearchBar()` draws the filter field and `SearchableItem()` only invokes the
-draw callback for rows matching the fuzzy query. See example 25.
+The first argument of `ani::ui::searchBar()` is the display name (also used for
+the ImGui ID). The second argument accepts a `std::vector<std::string>` (or a
+JSON array/string) or a JSON object. JSON objects render one row per entry as
+`key : value`, search by key, and return the selected key/value once. The
+low-level `ImSearch::BeginSearch`/`SearchBar`/`SearchableItem`/`EndSearch` API
+remains available and is mirrored into `ani::ui::`. See example 25.
 
 ### File browser
 
@@ -951,12 +964,12 @@ Include `ani/ui/filebrowser.h` (this selects `imgui-filebrowser`):
 ```cpp
 #include "ani/ui/filebrowser.h"
 
-static imgui_addons::ImGuiFileBrowser browser;
+static ani::ui::ImGuiFileBrowser browser;
 
 if (ImGui::Button("Browse...")) {
     ImGui::OpenPopup("Browse...");
 }
-auto mode = imgui_addons::ImGuiFileBrowser::DialogMode::OPEN;
+auto mode = ani::ui::ImGuiFileBrowser::DialogMode::OPEN;
 if (browser.showFileDialog("Browse...", mode, ImVec2(520.0f, 520.0f), "*.*")) {
     // browser.selected_fn, browser.selected_path
 }
@@ -964,10 +977,15 @@ if (browser.showFileDialog("Browse...", mode, ImVec2(520.0f, 520.0f), "*.*")) {
 
 `OPEN` picks an existing file, `SAVE` enters a new file name and `SELECT`
 (with empty `valid_types`) picks a folder. The last argument is a
-comma-separated extension filter such as `".txt,.log,*.*"`. See example 26.
+comma-separated extension filter such as `".txt,.log,*.*"`. The dialog starts
+in `/storage/emulated/0` (falling back to `/sdcard`, then the working
+directory) like a file manager, and its navigation bar includes `<-` history
+back, `->` history forward and clickable breadcrumb buttons. Call
+`setInitialPath("/some/dir")` before opening to choose another start directory.
+See example 26.
 
 For the common "tap a button, get a file path" flow use the one-call helper,
-which keeps the dialog state per `id` and owns the popup lifecycle:
+which keeps the dialog state per button and owns the popup lifecycle:
 
 ```cpp
 #include "ani/ui/filebrowser.h"
@@ -978,21 +996,24 @@ if (ani::ui::pickFile("Pick image", path, ".png,.jpg,.jpeg")) {
 }
 ```
 
-`pickFile(id, outPath, extensions, mode, button)` supports
-`FileDialogMode::Open` (default), `Save` and `Folder`; the advanced
-`ImGuiFileBrowser` API above stays available for custom layouts. Examples 16,
-19 and 20 use `pickFile` to select runtime images, videos and audio while
-keeping their manual path fields and embedded assets.
+`pickFile(buttonText, outPath, extensions, mode, startDir)` uses the first
+argument as the visible Browse button and popup title, supports
+`FileDialogMode::Open` (default), `Save` and `Folder`, and accepts an optional
+starting directory such as `"/sdcard/Download"` (omit it to use the
+`/storage/emulated/0` / `/sdcard` default). The advanced
+`ani::ui::ImGuiFileBrowser` API above stays available for custom layouts.
+Examples 16, 19 and 20 use `pickFile` to select runtime images, videos and audio
+while keeping their manual path fields and embedded assets.
 
 ### Date pickers and date/time widgets
 
 Include `ani/ui/datepicker.h` for the `ImGuiDatePicker` library
-(`ImGui::DatePicker("##date", tm_value, true)` or
-`ImGui::DatePickerEx("Date", tm_value, font, clamp, spacing)`), or
-`ani/ui/datepicker_emarti.h` for the header-only `emarti` widget
-(`DatePicker picker("2026-12-29", 1); picker.Show();
-picker.GetDate()`). Both libraries are MIT, selected by their wrapper header's
-`header=` metadata, and compile identically in CMake and AIDE.
+(`ani::ui::datePicker("##date", tm_value, true)` or
+`ani::ui::datePickerEx("Date", tm_value, font, clamp, spacing)`, which wrap
+`ImGui::DatePicker`/`DatePickerEx`), or `ani/ui/datepicker_emarti.h` for the
+header-only `emarti` widget (`ani::ui::DatePicker picker("2026-12-29", 1);
+picker.Show(); picker.GetDate()`). Both libraries are MIT, selected by their
+wrapper header's `header=` metadata, and compile identically in CMake and AIDE.
 
 `ani/ui/datetime.h` adds header-only custom widgets with no extra library:
 
@@ -1000,14 +1021,21 @@ picker.GetDate()`). Both libraries are MIT, selected by their wrapper header's
 #include "ani/ui/datetime.h"
 
 std::tm now = ani::ui::localNow();
-ani::ui::analogClock("clock", now, 230.0f);
+ani::ui::analogClock("clock", now, 230.0f,
+                     IM_COL32(110, 190, 250, 255), true); // show AM/PM
 ani::ui::analogDate("date", now, 230.0f);
-ani::ui::digitalDateTime("digital", now);
+ani::ui::digitalDateTime("digital", now, false); // false = 12-hour AM/PM
 ```
 
-It also provides `formatDigitalDate`, `formatDigitalTime`, `monthName` and
-`weekdayName`. `ani/ui/libs.h` includes every optional `ani/ui/*.h` module at
-once without changing the lightweight `ani/ui.h`. See example 27.
+`formatDigitalTime(tm, out, size, use24Hour = true)` formats either 24-hour
+`HH:MM:SS` or 12-hour `hh:mm:ss AM/PM`; `analogClock` takes `showAmPm = true`
+and `digitalDateTime` takes `use24Hour = true`, so the same AM/PM toggle in
+example 27 drives all of them. It also provides `formatDigitalDate`,
+`monthName` and `weekdayName`. `ani/ui/libs.h` includes every optional
+`ani/ui/*.h` module at once without changing the lightweight `ani/ui.h`, and
+exposes the included module registry as
+`ani::ui::uiModules()` / `ani::ui::libs()` returning a
+`std::vector<ani::ui::UiModule>`. See example 27.
 
 ### Terminal
 
@@ -1807,7 +1835,9 @@ A source that includes `nlohmann/json.hpp` directly gets only the header-only
 nlohmann include root; including `ani/config.h` selects nlohmann plus
 `config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
 and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
-`unityscan`; including `ani/ui/notify.h`, `ani/ui/toggle.h`,
+`unityscan`; including `ani/ui/search.h` selects `imgui-search` and the
+header-only `nlohmann` root for its JSON-object `searchBar()` overload;
+including `ani/ui/notify.h`, `ani/ui/toggle.h`,
 `ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h`,
 `ani/ui/filebrowser.h`, `ani/ui/datepicker.h` or `ani/ui/datepicker_emarti.h`
 selects the `imgui_notify`, `imgui_toggle`, `imgui_wheels`, `imgui_knobs`,

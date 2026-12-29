@@ -640,10 +640,10 @@ void ui_main() {
 
     ImGui::Separator();
     ImGui::Spacing();
-    ImGui::Toggle("ESP - show enemies", &s_esp);
+    ani::ui::toggle("ESP - show enemies", &s_esp);
     ImGui::TextDisabled("Boxes, lines and distance for real enemies.");
     ImGui::Spacing();
-    ImGui::Toggle("Aimbot - auto aim", &s_aimbot);
+    ani::ui::toggle("Aimbot - auto aim", &s_aimbot);
     ImGui::TextDisabled("Moves your aim to the nearest enemy in the circle.");
     ImGui::Spacing();
 
@@ -662,7 +662,7 @@ void ui_main() {
     }
 
     ImGui::Spacing();
-    if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
+    if (ani::ui::toggle("Block screenshot", &s_block_ss)) {
         blockSS(s_block_ss);
         notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }

@@ -4,5 +4,6 @@ kind=library
 path=libs/imgui-search
 sources=imsearch.cpp
 includes=libs/imgui-search
+depends=nlohmann
 header=include/ani/ui/search.h
-notes=Search bar and fuzzy filtering helpers (ImSearch::BeginSearch/SearchBar/EndSearch) selected by including ani/ui/search.h. The engine creates and destroys the ImSearch context with the ImGui context.
+notes=Search bar and fuzzy filtering helpers (ani::ui::searchBar for vector/JSON data plus ImSearch::BeginSearch/SearchBar/EndSearch mirrors) selected by including ani/ui/search.h. The header includes nlohmann/json.hpp; the engine creates and destroys the ImSearch context with the ImGui context.

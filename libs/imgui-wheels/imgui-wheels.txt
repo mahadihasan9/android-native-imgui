@@ -5,4 +5,4 @@ path=libs/imgui-wheels
 sources=imgui-wheels.cpp
 includes=libs/imgui-wheels
 header=include/ani/ui/wheel.h
-notes=Draggable barrel wheel float/int widgets selected by including ani/ui/wheel.h; helpers wheelFloat/wheelInt wrap ImGuiWheels.
+notes=Draggable barrel wheel float/int widgets selected by including ani/ui/wheel.h; ani::ui::wheelFloat*/wheelInt* helpers wrap ImGuiWheels with aniWheelDefaultSize.

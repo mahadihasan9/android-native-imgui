@@ -26,6 +26,8 @@ namespace imgui_addons
              */
             bool showFileDialog(const std::string& label, const DialogMode mode, const ImVec2& sz_xy = ImVec2(0,0), const std::string& valid_types = "*.*");
 
+            void setInitialPath(const std::string& path);
+
             /* Store the opened/saved file name or dir name (incase of selectDirectoryDialog) and the absolute path to the selection
              * Should only be accessed when above functions return true else may contain garbage.
              */
@@ -92,6 +94,10 @@ namespace imgui_addons
             bool readDIR(std::string path);
             bool onNavigationButtonClick(int idx);
             bool onDirClick(int idx);
+            bool goBack();
+            bool goForward();
+            void rememberCurrentPath();
+            std::string parentPath(const std::string& path) const;
 
             // Functions that reset state and/or clear file list when reading new directory
             void clearFileList();
@@ -123,6 +129,7 @@ namespace imgui_addons
             std::vector<Info> subdirs;
             std::vector<Info> subfiles;
             std::string current_path, error_msg, error_title, invfile_modal_id, invfilename_modal_id, repfile_modal_id;
+            std::vector<std::string> back_history, forward_history;
 
             ImGuiTextFilter filter;
             std::string valid_types;

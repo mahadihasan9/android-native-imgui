@@ -8,3 +8,9 @@
 
 #include "imgui.h"
 #include "imgui_datepicker.h"
+
+namespace ani::ui {
+
+using DatePicker = ::DatePicker;
+
+}

@@ -673,7 +673,7 @@ void ui_main() {
 
     ImGui::Separator();
     ImGui::Spacing();
-    ImGui::Toggle("ESP - show enemies", &s_esp);
+    ani::ui::toggle("ESP - show enemies", &s_esp);
     ImGui::TextDisabled("Boxes, HP bars, distance and lines for real enemies.");
     ImGui::Spacing();
 
@@ -689,7 +689,7 @@ void ui_main() {
     }
 
     ImGui::Spacing();
-    if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
+    if (ani::ui::toggle("Block screenshot", &s_block_ss)) {
         blockSS(s_block_ss);
         notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }

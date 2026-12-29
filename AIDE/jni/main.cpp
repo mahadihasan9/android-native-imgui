@@ -36,19 +36,19 @@ void ui_main() {
 
     ImGui::Text("Built-in helpers");
 
-    if (ImGui::Toggle("Touch through", &s_touch_through)) {
+    if (ani::ui::toggle("Touch through", &s_touch_through)) {
         setTouchThrough(s_touch_through);
         notify(s_touch_through ? "Touches pass through the menu"
                                : "Menu touches are captured",
                NotifyType::Success);
     }
 
-    if (ImGui::Toggle("Block screenshot", &s_block_ss)) {
+    if (ani::ui::toggle("Block screenshot", &s_block_ss)) {
         blockSS(s_block_ss);
         notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
 
-    if (ImGui::Toggle("Terminal log", &s_debug)) {
+    if (ani::ui::toggle("Terminal log", &s_debug)) {
         debug(s_debug);
     }
 
@@ -57,7 +57,7 @@ void ui_main() {
 
     ImGui::InputText("Name", s_name, sizeof(s_name));
     ImGui::SliderFloat("Speed", &s_speed, 0.0f, 10.0f, "%.2f");
-    ImGui::Toggle("Enabled", &s_enabled);
+    ani::ui::toggle("Enabled", &s_enabled);
 
     ImGui::Separator();
     ImGui::Text("Wheels");

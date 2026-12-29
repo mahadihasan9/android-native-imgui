@@ -16,12 +16,12 @@ ANI_LIBRARY_IDS += imgui_filebrowser
 ANI_LIBRARY_IDS += imgui_knobs
 ANI_LIBRARY_IDS += imgui_notify
 ANI_LIBRARY_IDS += imgui_search
+ANI_LIBRARY_IDS += nlohmann
 ANI_LIBRARY_IDS += imgui_spinner
 ANI_LIBRARY_IDS += imgui_toggle
 ANI_LIBRARY_IDS += imgui_wheels
 ANI_LIBRARY_IDS += keystone
 ANI_LIBRARY_IDS += kittymemoryex
-ANI_LIBRARY_IDS += nlohmann
 ANI_LIBRARY_IDS += unityscan
 ANI_LIBRARY_IDS += video
 
@@ -117,6 +117,12 @@ ANI_LIB_imgui_search_LDLIBS :=
 ANI_LIB_imgui_search_SOURCES += $(PROJECT_ROOT)/libs/imgui-search/imsearch.cpp
 ANI_LIB_imgui_search_INCLUDES += $(PROJECT_ROOT)/libs/imgui-search
 
+ANI_LIB_nlohmann_KIND := header-only
+ANI_LIB_nlohmann_SOURCES :=
+ANI_LIB_nlohmann_INCLUDES :=
+ANI_LIB_nlohmann_LDLIBS :=
+ANI_LIB_nlohmann_INCLUDES += $(PROJECT_ROOT)/libs/nlohmann
+
 ANI_LIB_imgui_spinner_KIND := header-only
 ANI_LIB_imgui_spinner_SOURCES :=
 ANI_LIB_imgui_spinner_INCLUDES :=
@@ -150,12 +156,6 @@ ANI_LIB_kittymemoryex_INCLUDES :=
 ANI_LIB_kittymemoryex_LDLIBS :=
 ANI_LIB_kittymemoryex_SOURCES += $(wildcard $(PROJECT_ROOT)/libs/kittymemoryex/KittyMemoryEx/*.cpp)
 ANI_LIB_kittymemoryex_INCLUDES += $(PROJECT_ROOT)/libs/kittymemoryex
-
-ANI_LIB_nlohmann_KIND := header-only
-ANI_LIB_nlohmann_SOURCES :=
-ANI_LIB_nlohmann_INCLUDES :=
-ANI_LIB_nlohmann_LDLIBS :=
-ANI_LIB_nlohmann_INCLUDES += $(PROJECT_ROOT)/libs/nlohmann
 
 ANI_LIB_unityscan_KIND := source-glob
 ANI_LIB_unityscan_SOURCES :=

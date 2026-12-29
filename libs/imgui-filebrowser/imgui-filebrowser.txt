@@ -5,4 +5,4 @@ path=libs/imgui-filebrowser
 sources=ImGuiFileBrowser.cpp
 includes=libs/imgui-filebrowser
 header=include/ani/ui/filebrowser.h
-notes=Open/Save/Select-directory dialog (imgui_addons::ImGuiFileBrowser) selected by including ani/ui/filebrowser.h.
+notes=Open/Save/Select-directory dialog (ani::ui::ImGuiFileBrowser) with back/forward navigation history and a storage default path, plus ani::ui::pickFile; selected by including ani/ui/filebrowser.h.

@@ -23,19 +23,19 @@ void ui_main() {
     if (ImGui::BeginTable("knobs", 2, ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGuiKnobs::Knob("Gain", &s_gain, 0.0f, 10.0f, 0.05f, "%.2f",
-                         ImGuiKnobVariant_Wiper);
+        ani::ui::knob("Gain", &s_gain, 0.0f, 10.0f, 0.05f, "%.2f",
+                      ImGuiKnobVariant_Wiper);
         ImGui::TableSetColumnIndex(1);
-        ImGuiKnobs::Knob("Tone", &s_tone, 0.0f, 1.0f, 0.01f, "%.2f",
-                         ImGuiKnobVariant_Tick);
+        ani::ui::knob("Tone", &s_tone, 0.0f, 1.0f, 0.01f, "%.2f",
+                      ImGuiKnobVariant_Tick);
 
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGuiKnobs::Knob("Mix", &s_mix, 0.0f, 100.0f, 0.5f, "%.0f%%",
-                         ImGuiKnobVariant_Dot);
+        ani::ui::knob("Mix", &s_mix, 0.0f, 100.0f, 0.5f, "%.0f%%",
+                      ImGuiKnobVariant_Dot);
         ImGui::TableSetColumnIndex(1);
-        ImGuiKnobs::KnobInt("Quality", &s_quality, 1, 10, 0.1f, "%d",
-                            ImGuiKnobVariant_Stepped);
+        ani::ui::knobInt("Quality", &s_quality, 1, 10, 0.1f, "%d",
+                         ImGuiKnobVariant_Stepped);
         ImGui::EndTable();
     }
 

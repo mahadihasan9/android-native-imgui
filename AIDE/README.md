@@ -104,10 +104,15 @@ so only included features/libraries compile. Including `ani/ui/notify.h`,
 `ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`,
 `ani/ui/search.h`, `ani/ui/filebrowser.h`, `ani/ui/datepicker.h` or
 `ani/ui/datepicker_emarti.h` selects `imgui-notify`, `imgui-toggle`,
-`imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search`,
-`imgui-filebrowser`, `imgui-datepicker` or `imgui-datepicker-emarti`;
-`ani/ui/datetime.h` is header-only, `ani/ui/libs.h` selects every UI wrapper,
-and `ani/ui.h` alone leaves all of them out. If both scans return
+`imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search` (plus the
+header-only `nlohmann` root for JSON `searchBar`), `imgui-filebrowser`,
+`imgui-datepicker` or `imgui-datepicker-emarti`; `ani/ui/datetime.h` is
+header-only, `ani/ui/libs.h` selects every UI wrapper and exposes the
+`ani::ui::uiModules()`/`libs()` registry vector, and `ani/ui.h` alone leaves
+all of them out. The optional UI libraries expose `ani::ui::` wrappers
+(`toggle`, `knob`/`knobInt`, `Spinner*`, `searchBar`, `ImGuiFileBrowser`/
+`pickFile`, `datePicker`/`DatePicker`, wheel and datetime helpers), while
+`NotifyType` and `notify()` stay in the global namespace as before. If both scans return
 nothing (or fail), the token list is empty and only the base engine + ImGui is
 built rather than compiling every feature/library. See
 [Selective feature compilation](#selective-feature-compilation).
@@ -218,8 +223,8 @@ metadata. In the make module:
   `ani/ui/wheel.h` adds `imgui-wheels` sources and `ANI_FEATURE_WHEELS`;
   `ani/ui/knob.h` adds `imgui-knobs` sources; `ani/ui/spinner.h` adds the
   header-only `imgui-spinner` include root; `ani/ui/search.h` adds
-  `imgui-search` sources and `ANI_FEATURE_SEARCH` (so the engine owns the
-  ImSearch context);
+  `imgui-search` sources, the header-only `nlohmann` include root and
+  `ANI_FEATURE_SEARCH` (so the engine owns the ImSearch context);
   `ani/ui/filebrowser.h` adds `imgui-filebrowser` sources and its `Dirent`
   include root; `ani/ui/datepicker.h` adds `imgui-datepicker` sources;
   `ani/ui/datepicker_emarti.h` adds the header-only `imgui-datepicker-emarti`
@@ -475,10 +480,13 @@ demonstrated by examples 23-27 and their AIDE copies: `libs/imgui-knobs`
 (`ani/ui/knob.h`), header-only `libs/imgui-spinner` (`ani/ui/spinner.h`),
 `libs/imgui-search` (`ani/ui/search.h`, engine manages its context under
 `ANI_FEATURE_SEARCH`), `libs/imgui-filebrowser` (`ani/ui/filebrowser.h`, with
-its `Dirent` support files and one-call `ani::ui::pickFile` helper),
-`libs/imgui-datepicker` (`ani/ui/datepicker.h`, `ImGui::DatePicker`),
+its `Dirent` support files, `<-`/`->` history, device-storage default start
+directory and one-call `ani::ui::pickFile` helper),
+`libs/imgui-datepicker` (`ani/ui/datepicker.h`, `ani::ui::datePicker`),
 `libs/imgui-datepicker-emarti` (`ani/ui/datepicker_emarti.h`, header-only
-`DatePicker`) and header-only `ani/ui/datetime.h` custom widgets.
+`ani::ui::DatePicker`) and header-only `ani/ui/datetime.h` custom widgets with
+AM/PM clock/digital options. `ani/ui/libs.h` aggregates all optional UI headers
+under `ani::ui::`, including the `uiModules()`/`libs()` registry vector.
 
 To update an existing library, edit its files and/or its `.txt` metadata in
 place, keeping `sources=` relative to `path=` and `includes=` relative to the

@@ -11,11 +11,13 @@
 #include "ani/video.h"
 #include "ani/ui.h"
 #include "ani/ui/filebrowser.h"
+#include "ani/ui/toggle.h"
 
 static bool s_inline_video = true;
 static char s_video_path[256] = "Lana-Del-Rey.mp4";
 static std::string s_active_path = "Lana-Del-Rey.mp4";
 static std::unique_ptr<ani::video::Player> s_player;
+static bool s_playing = true;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(40, 110), ImGuiCond_FirstUseEver);
@@ -68,13 +70,18 @@ void ui_main() {
     if (ImGui::Button("Open player")) {
         if (!s_player) {
             s_player = std::make_unique<ani::video::Player>(source, 160.0f, 0.0f, true);
+            s_playing = true;
         }
         s_player->show();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Toggle")) {
+    if (ani::ui::toggle("Playing", &s_playing)) {
         if (s_player) {
-            s_player->toggle();
+            if (s_playing) {
+                s_player->play();
+            } else {
+                s_player->pause();
+            }
         }
     }
     ImGui::SameLine();
@@ -100,6 +107,7 @@ void ui_main() {
             s_player->close();
             s_player.reset();
         }
+        s_playing = false;
     }
 
     ImGui::Separator();

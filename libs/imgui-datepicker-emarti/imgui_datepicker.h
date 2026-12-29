@@ -46,6 +46,7 @@ usage:
 #include <ctime>
 #include <array>
 #include <functional>
+#include <algorithm>
 
 #define COLUMNWIDTH 100
 
@@ -76,7 +77,10 @@ public:
             ImGui::OpenPopup(popupName.c_str());
         });
 
-        ImGui::SetNextWindowSizeConstraints(ImVec2(COLUMNWIDTH * 1.5f + 20, 0), ImVec2(COLUMNWIDTH * 1.5f + 20, 300));
+        const float fieldWidth = std::max<float>(COLUMNWIDTH, ImGui::GetFontSize() * 9.0f);
+        const float labelWidth = fieldWidth * 0.42f;
+        const float popupWidth = fieldWidth + labelWidth + 64.0f;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(popupWidth, 0), ImVec2(popupWidth, 600));
         ImGui::SetNextWindowPos(ImGui::GetCursorScreenPos());
 
         if (ImGui::BeginPopup(popupName.c_str())) {
@@ -84,26 +88,26 @@ public:
             static const std::array<int, 12> days_in_month = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 
             ImGui::Columns(2, nullptr, true);
-            ImGui::SetColumnWidth(0, COLUMNWIDTH * 0.5f);
-            ImGui::SetColumnWidth(1, COLUMNWIDTH + 20);
+            ImGui::SetColumnWidth(0, labelWidth);
+            ImGui::SetColumnWidth(1, fieldWidth + 24.0f);
 
             ImGui::Text(LANG_YIL);
             ImGui::NextColumn();
-            ImGui::PushItemWidth(COLUMNWIDTH);
+            ImGui::PushItemWidth(fieldWidth);
             ImGui::InputInt("##Year", &year);
             ImGui::PopItemWidth();
             ImGui::NextColumn();
 
             ImGui::Text(LANG_AY);
             ImGui::NextColumn();
-            ImGui::PushItemWidth(COLUMNWIDTH);
+            ImGui::PushItemWidth(fieldWidth);
             ImGui::Combo("##Month", &month, months, IM_ARRAYSIZE(months));
             ImGui::PopItemWidth();
             ImGui::NextColumn();
 
             ImGui::Text(LANG_GUN);
             ImGui::NextColumn();
-            ImGui::PushItemWidth(COLUMNWIDTH);
+            ImGui::PushItemWidth(fieldWidth);
             ImGui::InputInt("##Day", &day);
             ImGui::PopItemWidth();
             ImGui::NextColumn();
@@ -135,12 +139,12 @@ public:
 
             ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
-            if (ImGui::Button(LANG_BUGUN, ImVec2(COLUMNWIDTH * 0.75f, 0))) {
+            if (ImGui::Button(LANG_BUGUN, ImVec2(fieldWidth * 0.45f, 0))) {
                 today();
             }
             ImGui::SameLine();
 
-            if (ImGui::Button(LANG_TAMAM, ImVec2(COLUMNWIDTH * 0.75f, 0))) {
+            if (ImGui::Button(LANG_TAMAM, ImVec2(fieldWidth * 0.45f, 0))) {
                 ImGui::CloseCurrentPopup();
             }
 

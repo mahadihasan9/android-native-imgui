@@ -5,4 +5,4 @@ path=libs/imgui-datepicker
 sources=ImGuiDatePicker.cpp
 includes=libs/imgui-datepicker
 header=include/ani/ui/datepicker.h
-notes=Calendar date picker (ImGui::DatePicker and ImGui::DatePickerEx) by Adam Foflonker, selected by including ani/ui/datepicker.h.
+notes=Calendar date picker by Adam Foflonker selected by including ani/ui/datepicker.h; ani::ui::datePicker/datePickerEx wrap ImGui::DatePicker and ImGui::DatePickerEx.

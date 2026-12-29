@@ -29,7 +29,7 @@ void ui_main() {
     ImGui::Button("Button");
     ImGui::SameLine();
     static bool flag = true;
-    ImGui::Toggle("Toggle", &flag);
+    ani::ui::toggle("Toggle", &flag);
     static float value = 0.5f;
     ImGui::SliderFloat("Slider", &value, 0.0f, 1.0f);
 

@@ -70,6 +70,21 @@ namespace imgui_addons
 
     }
 
+    void ImGuiFileBrowser::setInitialPath(const std::string& path)
+    {
+        if (path.empty())
+            return;
+        std::string normalized = path;
+        if (normalized.back() != '/')
+            normalized += '/';
+        current_path = normalized;
+        current_dirlist.clear();
+        parsePathTabs(current_path);
+        back_history.clear();
+        forward_history.clear();
+        is_appearing = true;
+    }
+
     void ImGuiFileBrowser::clearFileList()
     {
         //Clear pointer references to subdirs and subfiles
@@ -101,6 +116,8 @@ namespace imgui_addons
         filter_dirty = true;
         is_appearing = true;
         show_all_valid_files = false;
+        back_history.clear();
+        forward_history.clear();
 
         //Clear pointer references to subdirs and subfiles
         filtered_dirs.clear();
@@ -264,6 +281,17 @@ namespace imgui_addons
 														 ImGuiChildFlags_AutoResizeX |
 														 ImGuiChildFlags_AutoResizeY |
 														 ImGuiChildFlags_AlwaysAutoResize, ImGuiWindowFlags_NoScrollbar);
+
+        ImGui::BeginDisabled(back_history.empty() && (current_path.empty() || current_path == "/"));
+        if (ImGui::Button("<-"))
+            show_error |= !(goBack());
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(forward_history.empty());
+        if (ImGui::Button("->"))
+            show_error |= !(goForward());
+        ImGui::EndDisabled();
+        ImGui::SameLine();
 
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.882f, 0.745f, 0.078f,1.0f));
         for(std::vector<std::string>::size_type i = 0; i < current_dirlist.size(); i++)
@@ -524,6 +552,7 @@ namespace imgui_addons
                 //If input is a directory...
                 if (possible_dir && readDIR(input_fn_str))
                 {
+                    rememberCurrentPath();
                     current_path = input_fn_str;
 
                     //Reset nav tabs
@@ -809,6 +838,7 @@ namespace imgui_addons
             #ifdef OSWIN
             if(!loadWindowsDrives())
                 return false;
+            rememberCurrentPath();
             current_path.clear();
             current_dirlist.clear();
             current_dirlist.push_back("Computer");
@@ -839,6 +869,7 @@ namespace imgui_addons
 
         if(readDIR(new_path))
         {
+            rememberCurrentPath();
             current_dirlist.erase(current_dirlist.begin()+idx+1, current_dirlist.end());
             current_path = new_path;
             return true;
@@ -874,6 +905,7 @@ namespace imgui_addons
 
         if(readDIR(new_path))
         {
+            rememberCurrentPath();
             if(name == "..")
                 current_dirlist.pop_back();
             else
@@ -884,6 +916,79 @@ namespace imgui_addons
         }
         else
            return false;
+    }
+
+    bool ImGuiFileBrowser::goBack()
+    {
+        if (!back_history.empty())
+        {
+            std::string target = back_history.back();
+            if (readDIR(target))
+            {
+                if (!current_path.empty())
+                    forward_history.push_back(current_path);
+                back_history.pop_back();
+                current_path = target;
+                current_dirlist.clear();
+                parsePathTabs(current_path);
+                return true;
+            }
+            back_history.pop_back();
+            return false;
+        }
+        std::string parent = parentPath(current_path);
+        if (parent.empty() || parent == current_path)
+            return false;
+        if (readDIR(parent))
+        {
+            forward_history.push_back(current_path);
+            current_path = parent;
+            current_dirlist.clear();
+            parsePathTabs(current_path);
+            return true;
+        }
+        return false;
+    }
+
+    bool ImGuiFileBrowser::goForward()
+    {
+        if (forward_history.empty())
+            return false;
+        std::string target = forward_history.back();
+        if (readDIR(target))
+        {
+            if (!current_path.empty())
+                back_history.push_back(current_path);
+            forward_history.pop_back();
+            current_path = target;
+            current_dirlist.clear();
+            parsePathTabs(current_path);
+            return true;
+        }
+        forward_history.pop_back();
+        return false;
+    }
+
+    void ImGuiFileBrowser::rememberCurrentPath()
+    {
+        if (current_path.empty())
+            return;
+        if (back_history.empty() || back_history.back() != current_path)
+            back_history.push_back(current_path);
+        forward_history.clear();
+    }
+
+    std::string ImGuiFileBrowser::parentPath(const std::string& path) const
+    {
+        std::string p = path;
+        while (p.size() > 1 && p.back() == '/')
+            p.pop_back();
+        if (p.empty() || p == "/")
+            return "/";
+        std::string::size_type pos = p.find_last_of('/');
+        if (pos == std::string::npos || pos == 0)
+            return "/";
+        return p.substr(0, pos + 1);
     }
 
     bool ImGuiFileBrowser::readDIR(std::string pathdir)
@@ -1400,6 +1505,21 @@ namespace imgui_addons
     #ifndef OSWIN
     void ImGuiFileBrowser::initCurrentPath()
     {
+        current_dirlist.clear();
+        const char* storage_paths[] = { "/storage/emulated/0", "/sdcard" };
+        for (const char* storage_path : storage_paths)
+        {
+            DIR* storage_dir = opendir(storage_path);
+            if (storage_dir != nullptr)
+            {
+                closedir(storage_dir);
+                current_path = storage_path;
+                current_path += "/";
+                parsePathTabs(current_path);
+                return;
+            }
+        }
+
         bool path_max_def = false;
 
         #ifdef PATH_MAX

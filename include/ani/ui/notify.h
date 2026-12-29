@@ -17,3 +17,13 @@ enum class NotifyType {
 
 void notify(const char *message, NotifyType type = NotifyType::Success,
             int duration_ms = 3000);
+
+namespace ani::ui {
+
+inline void notify(const char *message,
+                   NotifyType type = NotifyType::Success,
+                   int duration_ms = 3000) {
+    ::notify(message, type, duration_ms);
+}
+
+}

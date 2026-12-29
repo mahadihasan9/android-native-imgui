@@ -4,4 +4,4 @@ kind=library
 path=libs/imgui-notify
 includes=libs/imgui-notify
 header=include/ani/ui/notify.h
-notes=Toast notifications selected by including ani/ui/notify.h. Render is called by the engine after the user menu when imgui_notify is selected.
+notes=Toast notifications selected by including ani/ui/notify.h; NotifyType and notify() stay global (with an ani::ui::notify forwarding helper). Render is called by the engine after the user menu when imgui_notify is selected.

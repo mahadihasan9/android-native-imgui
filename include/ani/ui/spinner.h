@@ -13,3 +13,9 @@
 #include "imspinner_shapes.h"
 #include "imspinner_text.h"
 #include "imspinner_compat.h"
+
+namespace ani::ui {
+
+using namespace ImSpinner;
+
+}

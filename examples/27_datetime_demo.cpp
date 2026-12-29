@@ -12,10 +12,12 @@
 #include "ani/ui/datepicker.h"
 #include "ani/ui/datepicker_emarti.h"
 #include "ani/ui/datetime.h"
+#include "ani/ui/toggle.h"
 
 static std::tm s_when = ani::ui::localNow();
 static bool s_live = true;
-static DatePicker s_emarti("2026-12-29", 1);
+static bool s_ampm = true;
+static ani::ui::DatePicker s_emarti("2026-12-29", 1);
 
 void ui_main() {
     if (s_live) {
@@ -33,13 +35,16 @@ void ui_main() {
         s_when = ani::ui::localNow();
         s_live = true;
     }
+    ImGui::SameLine();
+    ani::ui::toggle("AM/PM", &s_ampm);
     ImGui::Separator();
 
     if (ImGui::BeginTable("analog", 2, ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
         ImGui::TextDisabled("ANALOG CLOCK");
-        ani::ui::analogClock("clock", s_when, 230.0f);
+        ani::ui::analogClock("clock", s_when, 230.0f,
+                             IM_COL32(110, 190, 250, 255), s_ampm);
         ImGui::TableSetColumnIndex(1);
         ImGui::TextDisabled("ANALOG DATE");
         ani::ui::analogDate("date", s_when, 230.0f);
@@ -48,11 +53,11 @@ void ui_main() {
 
     ImGui::Separator();
     ImGui::TextDisabled("DIGITAL DATE / TIME");
-    ani::ui::digitalDateTime("digital", s_when);
+    ani::ui::digitalDateTime("digital", s_when, !s_ampm);
     char date[16];
-    char time[16];
+    char time[24];
     ani::ui::formatDigitalDate(s_when, date, sizeof(date));
-    ani::ui::formatDigitalTime(s_when, time, sizeof(time));
+    ani::ui::formatDigitalTime(s_when, time, sizeof(time), !s_ampm);
     ImGui::Text("%s  %s", date, time);
     ImGui::TextDisabled("%s, %s %d, %d", ani::ui::weekdayName(s_when.tm_wday),
                         ani::ui::monthName(s_when.tm_mon), s_when.tm_mday,
@@ -60,7 +65,7 @@ void ui_main() {
 
     ImGui::Separator();
     ImGui::TextDisabled("DATE PICKER - ImGuiDatePicker");
-    if (ImGui::DatePicker("##Calendar date", s_when, true)) {
+    if (ani::ui::datePicker("##Calendar date", s_when, true)) {
         s_live = false;
     }
     if (!s_live) {

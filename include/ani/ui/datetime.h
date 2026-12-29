@@ -39,12 +39,23 @@ inline void formatDigitalDate(const std::tm &t, char *out, std::size_t size) {
     std::snprintf(out, size, "%04d-%02d-%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
 }
 
-inline void formatDigitalTime(const std::tm &t, char *out, std::size_t size) {
-    std::snprintf(out, size, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
+inline void formatDigitalTime(const std::tm &t, char *out, std::size_t size,
+                              bool use24Hour = true) {
+    if (use24Hour) {
+        std::snprintf(out, size, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
+        return;
+    }
+    int hour = t.tm_hour % 12;
+    if (hour == 0) {
+        hour = 12;
+    }
+    std::snprintf(out, size, "%02d:%02d:%02d %s", hour, t.tm_min, t.tm_sec,
+                  t.tm_hour >= 12 ? "PM" : "AM");
 }
 
 inline void analogClock(const char *id, const std::tm &t, float diameter = 200.0f,
-                        ImU32 accent = IM_COL32(110, 190, 250, 255)) {
+                        ImU32 accent = IM_COL32(110, 190, 250, 255),
+                        bool showAmPm = true) {
     const ImVec2 size(diameter, diameter);
     ImGui::InvisibleButton(id, size);
     const ImVec2 p0 = ImGui::GetItemRectMin();
@@ -93,6 +104,12 @@ inline void analogClock(const char *id, const std::tm &t, float diameter = 200.0
                   accent, 1.5f);
     draw->AddCircleFilled(c, r * 0.055f, accent, 24);
     draw->AddCircleFilled(c, r * 0.022f, IM_COL32(18, 24, 36, 255), 16);
+    if (showAmPm) {
+        const char *ampm = t.tm_hour >= 12 ? "PM" : "AM";
+        const ImVec2 ts = ImGui::CalcTextSize(ampm);
+        draw->AddText(ImVec2(c.x - ts.x * 0.5f, c.y + r * 0.30f),
+                      IM_COL32(176, 208, 244, 255), ampm);
+    }
 }
 
 inline void analogDate(const char *id, const std::tm &t, float diameter = 200.0f,
@@ -147,12 +164,13 @@ inline void analogDate(const char *id, const std::tm &t, float diameter = 200.0f
                   IM_COL32(160, 180, 208, 255), year);
 }
 
-inline void digitalDateTime(const char *id, const std::tm &t) {
+inline void digitalDateTime(const char *id, const std::tm &t,
+                            bool use24Hour = true) {
     ImGui::PushID(id);
     char date[16];
-    char time[16];
+    char time[24];
     formatDigitalDate(t, date, sizeof(date));
-    formatDigitalTime(t, time, sizeof(time));
+    formatDigitalTime(t, time, sizeof(time), use24Hour);
 
     if (ImGui::BeginTable("digital", 2)) {
         ImGui::TableNextRow();
