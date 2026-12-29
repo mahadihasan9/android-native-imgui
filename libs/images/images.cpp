@@ -38,7 +38,6 @@ std::unordered_map<std::string, Texture> &textures() {
     return cache;
 }
 
-#if !defined(ANI_HAS_EMBEDDED_IMAGES)
 std::vector<std::string> &runtimeOrder() {
     static std::vector<std::string> order;
     return order;
@@ -54,7 +53,6 @@ size_t runtimeIndex(const std::string &path) {
     order.push_back(path);
     return order.size() - 1;
 }
-#endif
 
 const char *baseName(const char *path) {
     if (!path) {
@@ -110,7 +108,6 @@ Texture *loadTexture(const embedded::Image &image) {
     return storeTexture(image.path, pixels, width, height);
 }
 
-#if !defined(ANI_HAS_EMBEDDED_IMAGES)
 Texture *loadFileTexture(const std::string &path) {
     auto &cache = textures();
     auto found = cache.find(path);
@@ -128,7 +125,6 @@ Texture *loadFileTexture(const std::string &path) {
     }
     return storeTexture(path, pixels, width, height);
 }
-#endif
 
 struct ResolvedTexture {
     Texture *texture = nullptr;
@@ -140,28 +136,26 @@ struct ResolvedTexture {
 bool resolveTexture(const std::string &path, ResolvedTexture &out) {
 #if defined(ANI_HAS_EMBEDDED_IMAGES)
     const embedded::Image *image = embedded::findImage(path.c_str());
-    if (!image) {
-        out.error = "not embedded: " + path;
-        return false;
-    }
-    Texture *texture = loadTexture(*image);
-    if (!texture) {
-        out.error = "cannot decode: " + std::string(baseName(image->path));
-        return false;
-    }
-    out.texture = texture;
-    out.embedded = true;
-    out.index = 0;
-    size_t count = 0;
-    const embedded::Image *list = embedded::imageList(count);
-    for (size_t i = 0; i < count; ++i) {
-        if (&list[i] == image) {
-            out.index = i;
-            break;
+    if (image) {
+        Texture *texture = loadTexture(*image);
+        if (!texture) {
+            out.error = "cannot decode: " + std::string(baseName(image->path));
+            return false;
         }
+        out.texture = texture;
+        out.embedded = true;
+        out.index = 0;
+        size_t count = 0;
+        const embedded::Image *list = embedded::imageList(count);
+        for (size_t i = 0; i < count; ++i) {
+            if (&list[i] == image) {
+                out.index = i;
+                break;
+            }
+        }
+        return true;
     }
-    return true;
-#else
+#endif
     if (path.empty()) {
         out.error = "not found: ";
         return false;
@@ -189,7 +183,6 @@ bool resolveTexture(const std::string &path, ResolvedTexture &out) {
     out.embedded = false;
     out.index = runtimeIndex(path);
     return true;
-#endif
 }
 
 void computeDrawSize(const Texture &texture, float height, float width, float &drawWidth,

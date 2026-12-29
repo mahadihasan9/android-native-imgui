@@ -178,7 +178,9 @@ void buildLayout(float width, float height) {
     addKey(s_keys, back_x, y, wide, row_height, "Del", KeyBackspace);
 
     float arrow = std::max(unit * 0.8f, wide * 0.62f);
-    float left_x = pad + wide + gap;
+    float shift_x = pad + wide + gap;
+    addKey(s_keys, shift_x, y, wide, row_height, "Shift", KeyShift);
+    float left_x = shift_x + wide + gap;
     addKey(s_keys, left_x, y, arrow, row_height, "<", KeyLeft);
     float right_x = left_x + arrow + gap;
     addKey(s_keys, right_x, y, arrow, row_height, ">", KeyRight);

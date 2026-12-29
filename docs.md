@@ -59,6 +59,7 @@ about 60 times per second. Everything else is optional.
 | Unity Scan (`unityscan`) | External Unity IL2CPP class/object heap scanner and method invoker |
 | imgui-notify + imgui-toggle + imgui-wheels | Enum-based toasts, animated toggles and drag wheels |
 | imgui-knobs + imgui-spinner + imgui-search + imgui-filebrowser | Rotary knobs, loading spinners, fuzzy search bar and file browser dialog |
+| imgui-datepicker + imgui-datepicker-emarti + datetime | Two calendar date pickers plus custom analog clock/date and digital date/time widgets |
 | stb_image | PNG/JPEG decoding from embedded bytes |
 
 The executable is PIE with a static C++ runtime and static third-party code.
@@ -93,13 +94,17 @@ and compile only the engine features and libraries that source actually
 reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips imgui-notify, imgui-toggle,
 imgui-wheels, imgui-knobs, imgui-spinner, imgui-search, imgui-filebrowser,
-config, HTTP/mbedTLS, KittyMemoryEx, Keystone, `unityscan`, terminal, logging,
-images, video, audio and font. Optional UI libraries are opt-in through their
-headers: `ani/ui/notify.h` selects `imgui_notify`, `ani/ui/toggle.h` selects
+imgui-datepicker, imgui-datepicker-emarti, config, HTTP/mbedTLS,
+KittyMemoryEx, Keystone, `unityscan`, terminal, logging, images, video, audio
+and font. Optional UI libraries are opt-in through their headers:
+`ani/ui/notify.h` selects `imgui_notify`, `ani/ui/toggle.h` selects
 `imgui_toggle`, `ani/ui/wheel.h` selects `imgui_wheels`, `ani/ui/knob.h`
 selects `imgui_knobs`, `ani/ui/spinner.h` selects `imgui_spinner`,
-`ani/ui/search.h` selects `imgui_search` and `ani/ui/filebrowser.h` selects
-`imgui_filebrowser`. The header-to-library link is declared with `header=` in each
+`ani/ui/search.h` selects `imgui_search`, `ani/ui/filebrowser.h` selects
+`imgui_filebrowser`, `ani/ui/datepicker.h` selects `imgui_datepicker` and
+`ani/ui/datepicker_emarti.h` selects `imgui_datepicker_emarti`.
+`ani/ui/datetime.h` is header-only and `ani/ui/libs.h` aggregates all optional
+UI modules without changing `ani/ui.h`. The header-to-library link is declared with `header=` in each
 library's `.txt` metadata. Including `ani/font.h` selects the `font` feature
 (font code, HarfBuzz and bidi); including `ani/ani.h` selects every feature
 header and media library for compatibility.
@@ -107,7 +112,7 @@ header and media library for compatibility.
 Do not include `ani/ani.h` by default. It is the compatibility umbrella that
 pulls every feature header and media library into the translation unit, which
 increases compile time and binary inputs even for a simple ImGui window. All
-26 examples, workspaces and generated `make add-file` templates instead include
+27 examples, workspaces and generated `make add-file` templates instead include
 only the lightweight headers they need (`ani/ui.h`, plus a feature header such
 as `ani/config.h`, `ani/http.h` or `ani/images.h` when required).
 
@@ -276,7 +281,11 @@ uses to keep compile times down:
 | `ani/ui/knob.h` | `ImGuiKnobs::Knob`/`KnobInt` | `imgui.h`, `imgui-knobs.h` (selects `imgui-knobs`) |
 | `ani/ui/spinner.h` | `ImSpinner::Spinner*` | `imgui.h`, `imspinner*.h` (selects header-only `imgui-spinner`) |
 | `ani/ui/search.h` | `ImSearch::BeginSearch`/`SearchBar`/`SearchableItem`/`EndSearch` | `<new>`, `imgui.h`, `imsearch.h` (selects `imgui-search`) |
-| `ani/ui/filebrowser.h` | `imgui_addons::ImGuiFileBrowser` | `imgui.h`, `ImGuiFileBrowser.h` (selects `imgui-filebrowser`) |
+| `ani/ui/filebrowser.h` | `imgui_addons::ImGuiFileBrowser` and `ani::ui::pickFile` | `imgui.h`, `ImGuiFileBrowser.h` (selects `imgui-filebrowser`) |
+| `ani/ui/datepicker.h` | `ImGui::DatePicker`/`DatePickerEx` | `imgui.h`, `ImGuiDatePicker.hpp` (selects `imgui-datepicker`) |
+| `ani/ui/datepicker_emarti.h` | `DatePicker` popup widget | `imgui.h`, `imgui_datepicker.h` (selects `imgui-datepicker-emarti`) |
+| `ani/ui/datetime.h` | `ani::ui::analogClock`, `analogDate`, `digitalDateTime`, formatters | `imgui.h` (header-only) |
+| `ani/ui/libs.h` | every optional UI module above | every `ani/ui/*.h` optional header |
 | `ani/keyboard.h` | on-screen keyboard helpers | `imgui.h` |
 | `ani/log.h` | `LOGI`, `LOGW`, `LOGE`, `LOGD` | nothing |
 | `ani/config.h` | `saveConfig`, `loadConfig`, `configPath` | `nlohmann/json.hpp` |
@@ -296,7 +305,9 @@ fonts and the rest.
 
 The compatibility umbrella `ani/ani.h` includes `imgui.h`, `imgui_internal.h`,
 `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`,
-`ani/ui/spinner.h`, `ani/ui/search.h`, `ani/ui/filebrowser.h`, `KittyMemoryMgr.hpp`,
+`ani/ui/spinner.h`, `ani/ui/search.h`, `ani/ui/filebrowser.h`,
+`ani/ui/datepicker.h`, `ani/ui/datepicker_emarti.h`, `ani/ui/datetime.h`,
+`KittyMemoryMgr.hpp`,
 `<cstdint>`, `<string>`, `<nlohmann/json.hpp>` and every feature header above.
 Avoid it as a
 default: it pulls every feature header and media library into the translation
@@ -538,7 +549,8 @@ Everything below is available from the matching lightweight header under
 `net.h` as its compatibility alias, `memory.h`, `terminal.h`, `images.h`,
 `video.h`, `audio.h` and `font.h`) or an opt-in UI header under
 `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`, `spinner.h`,
-`search.h`, `filebrowser.h`). The compatibility umbrella `ani/ani.h`
+`search.h`, `filebrowser.h`, `datepicker.h`, `datepicker_emarti.h`,
+`datetime.h`; `libs.h` aggregates all of them). The compatibility umbrella `ani/ani.h`
 includes all of them plus `nlohmann/json.hpp` and `KittyMemoryMgr.hpp`, which
 selects every feature/media library and slows compilation; include only the
 specific headers a source uses. Functions in `namespace ani` must be written as
@@ -930,7 +942,7 @@ The `path` meaning depends on the build:
 
 | Build | Where the image comes from | Lookup / error behaviour |
 | --- | --- | --- |
-| CMake (`ANI_HAS_EMBEDDED_IMAGES` defined) | Bytes compiled into the executable from `assets/images/` | Accepts the full build path, a suffix on a directory boundary, or the file name. No image file is opened at runtime. A miss shows `not embedded: <path>`. |
+| CMake (`ANI_HAS_EMBEDDED_IMAGES` defined) | Embedded bytes from `assets/images/` first, runtime file fallback | Accepts the full build path, a suffix on a directory boundary, or the file name in the embedded table; if unmatched, opens `path` as a runtime PNG/JPEG file. A miss shows `not found: <name>`; invalid data shows `cannot decode: <name>`. |
 | AIDE Plus / ndk-build (macro undefined) | A PNG/JPEG file on disk at runtime | `path` is an absolute path or a path relative to the process working directory. An empty/missing/unreadable file shows `not found: <name>`; an unsupported or corrupt file shows `cannot decode: <name>`. |
 
 On success the info line ends in `embedded` (CMake) or `file` (AIDE), for
@@ -1051,15 +1063,16 @@ The on-screen keyboard has four rows:
 1. Letters (`qwerty...`) or numbers (`1234567890` when `?123` is active).
 2. Home-row letters or symbols.
 3. Bottom-row letters or symbols.
-4. `?123`, `<`, `>`, `space`, backspace and `Enter`.
+4. `?123`, `Shift`, `<`, `>`, `space`, backspace and `Enter`.
 
-The `?123` key toggles between the letter page and the symbol/number page. `<`
-and `>` move the text cursor, `space` inserts a space, `Enter` confirms, and the
-backspace key is labelled with a backspace icon. There is no on-screen Shift key:
-the on-screen letter page inserts lowercase letters. Holding on-screen
-backspace deletes immediately, waits 450 ms, then deletes again every 35 ms
-until the finger is released or moves off the key; moving away cancels the
-repeat immediately.
+The `?123` key toggles between the letter page and the symbol/number page. The
+`Shift` key toggles uppercase letters on the letter page and shifted symbols on
+the symbol page; it highlights while active and resets after a character or a
+layout switch. `<` and `>` move the text cursor, `space` inserts a space,
+`Enter` confirms, and the backspace key is labelled with a backspace icon.
+Holding on-screen backspace deletes immediately, waits 450 ms, then deletes
+again every 35 ms until the finger is released or moves off the key; moving
+away cancels the repeat immediately.
 
 `keyboardTap()`, `keyboardMove()` and `keyboardRelease()` feed the keyboard's
 touch state and are normally called by the input path. Physical keyboards are
@@ -1780,8 +1793,75 @@ calling `showFileDialog` with the same label every frame is enough.
 the dialog's initial size; it is clamped to the display. `valid_types` is a
 comma-separated list such as `".txt,.log,*.*"` (use `"*.*"` to show all files).
 On success `selected_fn` holds the chosen name and `selected_path` the folder.
-Example 26 offers Open/Save/Folder modes and prints the selection; the dialog
-opens on start so it is visible in fresh screenshots.
+Example 26 offers Open/Save/Folder modes, a one-call `ani::ui::pickFile` quick
+pick, and prints the selection; the advanced dialog opens on start so it is
+visible in fresh screenshots.
+
+For the usual "button -> selected file path" flow use the helper in the same
+header:
+
+```cpp
+std::string path;
+if (ani::ui::pickFile("Pick image", path, ".png,.jpg,.jpeg")) {
+    // path holds the selected file
+}
+```
+
+`pickFile(id, outPath, extensions, mode, button)` keeps one persistent
+`ImGuiFileBrowser` per `id`, draws a `Browse...` button, opens and closes the
+popup for you, and returns `true` once when a file is chosen. `extensions` is
+the same comma-separated filter, and `mode` is `FileDialogMode::Open`
+(default), `Save` or `Folder` (which ignores the filter). Examples 16, 19 and 20
+use it to pick a runtime image, video or audio file while retaining manual path
+fields and embedded assets; the advanced API above remains available.
+
+### 5.20 Date pickers (`ani/ui/datepicker.h`, `ani/ui/datepicker_emarti.h`)
+
+Two MIT date picker libraries are integrated as optional wrappers:
+
+- `ani/ui/datepicker.h` selects `imgui-datepicker` (`ImGuiDatePicker.hpp/.cpp`)
+  and exposes `ImGui::DatePicker(label, tm&, clampToBorder = false,
+  itemSpacing = 130.0f)` as well as
+  `ImGui::DatePickerEx(label, tm&, altFont, clampToBorder, itemSpacing)`.
+  It draws a combo-style calendar with month/year controls, weekday headers and
+  a day grid, and returns `true` when the date changes. Use a hidden label such
+  as `"##date"` to skip the inline text, or pass `itemSpacing = 0.0f` to place
+  the combo right after the label. The bundled source is patched for POSIX
+  `gmtime_r` and ImGui 1.93's two-argument `PushFont(font, size)`.
+- `ani/ui/datepicker_emarti.h` selects the header-only `imgui-datepicker-emarti`
+  (`DatePicker` class): construct with `DatePicker picker("2026-12-29", 1)`,
+  call `picker.Show()`, and read `picker.GetDate()`. `Show()` draws a clickable
+  date button that opens a popup with year/month/day controls, weekday, Today
+  and OK buttons.
+
+Both wrappers declare `header=` in their `.txt` metadata so including them
+compiles only the selected library in CMake and AIDE.
+
+### 5.21 Date and time widgets (`ani/ui/datetime.h`)
+
+`ani/ui/datetime.h` is a header-only MIT widget set with no extra library:
+
+```cpp
+#include "ani/ui/datetime.h"
+
+std::tm now = ani::ui::localNow();
+ani::ui::analogClock("clock", now, 230.0f);
+ani::ui::analogDate("date", now, 230.0f);
+ani::ui::digitalDateTime("digital", now);
+```
+
+- `analogClock(id, tm, diameter, accent)` draws a 60-tick clock with hour,
+  minute and second hands and hour numbers.
+- `analogDate(id, tm, diameter, accent)` draws a 31-day dial highlighting the
+  current day and showing day, month name and year in the centre.
+- `digitalDateTime(id, tm)` draws a two-column digital DATE/TIME table with
+  weekday and long date.
+- `formatDigitalDate`, `formatDigitalTime`, `monthName`, `weekdayName` and
+  `localNow` are helpers used by the example and available to your own UI.
+
+`ani/ui/libs.h` includes every optional `ani/ui/*.h` library wrapper at once
+for code that wants all of them; it is not included by the lightweight
+`ani/ui.h`.
 
 ---
 
@@ -1947,18 +2027,21 @@ showImage("sample.png", height, width, separateWindow)
 
 At runtime `showImage()`:
 
-1. Finds the image by full path, path suffix at a directory boundary, or file name.
-2. Decodes the embedded bytes with stb_image (PNG/JPEG only).
-3. Uploads one OpenGL texture per image and caches it, keyed by the embedded path.
+1. In CMake builds, finds an embedded image by full path, path suffix at a
+   directory boundary, or file name; otherwise treats the path as a runtime file.
+2. Decodes the bytes/file with stb_image (PNG/JPEG only).
+3. Uploads one OpenGL texture per image and caches it by key.
 4. Draws it inline in the current window (`separateWindow = false`) or in its
    own auto-sized window titled `Image <file name>` (`separateWindow = true`,
    with titlebar minimize/collapse and close buttons; close hides it even if
    `showImage()` is called every frame).
 
-No image file is opened after the build. You can delete or move the original
-image and the binary still works. A successful window shows an info line like
-`128x128 embedded`. A lookup miss shows `not embedded: <path>`; undecodable
-bytes show `cannot decode: <file name>`. Textures (and the runtime image order in
+Embedded images need no file after the build; you can delete or move the
+original asset and the binary still works. Runtime files (including files
+picked at runtime with `ani::ui::pickFile`) are opened from disk in both CMake
+and AIDE builds. A successful window shows an info line like `128x128 embedded`
+or `128x128 file`. A lookup miss shows `not found: <name>`; undecodable bytes
+show `cannot decode: <file name>`. Textures (and the runtime image order in
 AIDE builds) are released when the surface is recreated by `blockSS()` or a
 display size/rotation change.
 
@@ -2362,6 +2445,17 @@ name field and `SELECT` picks a directory. The selected name and path are shown
 in the host window after Open/Save is tapped. Like the other UI libraries, the
 header selects `imgui-filebrowser` and its `Dirent` support files, with no
 manual wiring in CMake or AIDE.
+
+### 27: date and time
+
+`27_datetime_demo.cpp` includes `ani/ui/datetime.h`, `ani/ui/datepicker.h` and
+`ani/ui/datepicker_emarti.h`. It draws an analog clock and analog date dial side
+by side, a digital date/time table with weekday and long date, the
+`ImGuiDatePicker` calendar (with hour/minute/second sliders when not following
+the live clock) and the emarti `DatePicker` popup button. The search feature
+scanner selects both date picker libraries from the wrapper headers while
+`datetime.h` adds no library source; check the result in CMake and AIDE with the
+same include set. The screenshot is a real device capture.
 
 ---
 
@@ -2796,7 +2890,13 @@ shows a `examplelibs::sum()` line.
   creates/destroys its context under `ANI_FEATURE_SEARCH` (example 25).
 - `libs/imgui-filebrowser` — source-glob, `ImGuiFileBrowser.cpp` plus its
   `Dirent` support header; selected by `ani/ui/filebrowser.h` through
-  `header=include/ani/ui/filebrowser.h` (example 26).
+  `header=include/ani/ui/filebrowser.h` (example 26); the wrapper also provides
+  `ani::ui::pickFile()` for one-call runtime file selection.
+- `libs/imgui-datepicker` — source-glob, `ImGuiDatePicker.cpp`, selected by
+  `ani/ui/datepicker.h` through `header=include/ani/ui/datepicker.h` (example 27).
+- `libs/imgui-datepicker-emarti` — header-only `imgui_datepicker.h` plus
+  `imgui_datepickerlang.h`, selected by `ani/ui/datepicker_emarti.h` through
+  `header=include/ani/ui/datepicker_emarti.h` (example 27).
 - `libs/nlohmann` — header-only, single `json.hpp`.
 - `libs/kittymemoryex` — source-glob with a relocatable `KittyMemoryEx/`
   subdirectory, `depends=keystone`.
@@ -2898,12 +2998,14 @@ make aide
   (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`/`net.h`, `memory.h`,
   `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) or an opt-in UI
   header under `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`,
-  `spinner.h`, `search.h`, `filebrowser.h`). The umbrella `include/ani/ani.h`
-  includes them all.
+  `spinner.h`, `search.h`, `filebrowser.h`, `datepicker.h`, `datepicker_emarti.h`,
+  `datetime.h`; `libs.h` includes the optional UI wrappers). The umbrella
+  `include/ani/ani.h` includes them all.
 - Keep lightweight headers lightweight: `ui.h` includes only `imgui.h` and must
   not pull in `imgui_notify.h`, `imgui_toggle.h`, `imgui-wheels.h`,
   `imgui-knobs.h`, `imspinner*.h`, `imsearch.h`, `ImGuiFileBrowser.h`,
-  `nlohmann/json.hpp`, `KittyMemoryMgr.hpp` or `imgui_internal.h`; `ui/*.h`
+  `ImGuiDatePicker.hpp`, `imgui_datepicker.h`, `nlohmann/json.hpp`,
+  `KittyMemoryMgr.hpp` or `imgui_internal.h`; `ui/*.h`
   feature headers include only what they declare, and optional library headers
   are selected through `header=` metadata rather than compiler flags.
 - Preserve existing signatures and `#include "ani/ani.h"` compatibility.
@@ -3043,7 +3145,7 @@ sets `-std=c++17`.
 
 `.github/workflows/build.yaml` installs NDK r28c, runs `make check`, then runs
 `make all ABI="$abi" JOBS=4` and `make aide ITEM=0 ABI="$abi" JOBS=4` for each
-of the four ABIs. That builds both workspaces, all 26 examples, both
+of the four ABIs. That builds both workspaces, all 27 examples, both
 `example-mode-menu` projects, the AIDE main project and every AIDE project and
 example for all four ABIs. Everything is uploaded in the
 `android-native-imgui-all-abis` artifact with unique `-<abi>` file names. A tag
@@ -3115,13 +3217,11 @@ service or a detached `nohup` process.
 
 ### `showImage()` shows an error or no image
 
-- `not embedded: <path>` appears in CMake builds when the path is not in the
-  embedded registry. Add the file to `assets/images/` (only `.png`, `.jpg` and
-  `.jpeg` are indexed) and rebuild; lookup accepts the full build path, a suffix
-  at a directory boundary, or the file name.
-- `not found: <name>` appears in AIDE builds when the runtime file is missing or
-  unreadable. Paths are relative to the process working directory unless they are
-  absolute; use an absolute path or launch from the file's folder as root.
+- `not found: <name>` appears when the file is neither embedded (CMake) nor a
+  readable runtime file. Add the file to `assets/images/` (only `.png`, `.jpg`
+  and `.jpeg` are indexed) and rebuild, or pass/select a valid runtime path.
+  Runtime paths are relative to the process working directory unless absolute;
+  use an absolute path or launch from the file's folder as root.
 - `cannot decode: <name>` means the file was found but stb_image could not decode
   it; use a valid PNG or JPEG.
 - Inline images (`showImage(..., false)`) must be called every frame while you
@@ -3270,7 +3370,11 @@ android-native-imgui/
     ui/knob.h                 ImGuiKnobs::Knob/KnobInt (selects imgui-knobs)
     ui/spinner.h              ImSpinner::Spinner* (selects header-only imgui-spinner)
     ui/search.h               ImSearch::BeginSearch/SearchBar/EndSearch (selects imgui-search)
-    ui/filebrowser.h          imgui_addons::ImGuiFileBrowser (selects imgui-filebrowser)
+    ui/filebrowser.h          imgui_addons::ImGuiFileBrowser + pickFile (selects imgui-filebrowser)
+    ui/datepicker.h           ImGui::DatePicker/DatePickerEx (selects imgui-datepicker)
+    ui/datepicker_emarti.h    emarti DatePicker popup widget (selects imgui-datepicker-emarti)
+    ui/datetime.h             analog clock/date + digital date/time widgets (header-only)
+    ui/libs.h                 aggregate of every optional ani/ui/*.h module
     keyboard.h                on-screen keyboard API
     log.h                     LOGI/LOGW/LOGE/LOGD declarations
     config.h                  JSON config save/load/path API
@@ -3320,6 +3424,8 @@ android-native-imgui/
     imgui-spinner/             header-only loading spinners + metadata (header=include/ani/ui/spinner.h)
     imgui-search/              search bar and fuzzy filter + metadata (header=include/ani/ui/search.h)
     imgui-filebrowser/         open/save/folder dialog + Dirent + metadata (header=include/ani/ui/filebrowser.h)
+    imgui-datepicker/          ImGuiDatePicker source + metadata (header=include/ani/ui/datepicker.h)
+    imgui-datepicker-emarti/   header-only DatePicker + metadata (header=include/ani/ui/datepicker_emarti.h)
     nlohmann/                  JSON
     http/                      metadata for the built-in HTTP layer
     examplelibs/                demo library used by example 18
@@ -3329,8 +3435,8 @@ android-native-imgui/
     tmp.cpp                   pure ImGui scratch workspace
     jni/Android.mk            wrapper that builds workspace/main.cpp in AIDE
     jni/Application.mk        wrapper for the workspace AIDE project
-  examples/                   22 standalone examples
-  docs/screenshots/           real device screenshots for the README (01-20, 22-26)
+  examples/                   27 standalone examples
+  docs/screenshots/           real device screenshots for the README (01-20, 22-27)
   scripts/
     colors.sh                 shared terminal banner, color and status helpers
     find_ndk.sh               NDK detection

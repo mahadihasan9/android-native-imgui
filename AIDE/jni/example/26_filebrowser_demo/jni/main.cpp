@@ -13,12 +13,21 @@ static imgui_addons::ImGuiFileBrowser s_browser;
 static int s_mode = 0;
 static bool s_open_on_start = true;
 static char s_result[512] = "No selection yet.";
+static std::string s_quick_path;
 
 void ui_main() {
     ImGui::SetNextWindowPos(ImVec2(100, 140), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(520, 340), ImGuiCond_FirstUseEver);
     ImGui::Begin("File browser");
 
+    ImGui::Text("Quick pick with the one-call helper:");
+    if (ani::ui::pickFile("Quick pick file", s_quick_path, ".txt,.log,*.*")) {
+        std::snprintf(s_result, sizeof(s_result), "%s", s_quick_path.c_str());
+    }
+    ImGui::TextWrapped("Quick path: %s", s_quick_path.empty() ? "(none)" : s_quick_path.c_str());
+
+    ImGui::Separator();
+    ImGui::Text("Advanced ImGuiFileBrowser API:");
     ImGui::Text("Choose a dialog mode, then tap Browse.");
     ImGui::Separator();
 

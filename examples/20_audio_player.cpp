@@ -9,6 +9,7 @@
 
 #include "ani/audio.h"
 #include "ani/ui.h"
+#include "ani/ui/filebrowser.h"
 
 static char s_audio_path[256] = "Lana-Del-Rey.mp3";
 static std::string s_active_path;
@@ -21,6 +22,11 @@ void ui_main() {
     ImGui::TextDisabled("The audio window has Play/Pause, -10s, +10s and Audio ON/OFF.");
     ImGui::TextDisabled("CMake: embedded name or runtime path. AIDE: runtime path only.");
     ImGui::InputText("MP3 path", s_audio_path, sizeof(s_audio_path));
+    ImGui::Text("Pick a runtime audio file");
+    std::string picked;
+    if (ani::ui::pickFile("Pick runtime audio", picked, ".mp3")) {
+        std::snprintf(s_audio_path, sizeof(s_audio_path), "%s", picked.c_str());
+    }
 
     if (ImGui::Button("Show audio")) {
         s_active_path = s_audio_path;

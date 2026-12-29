@@ -29,6 +29,7 @@ AIDE/
   jni/example/24_spinner_demo/jni/      complete AIDE project for example 24
   jni/example/25_search_demo/jni/       complete AIDE project for example 25
   jni/example/26_filebrowser_demo/jni/  complete AIDE project for example 26
+  jni/example/27_datetime_demo/jni/     complete AIDE project for example 27
   build.sh                              command-line wrapper around ndk-build
 ```
 
@@ -36,12 +37,15 @@ Every folder under `AIDE/jni/example/` is a standalone AIDE project. The folder
 itself is the project root because it contains `jni/`, exactly like AIDE's
 `CppHelloWorld` native template. Every added project folder
 `AIDE/jni/<name>/` has the same `jni/` structure and is a standalone AIDE
-project too.
+project too. The two mode-menu folders `example-mode-menu/sniper_3d` and
+`example-mode-menu/battle_royale_offline` are also complete AIDE projects with
+their own copied `jni/Android.mk` and `jni/Application.mk` (see below).
 
 The canonical project root is `AIDE/` itself (it contains `jni/`). Open `AIDE/`
-for the default UI; open `AIDE/jni/example/<name>` for an example or
-`AIDE/jni/<name>` for an added project. Opening `AIDE/jni` directly is wrong:
-AIDE looks for a `jni/` folder inside the project.
+for the default UI; open `AIDE/jni/example/<name>` for an example,
+`AIDE/jni/<name>` for an added project, or `example-mode-menu/<name>` for a
+mode-menu project. Opening `AIDE/jni` directly is wrong: AIDE looks for a
+`jni/` folder inside the project.
 
 `AIDE/jni/example/<name>/jni/Android.mk` is a generated copy of the canonical
 module with only `PROJECT_ROOT` adjusted:
@@ -71,7 +75,12 @@ LOCAL_SRC_FILES := \
 ```
 
 `PROJECT_ROOT` walks back to the repository root for the engine sources.
-`ANI_PROJECT_DIR := .` keeps the project source relative to `jni/`. That
+The AIDE example copies use `$(LOCAL_PATH)/../../../../..`; the mode-menu copies
+use `$(LOCAL_PATH)/../../..` because `example-mode-menu/<name>/jni` is one level
+shallower, and the added-project copy uses `../../../..`.
+`ANI_PROJECT_DIR := .` keeps the project source relative to `jni/` for all of
+them, including the mode-menu projects (they are self-contained AIDE modules,
+not wrapper includes of `AIDE/jni/Android.mk`). That
 relative path is what makes the project build in AIDE; an absolute
 `$(LOCAL_PATH)` source path made AIDE create deeply nested
 `obj/.../storage/...` folders and fail. The canonical `AIDE/jni` project uses
@@ -93,9 +102,12 @@ automatically runs `scripts/features.sh`, a POSIX `sh`/`sed`/`grep` scanner that
 mirrors the same include-graph, metadata `header=` and `depends=` resolution,
 so only included features/libraries compile. Including `ani/ui/notify.h`,
 `ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`,
-`ani/ui/search.h` or `ani/ui/filebrowser.h` selects `imgui-notify`,
-`imgui-toggle`, `imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search`
-or `imgui-filebrowser`; `ani/ui.h` alone leaves all of them out. If both scans return
+`ani/ui/search.h`, `ani/ui/filebrowser.h`, `ani/ui/datepicker.h` or
+`ani/ui/datepicker_emarti.h` selects `imgui-notify`, `imgui-toggle`,
+`imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search`,
+`imgui-filebrowser`, `imgui-datepicker` or `imgui-datepicker-emarti`;
+`ani/ui/datetime.h` is header-only, `ani/ui/libs.h` selects every UI wrapper,
+and `ani/ui.h` alone leaves all of them out. If both scans return
 nothing (or fail), the token list is empty and only the base engine + ImGui is
 built rather than compiling every feature/library. See
 [Selective feature compilation](#selective-feature-compilation).
@@ -125,7 +137,8 @@ AIDE app to build only its `jni/<name>.cpp`; AIDE writes `obj/` and
 `libs/<abi>/android-native-imgui` inside that project folder. Opening `AIDE/`
 builds the default UI, and opening a folder under `AIDE/jni/example/` builds
 that example. From the command line, use `make aide` or
-`AIDE/build.sh <abi> aide:<name>`.
+`AIDE/build.sh <abi> aide:<name>` or
+`AIDE/build.sh <abi> mode-menu:<stem>`.
 
 Never guard `LOCAL_PATH` with `ifndef`. AIDE's ndk-build already defines
 `LOCAL_PATH` (into its own `android-ndk-aide/sources` tree) before it reads the
@@ -187,7 +200,9 @@ tokens (`log`, `config`, `http`, `memory`, `terminal`, `images`, `video`,
 IDs (`include/ani/ui/notify.h` → `imgui_notify`, `ui/toggle.h` →
 `imgui_toggle`, `ui/wheel.h` → `imgui_wheels`, `ui/knob.h` → `imgui_knobs`,
 `ui/spinner.h` → `imgui_spinner`, `ui/search.h` → `imgui_search`,
-`ui/filebrowser.h` → `imgui_filebrowser`), then closes over `depends=`
+`ui/filebrowser.h` → `imgui_filebrowser`, `ui/datepicker.h` →
+`imgui_datepicker`, `ui/datepicker_emarti.h` → `imgui_datepicker_emarti`),
+then closes over `depends=`
 metadata. In the make module:
 
 - `ani/ui.h`-only code selects only base engine (`entry`, `engine`, `input`,
@@ -206,8 +221,11 @@ metadata. In the make module:
   `imgui-search` sources and `ANI_FEATURE_SEARCH` (so the engine owns the
   ImSearch context);
   `ani/ui/filebrowser.h` adds `imgui-filebrowser` sources and its `Dirent`
-  include root (the same defines are set per target in CMake). Include only the
-  UI headers the source actually uses.
+  include root; `ani/ui/datepicker.h` adds `imgui-datepicker` sources;
+  `ani/ui/datepicker_emarti.h` adds the header-only `imgui-datepicker-emarti`
+  include root; `ani/ui/datetime.h` adds nothing; `ani/ui/libs.h` pulls all UI
+  library headers through its includes (the same defines are set per target in
+  CMake). Include only the UI headers the source actually uses.
 - `ani/config.h` adds `config.cpp`/`crypto.cpp`, nlohmann include and
   `nlohmann/json.hpp` consumers.
 - `ani/http.h` (or `ani/net.h`) adds `net.cpp`, mbedTLS sources/include and
@@ -256,9 +274,10 @@ generated font registry and `.incbin` blob containing only its literal
 1. Copy the repository to the device. Use AIDE's Git clone, or Termux:
    `git clone <url> android-native-imgui`.
 2. In AIDE's file browser, navigate to the project folder: `.../AIDE` for the
-   default UI, `.../AIDE/jni/example/01_hello_menu` for example 01, or
-   `.../AIDE/jni/<name>` for an added project. Select the folder that contains
-   `jni/`, not the `jni/` folder itself.
+   default UI, `.../AIDE/jni/example/01_hello_menu` for example 01,
+   `.../AIDE/jni/<name>` for an added project, or
+   `.../example-mode-menu/<name>` for a mode-menu project. Select the folder
+   that contains `jni/`, not the `jni/` folder itself.
 3. AIDE shows `Open this Native Executable Project` in that folder. Tap it to
    switch the active project. Browsing into `jni/` or opening a file from
    another project does not switch the active project.
@@ -270,6 +289,7 @@ generated font registry and `.incbin` blob containing only its literal
    AIDE/jni/example/01_hello_menu/libs/arm64-v8a/android-native-imgui
    AIDE/jni/<name>/libs/arm64-v8a/android-native-imgui  # added project
    AIDE/libs/arm64-v8a/android-native-imgui            # default AIDE/ project
+   example-mode-menu/<name>/libs/arm64-v8a/android-native-imgui  # mode-menu
    ```
 
 6. Copy or run that binary as root. AIDE itself may not provide a root shell, so
@@ -451,11 +471,14 @@ reading managed values (`newString`/`newArray`, `readString`, `readArray`,
 `resolveIcall`, `getStaticField`); its ready-to-open AIDE project is
 `AIDE/jni/example/21_unityscan_scanner`. The library APIs are documented in
 docs.md section 5.12. The newer UI libraries follow the same pattern and are
-demonstrated by examples 23-26 and their AIDE copies: `libs/imgui-knobs`
+demonstrated by examples 23-27 and their AIDE copies: `libs/imgui-knobs`
 (`ani/ui/knob.h`), header-only `libs/imgui-spinner` (`ani/ui/spinner.h`),
 `libs/imgui-search` (`ani/ui/search.h`, engine manages its context under
-`ANI_FEATURE_SEARCH`) and `libs/imgui-filebrowser` (`ani/ui/filebrowser.h`,
-with its `Dirent` support files).
+`ANI_FEATURE_SEARCH`), `libs/imgui-filebrowser` (`ani/ui/filebrowser.h`, with
+its `Dirent` support files and one-call `ani::ui::pickFile` helper),
+`libs/imgui-datepicker` (`ani/ui/datepicker.h`, `ImGui::DatePicker`),
+`libs/imgui-datepicker-emarti` (`ani/ui/datepicker_emarti.h`, header-only
+`DatePicker`) and header-only `ani/ui/datetime.h` custom widgets.
 
 To update an existing library, edit its files and/or its `.txt` metadata in
 place, keeping `sources=` relative to `path=` and `includes=` relative to the

@@ -68,8 +68,10 @@ your frame.
 `ani/ui.h` is the lightweight header for UI-only code: it includes only
 `imgui.h` and the base lifecycle/display/touch helpers, and pulls in no optional
 UI library. Optional UI features are opt-in headers: include
-`ani/ui/notify.h` for toasts, `ani/ui/toggle.h` for `ImGui::Toggle`, or
-`ani/ui/wheel.h` for the drag wheels. Each library's `.txt` metadata declares
+`ani/ui/notify.h` for toasts, `ani/ui/toggle.h` for `ImGui::Toggle`,
+`ani/ui/wheel.h` for the drag wheels, `ani/ui/datepicker.h` for the
+`ImGuiDatePicker` calendar, or `ani/ui/datetime.h` for the analog clock/date and
+digital date/time widgets. `ani/ui/libs.h` aggregates every optional UI module. Each library's `.txt` metadata declares
 its public UI header with `header=`, so the include graph selects only the
 libraries a source actually includes. Prefer these headers over
 `#include "ani/ani.h"`: the compatibility umbrella includes every feature
@@ -83,7 +85,7 @@ legacy code or files that genuinely need many features.
 |  |  |  |
 | :---: | :---: | :---: |
 | **Immediate-mode UI**<br>Dear ImGui 1.93 with an OpenGL ES 3 renderer | **Surface & display**<br>Drawn on top of the current app through `ANativeWindowCreator` | **Touch & keys**<br>evdev reader, `/dev/uinput` passthrough, on-screen keyboard |
-| **Text & state**<br>Built-in Noto language fonts (`ani::font::get`, `FontList.txt` registry), encrypted JSON config, enum-based toasts, animated toggles, drag wheels | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
+| **Text & state**<br>Built-in Noto language fonts (`ani::font::get`, `FontList.txt` registry), encrypted JSON config, enum-based toasts, animated toggles, drag wheels, date pickers and analog/digital date-time widgets | **Networking**<br>HTTP/1.1 and HTTPS (TLS 1.2, verified certificates) | **Media**<br>PNG/JPEG, MP4 video with optional audio, and separate MP3-only `audio.h`; embedded at build time (CMake) or loaded from runtime paths (AIDE) |
 | **Terminal**<br>Non-blocking stdin/stdout helpers and colored logs | **Memory**<br>KittyMemoryEx, the Keystone assembler and the `unityscan` Unity IL2CPP heap scanner and method invoker | **TLS**<br>mbedTLS 2.28.10 + Mozilla CA store embedded in CMake builds |
 
 Feature selection follows each source's include graph (see
@@ -260,7 +262,7 @@ Rebuild the binary or examples after pulling:
 
 ```sh
 make main        # workspace/main.cpp and workspace/tmp.cpp, arm64-v8a
-make all         # both workspaces + all 26 examples, arm64-v8a
+make all         # both workspaces + all 27 examples, arm64-v8a
 make ABI=x86_64 main
 ```
 
@@ -292,7 +294,7 @@ To download prebuilt binaries without a PC, open the repository's **Actions**
 tab, select the latest **Build all ABIs** run on `main` (pushing to `main` or
 using **Run workflow** starts one), download the `android-native-imgui-all-abis`
 artifact, and pick the file for your device ABI. The artifact contains every
-workspace, all 26 examples, both `example-mode-menu` projects, the AIDE main
+workspace, all 27 examples, both `example-mode-menu` projects, the AIDE main
 project, every AIDE example and any added AIDE project, each built for
 `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`; file names end with `-<abi>`.
 
@@ -485,7 +487,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 26 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
+`examples/` holds 27 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -504,17 +506,18 @@ with the same Exit button already included.
 | 13 | `13_http_rest.cpp` | HTTPS GET, POST, PUT, PATCH, DELETE |
 | 14 | `14_memory_hex_bytes.cpp` | hex and byte patches on a live value |
 | 15 | `15_display_control.cpp` | screen size, touch-through, blockSS |
-| 16 | `16_image_terminal.cpp` | inline/separate PNG/JPG, `image::Viewer`, terminal I/O, colored logs |
+| 16 | `16_image_terminal.cpp` | inline/separate PNG/JPG, runtime image picking, `image::Viewer`, terminal I/O, colored logs |
 | 17 | `17_password_terminal.cpp` | terminal password gate, `readTerminal`, `writeTerminal`, success window |
 | 18 | `18_simple_library.cpp` | link and call a local library (`libs/examplelibs`) |
-| 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, audio toggle, inline/separate windows, `video::Player` |
-| 20 | `20_audio_player.cpp` | MP3-only audio player with Play/Pause, ±10s seek and Audio ON/OFF controls |
+| 19 | `19_video_player.cpp` | embedded/runtime MP4 playback, runtime video picking, audio toggle, inline/separate windows, `video::Player` |
+| 20 | `20_audio_player.cpp` | MP3-only audio player with runtime audio picking, Play/Pause, ±10s seek and Audio ON/OFF controls |
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scanning, field read/write, method invocation and managed value reads with `unityscan::Scanner` |
 | 22 | `22_font_languages.cpp` | built-in language fonts via `ani::font::get()`, alias switching and runtime font name lookup |
 | 23 | `23_knobs_demo.cpp` | rotary float and integer knobs with `ImGuiKnobs::Knob`/`KnobInt` |
 | 24 | `24_spinner_demo.cpp` | animated loading spinners with `ImSpinner::Spinner*` |
 | 25 | `25_search_demo.cpp` | fuzzy-filtered list with `ImSearch::SearchBar`/`SearchableItem` |
-| 26 | `26_filebrowser_demo.cpp` | Open/Save/Folder dialog with `ImGuiFileBrowser::showFileDialog` |
+| 26 | `26_filebrowser_demo.cpp` | Open/Save/Folder dialog with `ImGuiFileBrowser::showFileDialog` and one-call `ani::ui::pickFile` |
+| 27 | `27_datetime_demo.cpp` | analog clock/date, digital date/time and both date picker libraries |
 | — | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 | — | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
 
@@ -527,13 +530,15 @@ void ui_main();
 
 `ani/ani.h` is the compatibility umbrella header: it includes ImGui,
 `imgui_internal.h`, the optional UI headers (`ui/notify.h`, `ui/toggle.h`,
-`ui/wheel.h`, `ui/knob.h`, `ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`),
-nlohmann/json, KittyMemoryEx, and the feature headers for the UI, keyboard,
+`ui/wheel.h`, `ui/knob.h`, `ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`,
+`ui/datepicker.h`, `ui/datepicker_emarti.h`, `ui/datetime.h`), nlohmann/json, KittyMemoryEx, and the feature headers for the UI, keyboard,
 logging, config, HTTP, memory, terminal, image, video, audio and font helpers.
 New code should include only the lighter headers it actually uses: `ani/ui.h`
 for ImGui/core, plus `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`,
-`ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h` or
-`ani/ui/filebrowser.h` for those widgets, and feature headers such as
+`ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h`, `ani/ui/filebrowser.h`,
+`ani/ui/datepicker.h`, `ani/ui/datepicker_emarti.h` or `ani/ui/datetime.h`
+for those widgets (or `ani/ui/libs.h` for all optional UI modules at once), and
+feature headers such as
 `ani/log.h`, `ani/config.h`, `ani/http.h` (`ani/net.h` remains as its
 compatibility alias), `ani/memory.h`, `ani/terminal.h`, `ani/images.h`,
 `ani/video.h`, `ani/audio.h`, `ani/font.h` and `ani/keyboard.h`. Both CMake and
@@ -541,10 +546,13 @@ AIDE/ndk-build scan each executable's source plus `src/entry.cpp` (AIDE uses
 `scripts/features.sh` when `python3` is missing on-device), follow the local
 `#include` graph and compile only the selected engine feature files and
 libraries. Including `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`,
-`ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h` or
-`ani/ui/filebrowser.h` selects its metadata library (`imgui-notify`,
-`imgui-toggle`, `imgui-wheels`, `imgui-knobs`, `imgui-spinner`, `imgui-search`
-or `imgui-filebrowser`) through the `header=` entry in that library's `.txt`;
+`ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h`,
+`ani/ui/filebrowser.h`, `ani/ui/datepicker.h` or `ani/ui/datepicker_emarti.h`
+selects its metadata library (`imgui-notify`, `imgui-toggle`, `imgui-wheels`,
+`imgui-knobs`, `imgui-spinner`, `imgui-search`, `imgui-filebrowser`,
+`imgui-datepicker` or `imgui-datepicker-emarti`) through the `header=` entry in
+that library's `.txt`; `ani/ui/datetime.h` is header-only and needs no extra
+library; `ani/ui/libs.h` includes all of them;
 including `ani/images.h`, `ani/video.h` or `ani/audio.h` selects its metadata
 library under `libs/images`, `libs/video` or `libs/audio`; including
 `ani/font.h` selects the `font` feature (`font.cpp`, `shaping.cpp`, HarfBuzz
@@ -552,7 +560,8 @@ and bidi); the umbrella `ani/ani.h` includes them all. CMake still scans the
 target for literal `ani::font::get()` calls to decide which font files to
 embed. A `ui.h`-only workspace therefore builds only the base engine and ImGui,
 without compiling imgui-notify, imgui-toggle, imgui-wheels, imgui-knobs,
-imgui-spinner, imgui-search, imgui-filebrowser, config, HTTP/mbedTLS,
+imgui-spinner, imgui-search, imgui-filebrowser, imgui-datepicker,
+imgui-datepicker-emarti, config, HTTP/mbedTLS,
 KittyMemoryEx, Keystone, memory, terminal, logs, images, video, audio,
 HarfBuzz or bidi.
 
@@ -585,8 +594,9 @@ showImage("sample.png", 160.0f, 0.0f);
 Taken on a rooted Android 12 device (720x1612, arm64-v8a) from the CMake
 binaries. Every example is also available as a separate AIDE project under
 `AIDE/jni/example/`. Example 21 needs a live Unity IL2CPP game, so it has no
-screenshot; examples 19, 20, 22, 23, 24, 25 and 26 are real device captures of
-the video player, audio player, fonts, knobs, spinners, search and file browser.
+screenshot; examples 19, 20, 22, 23, 24, 25, 26 and 27 are real device captures of
+the video player, audio player, fonts, knobs, spinners, search, file browser
+and date/time demo.
 
 <table>
   <tr>
@@ -631,7 +641,7 @@ the video player, audio player, fonts, knobs, spinners, search and file browser.
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/26_filebrowser_demo.png" width="280" alt="26 - file browser"><br><sub>26 - file browser</sub></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/27_datetime_demo.png" width="280" alt="27 - date and time"><br><sub>27 - date and time</sub></td>
     <td></td>
   </tr>
 </table>
@@ -646,7 +656,8 @@ reference. The public declarations live in lightweight feature headers under
 `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`,
 `memory.h`, `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) plus the
 opt-in UI headers (`ui/notify.h`, `ui/toggle.h`, `ui/wheel.h`, `ui/knob.h`,
-`ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`), with `net.h` kept as a
+`ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`, `ui/datepicker.h`,
+`ui/datepicker_emarti.h`, `ui/datetime.h`, `ui/libs.h`), with `net.h` kept as a
 compatibility wrapper for `http.h`. Include only the feature headers
 a source actually needs. `#include "ani/ani.h"` keeps older code
 working, but it pulls in every feature header and media library and makes
@@ -955,6 +966,49 @@ if (browser.showFileDialog("Browse...", mode, ImVec2(520.0f, 520.0f), "*.*")) {
 (with empty `valid_types`) picks a folder. The last argument is a
 comma-separated extension filter such as `".txt,.log,*.*"`. See example 26.
 
+For the common "tap a button, get a file path" flow use the one-call helper,
+which keeps the dialog state per `id` and owns the popup lifecycle:
+
+```cpp
+#include "ani/ui/filebrowser.h"
+
+std::string path;
+if (ani::ui::pickFile("Pick image", path, ".png,.jpg,.jpeg")) {
+    // path is the selected file
+}
+```
+
+`pickFile(id, outPath, extensions, mode, button)` supports
+`FileDialogMode::Open` (default), `Save` and `Folder`; the advanced
+`ImGuiFileBrowser` API above stays available for custom layouts. Examples 16,
+19 and 20 use `pickFile` to select runtime images, videos and audio while
+keeping their manual path fields and embedded assets.
+
+### Date pickers and date/time widgets
+
+Include `ani/ui/datepicker.h` for the `ImGuiDatePicker` library
+(`ImGui::DatePicker("##date", tm_value, true)` or
+`ImGui::DatePickerEx("Date", tm_value, font, clamp, spacing)`), or
+`ani/ui/datepicker_emarti.h` for the header-only `emarti` widget
+(`DatePicker picker("2026-12-29", 1); picker.Show();
+picker.GetDate()`). Both libraries are MIT, selected by their wrapper header's
+`header=` metadata, and compile identically in CMake and AIDE.
+
+`ani/ui/datetime.h` adds header-only custom widgets with no extra library:
+
+```cpp
+#include "ani/ui/datetime.h"
+
+std::tm now = ani::ui::localNow();
+ani::ui::analogClock("clock", now, 230.0f);
+ani::ui::analogDate("date", now, 230.0f);
+ani::ui::digitalDateTime("digital", now);
+```
+
+It also provides `formatDigitalDate`, `formatDigitalTime`, `monthName` and
+`weekdayName`. `ani/ui/libs.h` includes every optional `ani/ui/*.h` module at
+once without changing the lightweight `ani/ui.h`. See example 27.
+
 ### Terminal
 
 ```cpp
@@ -1018,9 +1072,9 @@ if (ImGui::Button("Hide image")) {
 Both dimensions zero uses the native size; one zero dimension preserves the
 aspect ratio; two nonzero dimensions draw at that exact size.
 
-- **CMake build:** decodes bytes embedded from `assets/images/` at build time.
-  `path` can be a full path, a suffix at a directory boundary, or the file name.
-  No image file is opened at runtime; a miss shows `not embedded: <path>`.
+- **CMake build:** prefers bytes embedded from `assets/images/` at build time
+  (matched by full path, suffix at a directory boundary, or file name), then
+  falls back to a runtime file on disk. A miss shows `not found: <name>`.
 - **AIDE build:** decodes a runtime file. `path` is absolute or relative to the
   process working directory; a missing file shows `not found: <name>` and an
   invalid/unsupported file shows `cannot decode: <name>`.
@@ -1219,11 +1273,12 @@ of the screen while `io.WantTextInput` is active; tapping only its label does no
 focus it. `ani::virtualKeyboard()` is called by the engine after `ui_main()` and
 draws on the foreground list, so you do not call it yourself.
 
-The keyboard has four rows: three rows of lowercase letters or symbols/numbers,
-plus a bottom row with `?123`, `<`, `>`, `space`, backspace and `Enter`. `?123`
-toggles between the letter page and the symbol/number page; `<`/`>` move the
-cursor, `space` inserts a space, backspace deletes and `Enter` confirms. There is
-no on-screen Shift key.
+The keyboard has four rows: three rows of letters or symbols/numbers, plus a
+bottom row with `?123`, `Shift`, `<`, `>`, `space`, backspace and `Enter`.
+`?123` toggles between the letter page and the symbol/number page, and `Shift`
+toggles uppercase letters on the letter page and shifted symbols on the symbol
+page (it resets after a character or a layout switch). `<`/`>` move the
+cursor, `space` inserts a space, backspace deletes and `Enter` confirms.
 
 Characters are sent through `ImGuiIO::AddInputCharactersUTF8`; special keys go
 through ImGui key events. A physical keyboard is mapped independently from evdev
@@ -1343,14 +1398,17 @@ or compile `libs/images/images.cpp`.
 assets/images/*.png|jpg|jpeg  ->  embedded_images.cpp  ->  showImage("sample.png", h, w, true)
 ```
 
-At runtime `showImage()` finds the image by full path, directory-boundary path
-suffix or file name, decodes the embedded bytes with stb_image and uploads one
-cached OpenGL texture. With `separateWindow = false` it draws inside the current
-window; with `true` it opens an auto-sized `Image <file name>` window with
-titlebar minimize/collapse and close buttons (closing hides the window even if
-`showImage()` is called every frame). No image file is opened after the build,
-so the binary keeps working even if the original files are deleted or moved. A miss
-shows `not embedded: <path>`; the info line reads `WxH embedded`.
+At runtime `showImage()` first finds embedded images by full path,
+directory-boundary path suffix or file name, decodes the embedded bytes with
+stb_image and uploads one cached OpenGL texture. If no embedded match exists it
+falls back to opening the path as a runtime PNG/JPEG file, so files picked from
+device storage work in both CMake and AIDE builds (examples 16). With
+`separateWindow = false` it draws inside the current window; with `true` it
+opens an auto-sized `Image <file name>` window with titlebar minimize/collapse
+and close buttons (closing hides the window even if `showImage()` is called
+every frame). Embedded images keep working even if the original files are
+deleted or moved. A miss shows `not found: <path>`; the info line reads
+`WxH embedded` for embedded images or `WxH file` for runtime files.
 
 ### AIDE builds: runtime image files
 
@@ -1733,6 +1791,8 @@ is refreshed; if only content changes, rebuild directly. Never hand-edit
 | ImGui Spinner | `libs/imgui-spinner` | header only, selected by `ani/ui/spinner.h` |
 | ImGui Search | `libs/imgui-search` | source glob, selected by `ani/ui/search.h` |
 | ImGui FileBrowser | `libs/imgui-filebrowser` | source glob, selected by `ani/ui/filebrowser.h` |
+| ImGui DatePicker | `libs/imgui-datepicker` | source glob, selected by `ani/ui/datepicker.h` |
+| emarti DatePicker | `libs/imgui-datepicker-emarti` | header only, selected by `ani/ui/datepicker_emarti.h` |
 | nlohmann/json | `libs/nlohmann` | header only |
 | ani HTTP | `libs/http` | built into the engine (`src/ani/net.cpp`) |
 | ani Images (`images`) | `libs/images` | source glob + stb_image (`libs/images/stb`) |
@@ -1748,10 +1808,11 @@ nlohmann include root; including `ani/config.h` selects nlohmann plus
 `config.cpp`/`crypto.cpp`; including `ani/http.h` selects HTTP, mbedTLS, certs
 and nlohmann; including `ani/memory.h` selects KittyMemoryEx, Keystone and
 `unityscan`; including `ani/ui/notify.h`, `ani/ui/toggle.h`,
-`ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h` or
-`ani/ui/filebrowser.h` selects the `imgui_notify`, `imgui_toggle`,
-`imgui_wheels`, `imgui_knobs`, `imgui_spinner`, `imgui_search` or
-`imgui_filebrowser` library via its `header=` metadata entry; including
+`ani/ui/wheel.h`, `ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h`,
+`ani/ui/filebrowser.h`, `ani/ui/datepicker.h` or `ani/ui/datepicker_emarti.h`
+selects the `imgui_notify`, `imgui_toggle`, `imgui_wheels`, `imgui_knobs`,
+`imgui_spinner`, `imgui_search`, `imgui_filebrowser`, `imgui_datepicker` or
+`imgui_datepicker_emarti` library via its `header=` metadata entry; including
 `ani/images.h`,
 `ani/video.h` or `ani/audio.h` selects its metadata library under `libs/`;
 including `examplelibs/examplelibs.h` selects `examplelibs.cpp`. Including
@@ -1837,7 +1898,14 @@ AIDE/jni/example/23_knobs_demo/jni/
 AIDE/jni/example/24_spinner_demo/jni/
 AIDE/jni/example/25_search_demo/jni/
 AIDE/jni/example/26_filebrowser_demo/jni/
+AIDE/jni/example/27_datetime_demo/jni/
 ```
+
+The two `example-mode-menu` projects are also self-contained AIDE projects:
+open `example-mode-menu/sniper_3d` or `example-mode-menu/battle_royale_offline`
+directly in AIDE Plus (their `jni/Android.mk` uses `ANI_PROJECT_DIR := .` and
+`PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)`), or build them from the
+repo root with `AIDE/build.sh arm64-v8a mode-menu:<stem>`.
 
 Added projects from `make add-file` use the same complete AIDE project layout:
 
@@ -1885,7 +1953,7 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 ```
 
 The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every added project
-`AIDE/jni/<name>/` created with `make add-file`, and all 26 ready-to-open AIDE
+`AIDE/jni/<name>/` created with `make add-file`, and all 27 ready-to-open AIDE
 example projects. Each added project stores `<name>.cpp`, `Android.mk` and
 `Application.mk` in `AIDE/jni/<name>/jni/`, generated from the canonical files
 like the example projects with its own source name and relative root. It
@@ -1896,11 +1964,16 @@ line example targets land in
 project folders are complete AIDE projects like the examples: open
 `AIDE/jni/<name>` in the AIDE app to build only its `jni/<name>.cpp`, writing
 `AIDE/jni/<name>/obj/` and `AIDE/jni/<name>/libs/<abi>/android-native-imgui`.
-AIDE targets are not listed in the `make run` and `make push` file menu, which
-only lists CMake workspaces, examples and the standalone Sniper 3D and Battle Royale mode-menu targets. Build
-AIDE targets with `make aide` or `AIDE/build.sh`, then push the binary manually
-if needed. With no terminal, `make aide` selects item 1 (AIDE main);
-`make aide ITEM=0` builds every AIDE project.
+The `make aide` menu also includes the two self-contained mode-menu AIDE
+projects (`Mode-menu sniper 3d` and `Mode-menu battle royale offline`); their
+command-line outputs land in
+`build/aide/<abi>/mode-menu/<stem>/libs/<abi>/android-native-imgui`. AIDE
+targets are not listed in the `make run` and `make push` file menu, which only
+lists CMake workspaces, examples and the standalone Sniper 3D and Battle Royale
+mode-menu targets. Build AIDE targets with `make aide` or `AIDE/build.sh`, then
+push the binary manually if needed. With no terminal, `make aide` selects item 1
+(AIDE main); `make aide ITEM=0` builds every AIDE project, example and
+mode-menu project.
 
 The AIDE module intentionally uses C++17 (`-std=c++17`) for AIDE compatibility;
 CMake uses C++20. Shared sources are kept compatible with both standards.
@@ -1955,7 +2028,7 @@ make all ABI="$abi" JOBS=4
 make aide ITEM=0 ABI="$abi" JOBS=4
 ```
 
-`make all` builds both workspaces, all 26 examples and both
+`make all` builds both workspaces, all 27 examples and both
 `example-mode-menu` projects; `make aide ITEM=0` builds the AIDE main project,
 every AIDE example and every added AIDE project. All binaries are staged in one
 artifact with unique names:
@@ -1970,6 +2043,7 @@ android-native-imgui-all-abis
   aide-main-<abi>                         AIDE main project
   aide-example-<name>-<abi>               every AIDE example project
   aide-project-<name>-<abi>               every added AIDE project
+  aide-mode-menu-<stem>-<abi>             both mode-menu AIDE projects
 ```
 
 Download it from the workflow run's **Artifacts** section and push the binary

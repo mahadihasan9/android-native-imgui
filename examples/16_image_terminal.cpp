@@ -12,11 +12,14 @@
 #include "ani/log.h"
 #include "ani/terminal.h"
 #include "ani/ui.h"
+#include "ani/ui/filebrowser.h"
 
 static bool s_inline_png = true;
+static bool s_show_picked = true;
 static bool s_announced = false;
 static char s_send[128] = "hello from the terminal";
 static std::string s_last_line;
+static std::string s_picked_image;
 static int s_line_count = 0;
 static std::unique_ptr<ani::image::Viewer> s_viewer;
 
@@ -50,6 +53,33 @@ void ui_main() {
     }
     if (s_inline_png) {
         showImage("sample.png", 160.0f, 0.0f, false);
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Pick a runtime image");
+    ImGui::TextDisabled("Browse device storage for a PNG or JPG file.");
+    std::string picked;
+    if (ani::ui::pickFile("Pick runtime image", picked, ".png,.jpg,.jpeg")) {
+        if (!s_picked_image.empty()) {
+            closeImage(s_picked_image.c_str());
+        }
+        s_picked_image = picked;
+        s_show_picked = true;
+    }
+    if (!s_picked_image.empty()) {
+        ImGui::TextWrapped("Picked: %s", s_picked_image.c_str());
+        ImGui::Checkbox("Show picked image", &s_show_picked);
+        ImGui::SameLine();
+        if (ImGui::Button("Close picked image")) {
+            closeImage(s_picked_image.c_str());
+            s_picked_image.clear();
+            s_show_picked = true;
+        }
+        if (s_show_picked) {
+            showImage(s_picked_image.c_str(), 160.0f, 0.0f, false);
+        }
+    } else {
+        ImGui::TextDisabled("No runtime image picked yet.");
     }
 
     ImGui::Separator();

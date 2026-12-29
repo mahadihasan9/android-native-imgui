@@ -10,6 +10,8 @@ ANI_LIBRARY_IDS += harfbuzz
 ANI_LIBRARY_IDS += http
 ANI_LIBRARY_IDS += mbedtls
 ANI_LIBRARY_IDS += images
+ANI_LIBRARY_IDS += imgui_datepicker
+ANI_LIBRARY_IDS += imgui_datepicker_emarti
 ANI_LIBRARY_IDS += imgui_filebrowser
 ANI_LIBRARY_IDS += imgui_knobs
 ANI_LIBRARY_IDS += imgui_notify
@@ -74,6 +76,19 @@ ANI_LIB_images_LDLIBS :=
 ANI_LIB_images_SOURCES += $(PROJECT_ROOT)/libs/images/images.cpp
 ANI_LIB_images_INCLUDES += $(PROJECT_ROOT)/include/ani
 ANI_LIB_images_INCLUDES += $(PROJECT_ROOT)/libs/images/stb
+
+ANI_LIB_imgui_datepicker_KIND := source-glob
+ANI_LIB_imgui_datepicker_SOURCES :=
+ANI_LIB_imgui_datepicker_INCLUDES :=
+ANI_LIB_imgui_datepicker_LDLIBS :=
+ANI_LIB_imgui_datepicker_SOURCES += $(PROJECT_ROOT)/libs/imgui-datepicker/ImGuiDatePicker.cpp
+ANI_LIB_imgui_datepicker_INCLUDES += $(PROJECT_ROOT)/libs/imgui-datepicker
+
+ANI_LIB_imgui_datepicker_emarti_KIND := header-only
+ANI_LIB_imgui_datepicker_emarti_SOURCES :=
+ANI_LIB_imgui_datepicker_emarti_INCLUDES :=
+ANI_LIB_imgui_datepicker_emarti_LDLIBS :=
+ANI_LIB_imgui_datepicker_emarti_INCLUDES += $(PROJECT_ROOT)/libs/imgui-datepicker-emarti
 
 ANI_LIB_imgui_filebrowser_KIND := source-glob
 ANI_LIB_imgui_filebrowser_SOURCES :=

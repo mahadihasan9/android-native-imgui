@@ -43,11 +43,12 @@ small native root overlay that shows a plain menu over Sniper 3D:
 - **ESP** - draws a box, a line and a distance label on every real enemy in the
   current mission.
 - **Aimbot** - moves the player's aim toward the nearest enemy inside the
-  aim-range circle.
-- **Max distance** and **Aim range** sliders.
+  aim-range circle (off by default).
+- **Max distance** slider (shown while ESP is on) and **Aim range** slider
+  (shown while Aimbot is on, 40-500 px).
 - **Enemies detected** counter.
-- **Customize** button for the aim/tracer line (show/hide, start from top,
-  bottom or center, thickness and color).
+- **Customize** button (shown while ESP is on) for the aim/tracer line
+  (show/hide, start from top, bottom or center, thickness and color).
 - **Block screenshot** toggle (hides the overlay from screenshots/recording;
   the overlay surface is recreated once, so a brief flicker is normal).
 - Collapsible window like the other ImGui example windows.
@@ -115,8 +116,16 @@ Output:
 build/arm64-v8a/examples/example_esp_example
 ```
 
-AIDE project: open the folder `example-mode-menu/sniper_3d` in AIDE Plus
-(it contains `jni/main.cpp`, `jni/Android.mk`, `jni/Application.mk`).
+AIDE project: open the folder `example-mode-menu/sniper_3d` in AIDE Plus. It is a
+self-contained AIDE project with `jni/main.cpp` (relative `ANI_PROJECT_DIR := .`),
+`jni/Android.mk` and `jni/Application.mk`. From a terminal at the repo root you can
+also build it through the normal AIDE build path:
+
+```sh
+AIDE/build.sh arm64-v8a mode-menu:sniper_3d
+```
+
+The output binary lands in `build/aide/arm64-v8a/mode-menu/sniper_3d/libs/arm64-v8a/android-native-imgui`.
 
 ## Run
 

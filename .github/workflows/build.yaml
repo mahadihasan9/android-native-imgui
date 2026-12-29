@@ -105,6 +105,11 @@ jobs:
               install -m 0755 "build/aide/$abi/added/$stem/libs/$abi/android-native-imgui" "dist/aide-project-$stem-$abi"
               count=$((count + 1))
             done
+            for mk in example-mode-menu/*/jni/Android.mk; do
+              stem="$(basename "$(dirname "$(dirname "$mk")")")"
+              install -m 0755 "build/aide/$abi/mode-menu/$stem/libs/$abi/android-native-imgui" "dist/aide-mode-menu-$stem-$abi"
+              count=$((count + 1))
+            done
             if [ "$count" -lt 4 ]; then
               echo "No binaries staged for $abi" >&2
               exit 1

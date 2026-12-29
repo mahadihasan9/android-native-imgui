@@ -18,8 +18,9 @@ void ui_main() {
     ImGui::SetNextWindowSize(ImVec2(760, 620), ImGuiCond_FirstUseEver);
     ImGui::Begin("Keyboard input");
 
-    ImGui::TextWrapped("Tap a field to open the on-screen keyboard. The keyboard button "
-                       "?123 switches between letters and symbols.");
+    ImGui::TextWrapped("Tap a field to open the on-screen keyboard. Shift toggles "
+                       "uppercase letters and shifted symbols, and ?123 switches between "
+                       "letters and symbols.");
 
     ImGui::InputText("Single", s_single, sizeof(s_single));
     ImGui::InputInt("Number", &s_number);

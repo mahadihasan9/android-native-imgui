@@ -1,0 +1,7 @@
+name=ImGui DatePicker Emarti
+compile=header-only
+kind=library
+path=libs/imgui-datepicker-emarti
+includes=libs/imgui-datepicker-emarti
+header=include/ani/ui/datepicker_emarti.h
+notes=Header-only DatePicker popup widget by Murat Ozdemir, selected by including ani/ui/datepicker_emarti.h.

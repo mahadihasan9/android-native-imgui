@@ -41,4 +41,23 @@ for main in sorted((root / 'examples').glob('*.cpp')):
     (project / 'main.cpp').write_text(main.read_text())
     (project / 'Application.mk').write_text(application)
     (project / 'Android.mk').write_text(source)
+
+mode_source = Path(sys.argv[2]).read_text()
+mode_source = mode_source.replace(
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../..)',
+    'PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)',
+)
+mode_source = mode_source.replace(
+    'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := .\nendif\n',
+    'ANI_PROJECT_DIR := .\n',
+)
+mode_source = mode_source.replace(
+    'ifndef ANI_PROJECT_DIR\nANI_PROJECT_DIR := $(LOCAL_PATH)\nendif\n',
+    'ANI_PROJECT_DIR := .\n',
+)
+
+for main in sorted((root / 'example-mode-menu').glob('*/jni/main.cpp')):
+    project = main.parent
+    (project / 'Application.mk').write_text(application)
+    (project / 'Android.mk').write_text(mode_source)
 PY

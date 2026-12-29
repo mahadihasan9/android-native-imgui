@@ -34,6 +34,13 @@ for path in "$ROOT"/AIDE/jni/example/*/jni/Android.mk; do
     targets+=("example:$stem")
 done
 
+for path in "$ROOT"/example-mode-menu/*/jni/Android.mk; do
+    [ -f "$path" ] || continue
+    stem="$(basename "$(dirname "$(dirname "$path")")")"
+    names+=("Mode-menu ${stem//_/ }")
+    targets+=("mode-menu:$stem")
+done
+
 count=${#names[@]}
 NDK="${ANDROID_NDK_HOME:-}"
 if [ -z "$NDK" ]; then

@@ -82,6 +82,27 @@ build_example() {
     ani_ok "Example $stem" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
 }
 
+build_mode_menu() {
+    local stem="$1"
+    local project="$ROOT/example-mode-menu/$stem"
+    if [ ! -f "$project/jni/Android.mk" ]; then
+        ani_error "Mode-menu project not found: example-mode-menu/$stem"
+        exit 1
+    fi
+    local out="$OUT_ROOT/mode-menu/$stem"
+    ani_heading "Build" "Mode-menu $stem · example-mode-menu/$stem · ABI=$ABI"
+    "$NDK/ndk-build" \
+        -C "$ROOT" \
+        NDK_PROJECT_PATH="$project" \
+        APP_BUILD_SCRIPT="$project/jni/Android.mk" \
+        NDK_APPLICATION_MK="$project/jni/Application.mk" \
+        APP_ABI="$ABI" \
+        NDK_OUT="$out/obj" \
+        NDK_LIBS_OUT="$out/libs" \
+        -j"$JOBS"
+    ani_ok "Mode-menu · $stem" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
+}
+
 ani_banner "android-native-imgui" "AIDE Plus / ndk-build · $ABI"
 ani_kv "ABI" "$ABI"
 ani_kv "NDK" "$(basename "$NDK")"
@@ -103,12 +124,20 @@ case "$TARGET" in
             [ -d "$project/jni" ] || continue
             build_example "$(basename "$project")"
         done
+        for mk in "$ROOT"/example-mode-menu/*/jni/Android.mk; do
+            [ -f "$mk" ] || continue
+            stem="$(basename "$(dirname "$(dirname "$mk")")")"
+            build_mode_menu "$stem"
+        done
         ;;
     aide:*)
         build_aide_file "${TARGET#aide:}"
         ;;
     example:*)
         build_example "${TARGET#example:}"
+        ;;
+    mode-menu:*)
+        build_mode_menu "${TARGET#mode-menu:}"
         ;;
     *)
         ani_error "Unknown AIDE target: $TARGET"

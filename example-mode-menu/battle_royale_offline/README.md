@@ -42,8 +42,9 @@ contains `jni/`). The example source is
 
 - **Attach / Detach** to the running game process (root required).
 - **ESP** - draws a box, HP bar, distance label and optional snapline for every
-  live hostile enemy in the current mission.
-- **Max distance** slider (10-300 m).
+  live hostile enemy in the current mission. This example is ESP only: there is
+  no aimbot or auto-aim in `jni/main.cpp`.
+- **Max distance** slider (10-300 m), shown while ESP is enabled.
 - **Customize** window - box, health bar, distance, line on/off, line start
   (top, bottom, center), thickness, color and Reset.
 - **Block screenshot** toggle (hides the overlay from screenshots/recording).
@@ -110,8 +111,16 @@ Output:
 build/arm64-v8a/examples/example_battle_royale_esp
 ```
 
-AIDE project: open the folder `example-mode-menu/battle_royale_offline` in AIDE Plus
-(it contains `jni/main.cpp`, `jni/Android.mk`, `jni/Application.mk`).
+AIDE project: open the folder `example-mode-menu/battle_royale_offline` in AIDE Plus.
+It is a self-contained AIDE project with `jni/main.cpp` (relative `ANI_PROJECT_DIR := .`),
+`jni/Android.mk` and `jni/Application.mk`. From a terminal at the repo root you can
+also build it through the normal AIDE build path:
+
+```sh
+AIDE/build.sh arm64-v8a mode-menu:battle_royale_offline
+```
+
+The output binary lands in `build/aide/arm64-v8a/mode-menu/battle_royale_offline/libs/arm64-v8a/android-native-imgui`.
 
 ## Run
 

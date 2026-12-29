@@ -10,6 +10,7 @@
 
 #include "ani/video.h"
 #include "ani/ui.h"
+#include "ani/ui/filebrowser.h"
 
 static bool s_inline_video = true;
 static char s_video_path[256] = "Lana-Del-Rey.mp4";
@@ -24,6 +25,19 @@ void ui_main() {
     ImGui::TextDisabled("CMake: embedded name or runtime path. AIDE: runtime path only.");
     ImGui::TextDisabled("Prefixes: file: path: asset: embedded:");
     if (ImGui::InputText("Video path", s_video_path, sizeof(s_video_path))) {
+        if (s_active_path != s_video_path) {
+            closeVideo(s_active_path.c_str());
+            s_active_path = s_video_path;
+            if (s_player) {
+                s_player->close();
+                s_player.reset();
+            }
+        }
+    }
+    ImGui::Text("Pick a runtime video");
+    std::string picked;
+    if (ani::ui::pickFile("Pick runtime video", picked, ".mp4")) {
+        std::snprintf(s_video_path, sizeof(s_video_path), "%s", picked.c_str());
         if (s_active_path != s_video_path) {
             closeVideo(s_active_path.c_str());
             s_active_path = s_video_path;
