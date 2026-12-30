@@ -388,12 +388,9 @@ check_pattern "app open explicit component start" "src/ani/engine.cpp" '"start",
 check_pattern "app am force-stop" "src/ani/engine.cpp" "force-stop"
 check_pattern "app package validation" "src/ani/engine.cpp" "validPackageName"
 check_pattern "CI all-ABI examples build" ".github/workflows/build.yaml" 'make all ABI="\$abi" JOBS=4'
-check_pattern "CI all-ABI AIDE build" ".github/workflows/build.yaml" 'make aide ITEM=0 ABI="\$abi" JOBS=4'
 check_pattern "CI stages CMake examples" ".github/workflows/build.yaml" 'dist/example_\$stem-\$abi'
 check_pattern "CI stages mode-menu binaries" ".github/workflows/build.yaml" 'example_battle_royale_esp-\$abi'
-check_pattern "CI stages AIDE main" ".github/workflows/build.yaml" 'dist/aide-main-\$abi'
-check_pattern "CI stages AIDE examples" ".github/workflows/build.yaml" 'dist/aide-example-\$stem-\$abi'
-check_pattern "CI stages added AIDE projects" ".github/workflows/build.yaml" 'dist/aide-project-\$stem-\$abi'
+check_absent "CI no AIDE build" ".github/workflows/build.yaml" "make aide|build/aide|dist/aide-"
 check_pattern "engine search context create" "src/ani/engine.cpp" "ANI_FEATURE_SEARCH|ImSearch::CreateContext\(\)"
 check_pattern "engine search context destroy" "src/ani/engine.cpp" "ImSearch::DestroyContext\(\)"
 check_pattern "knobs example API" "examples/23_knobs_demo.cpp" "ani::ui::knob"
@@ -448,7 +445,6 @@ check_pattern "mode-menu battle self-contained AIDE" "example-mode-menu/battle_r
 check_absent "mode-menu sniper no wrapper include" "example-mode-menu/sniper_3d/jni/Android.mk" "include \$\(PROJECT_ROOT\)/AIDE"
 check_absent "mode-menu battle no wrapper include" "example-mode-menu/battle_royale_offline/jni/Android.mk" "include \$\(PROJECT_ROOT\)/AIDE"
 check_pattern "AIDE build mode-menu target" "AIDE/build.sh" "build_mode_menu|mode-menu:\*"
-check_pattern "CI stages AIDE mode-menu" ".github/workflows/build.yaml" 'aide-mode-menu-\$stem-\$abi'
 check_pattern "README screenshot 27" "README.md" "docs/screenshots/27_datetime_demo\.png"
 check_pattern "README datepicker docs" "README.md" "datepicker\.h|DatePicker"
 check_pattern "README file picker helper" "README.md" "pickFile"

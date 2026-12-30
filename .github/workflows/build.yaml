@@ -52,13 +52,6 @@ jobs:
             make all ABI="$abi" JOBS=4
           done
 
-      - name: Build all AIDE projects and AIDE examples for every ABI
-        run: |
-          set -euo pipefail
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            make aide ITEM=0 ABI="$abi" JOBS=4
-          done
-
       - name: Stage binaries for every ABI
         run: |
           set -euo pipefail
@@ -91,26 +84,6 @@ jobs:
               install -m 0755 "build/$abi/examples/example_battle_royale_esp" "dist/example_battle_royale_esp-$abi"
               count=$((count + 1))
             fi
-            install -m 0755 "build/aide/$abi/libs/$abi/android-native-imgui" "dist/aide-main-$abi"
-            count=$((count + 1))
-            for mk in AIDE/jni/example/*/jni/Android.mk; do
-              stem="$(basename "$(dirname "$(dirname "$mk")")")"
-              install -m 0755 "build/aide/$abi/examples/$stem/libs/$abi/android-native-imgui" "dist/aide-example-$stem-$abi"
-              count=$((count + 1))
-            done
-            for mk in AIDE/jni/*/jni/Android.mk; do
-              stem="$(basename "$(dirname "$(dirname "$mk")")")"
-              if [ "$stem" = "example" ]; then
-                continue
-              fi
-              install -m 0755 "build/aide/$abi/added/$stem/libs/$abi/android-native-imgui" "dist/aide-project-$stem-$abi"
-              count=$((count + 1))
-            done
-            for mk in example-mode-menu/*/jni/Android.mk; do
-              stem="$(basename "$(dirname "$(dirname "$mk")")")"
-              install -m 0755 "build/aide/$abi/mode-menu/$stem/libs/$abi/android-native-imgui" "dist/aide-mode-menu-$stem-$abi"
-              count=$((count + 1))
-            done
             if [ "$count" -lt 4 ]; then
               echo "No binaries staged for $abi" >&2
               exit 1
