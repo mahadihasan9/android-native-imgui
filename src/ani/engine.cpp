@@ -89,7 +89,6 @@ static EGLSurface s_egl_surface = EGL_NO_SURFACE;
 static EGLContext s_egl_context = EGL_NO_CONTEXT;
 static bool s_imgui_ready = false;
 static std::atomic<int> s_target_fps{60};
-static std::atomic<int> s_idle_fps{30};
 
 static bool createEglContext() {
     const EGLint config_attributes[] = {
@@ -265,6 +264,10 @@ static void closeSurface() {
 
 static void recreateSurface() {
     ANI_LOG("recreating surface (blockSS=%d)", g_block_ss.load() ? 1 : 0);
+    if (s_imgui_ready) {
+        s_imgui_ready = false;
+        ImGui_ImplOpenGL3_Shutdown();
+    }
     destroyEglContext();
     closeSurface();
     if (!openSurface()) {
@@ -279,9 +282,11 @@ static void recreateSurface() {
         g_running = false;
         return;
     }
-    ImGui_ImplOpenGL3_Shutdown();
     if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
         ANI_LOG("ImGui renderer re-init failed");
+        destroyEglContext();
+        ANativeWindow_release(g_window);
+        g_window = nullptr;
         g_running = false;
         return;
     }
@@ -290,6 +295,7 @@ static void recreateSurface() {
                             static_cast<float>(g_display.height));
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
     glViewport(0, 0, g_display.width, g_display.height);
+    s_imgui_ready = true;
 }
 
 void requestSurfaceRecreate() {
@@ -353,7 +359,6 @@ void run() {
 
     auto last = std::chrono::steady_clock::now();
     auto last_display_check = last;
-    auto last_activity = last;
     while (g_running.load() && !ani::async::stopping()) {
         ani::async::pumpMain();
         auto now = std::chrono::steady_clock::now();
@@ -370,14 +375,7 @@ void run() {
             }
         }
 
-        ImGuiIO &io = ImGui::GetIO();
-        drainInput(io);
-        if (io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2] ||
-            io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f ||
-            io.MouseWheel != 0.0f || io.InputQueueCharacters.Size > 0 ||
-            ImGui::IsAnyItemActive()) {
-            last_activity = now;
-        }
+        drainInput(ImGui::GetIO());
         ImGui_ImplOpenGL3_NewFrame();
         ImGui::NewFrame();
 
@@ -404,13 +402,6 @@ void run() {
 
         now = std::chrono::steady_clock::now();
         int fps = s_target_fps.load();
-        int idle_fps = s_idle_fps.load();
-        auto idle_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                           now - last_activity)
-                           .count();
-        if (fps > 0 && idle_fps > 0 && idle_fps < fps && idle_ms >= 2000) {
-            fps = idle_fps;
-        }
         long long frame_us = fps > 0 ? 1000000LL / fps : 0;
         auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
         if (frame_us > 0 && elapsed < frame_us) {
@@ -431,7 +422,7 @@ void requestExit() {
     g_running = false;
 }
 
-void setTargetFPS(int fps) {
+void setFPS(int fps) {
     if (fps < 0) {
         fps = 0;
     } else if (fps > 1000) {
@@ -440,21 +431,8 @@ void setTargetFPS(int fps) {
     s_target_fps = fps;
 }
 
-int targetFPS() {
+int FPS() {
     return s_target_fps.load();
-}
-
-void setIdleFPS(int fps) {
-    if (fps < 0) {
-        fps = 0;
-    } else if (fps > 1000) {
-        fps = 1000;
-    }
-    s_idle_fps = fps;
-}
-
-int idleFPS() {
-    return s_idle_fps.load();
 }
 
 bool touchThrough() {

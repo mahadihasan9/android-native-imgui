@@ -23,7 +23,6 @@ static char s_name[96] = "player";
 static float s_speed = 1.0f;
 static bool s_enabled = true;
 static int s_target_fps = 60;
-static int s_idle_fps = 30;
 static char s_status[192] = "Ready";
 
 static void sectionHeader(const char *title) {
@@ -69,9 +68,9 @@ void ui_main() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.78f, 0.91f, 1.00f, 1.0f));
         ImGui::TextUnformatted("NATIVE OVERLAY");
         ImGui::PopStyleColor();
-        ImGui::TextDisabled("%dx%d  |  %d FPS  |  %d idle",
+        ImGui::TextDisabled("%dx%d  |  %d FPS",
                             ani::screenWidth(), ani::screenHeight(),
-                            ani::targetFPS(), ani::idleFPS());
+                            ani::FPS());
         ImGui::EndGroup();
     }
     ImGui::EndChild();
@@ -113,12 +112,10 @@ void ui_main() {
             }
 
             sectionHeader("PERFORMANCE");
-            if (ImGui::SliderInt("Active FPS", &s_target_fps, 15, 120)) {
-                ani::setTargetFPS(s_target_fps);
+            if (ImGui::SliderInt("FPS", &s_target_fps, 15, 120)) {
+                ani::setFPS(s_target_fps);
             }
-            if (ImGui::SliderInt("Idle FPS", &s_idle_fps, 5, 60)) {
-                ani::setIdleFPS(s_idle_fps);
-            }
+            ImGui::TextDisabled("Set 0 to remove the frame limit.");
 
             sectionHeader("WIDGETS");
             ImGui::InputText("Name", s_name, sizeof(s_name));
@@ -186,8 +183,7 @@ void ui_main() {
         if (ImGui::BeginTabItem("About")) {
             sectionHeader("SYSTEM");
             ImGui::TextWrapped("Standalone native ImGui overlay");
-            ImGui::Text("Target FPS: %d", ani::targetFPS());
-            ImGui::Text("Idle FPS: %d", ani::idleFPS());
+            ImGui::Text("FPS: %d", ani::FPS());
             ImGui::Text("Touch through: %s", s_touch_through ? "ON" : "OFF");
             ImGui::Text("Screenshot blocking: %s", s_block_ss ? "ON" : "OFF");
             sectionHeader("NOTIFICATIONS");
