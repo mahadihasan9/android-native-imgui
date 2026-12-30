@@ -126,9 +126,25 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-      - name: Attach binaries to release
+      - name: Package source and binaries
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          rm -rf release
+          mkdir -p release
+          tag="${GITHUB_REF_NAME}"
+          git archive --format=zip \
+            --prefix="android-native-imgui-${tag}/" \
+            -o "release/android-native-imgui-${tag}-source.zip" HEAD
+          (cd dist && zip -r "../release/android-native-imgui-${tag}-binaries.zip" .)
+          unzip -l "release/android-native-imgui-${tag}-source.zip" | tail -n 3
+          unzip -l "release/android-native-imgui-${tag}-binaries.zip" | tail -n 3
+
+      - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/*
+            release/*
           generate_release_notes: true
