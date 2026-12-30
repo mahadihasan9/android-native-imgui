@@ -18,6 +18,7 @@
 
 #include "ani/ui.h"
 #include "ani/async.h"
+#include "ani/timer.h"
 #include "ani/ui/notify.h"
 #include "ani/ui/toggle.h"
 #include "ani/ui/wheel.h"

@@ -262,7 +262,7 @@ Rebuild the binary or examples after pulling:
 
 ```sh
 make main        # workspace/main.cpp and workspace/tmp.cpp, arm64-v8a
-make all         # both workspaces + all 27 examples, arm64-v8a
+make all         # both workspaces + all 28 examples, arm64-v8a
 make ABI=x86_64 main
 ```
 
@@ -294,7 +294,7 @@ To download prebuilt binaries without a PC, open the repository's **Actions**
 tab, select the latest **Build all ABIs** run on `main` (pushing to `main` or
 using **Run workflow** starts one), download the `android-native-imgui-all-abis`
 artifact, and pick the file for your device ABI. The artifact contains every
-workspace, all 27 examples, both `example-mode-menu` projects, the AIDE main
+workspace, all 28 examples, both `example-mode-menu` projects, the AIDE main
 project, every AIDE example and any added AIDE project, each built for
 `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`; file names end with `-<abi>`.
 
@@ -487,7 +487,7 @@ calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
 with the same Exit button already included.
 
-`examples/` holds 27 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
+`examples/` holds 28 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
 
 | # | File | Demonstrates |
 | --- | --- | --- |
@@ -518,6 +518,7 @@ with the same Exit button already included.
 | 25 | `25_search_demo.cpp` | vector and JSON-object filtering with `ani::ui::searchBar` |
 | 26 | `26_filebrowser_demo.cpp` | Open/Save/Folder dialog with `ani::ui::ImGuiFileBrowser`, back/forward history and one-call `ani::ui::pickFile` |
 | 27 | `27_datetime_demo.cpp` | analog clock/date, digital date/time, AM/PM switch and both date picker libraries |
+| 28 | `28_timer_demo.cpp` | main-thread `ani::after`/`ani::every` timers, cancellation and the stateful `ani::Timer` countdown/progress helper |
 | — | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 | — | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
 
@@ -532,12 +533,12 @@ void ui_main();
 `imgui_internal.h`, the optional UI headers (`ui/notify.h`, `ui/toggle.h`,
 `ui/wheel.h`, `ui/knob.h`, `ui/spinner.h`, `ui/search.h`, `ui/filebrowser.h`,
 `ui/datepicker.h`, `ui/datepicker_emarti.h`, `ui/datetime.h`), nlohmann/json, KittyMemoryEx, and the feature headers for the UI, keyboard,
-logging, config, HTTP, memory, terminal, image, video, audio and font helpers.
+logging, config, HTTP, memory, terminal, image, video, audio, timer and font helpers.
 New code should include only the lighter headers it actually uses: `ani/ui.h`
 for ImGui/core, plus `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`,
 `ani/ui/knob.h`, `ani/ui/spinner.h`, `ani/ui/search.h`, `ani/ui/filebrowser.h`,
-`ani/ui/datepicker.h`, `ani/ui/datepicker_emarti.h` or `ani/ui/datetime.h`
-for those widgets (or `ani/ui/libs.h` for all optional UI modules at once), and
+`ani/ui/datepicker.h`, `ani/ui/datepicker_emarti.h`, `ani/ui/datetime.h` or
+`ani/timer.h` for timers (and `ani/ui/libs.h` for all optional UI modules at once), and
 feature headers such as
 `ani/log.h`, `ani/config.h`, `ani/http.h` (`ani/net.h` remains as its
 compatibility alias), `ani/memory.h`, `ani/terminal.h`, `ani/images.h`,
@@ -593,10 +594,10 @@ showImage("sample.png", 160.0f, 0.0f);
 
 Taken on a rooted Android 12 device (720x1612, arm64-v8a) from the CMake
 binaries. Every example is also available as a separate AIDE project under
-`AIDE/jni/example/`. Example 21 needs a live Unity IL2CPP game, so it has no
-screenshot; examples 19, 20, 22, 23, 24, 25, 26 and 27 are real device captures of
-the video player, audio player, fonts, knobs, spinners, search, file browser
-and date/time demo.
+`AIDE/jni/example/`. Example 21 needs a live Unity IL2CPP game and example 28 is
+interactive, so they have no screenshot; examples 19, 20, 22, 23, 24, 25, 26
+and 27 are real device captures of the video player, audio player, fonts,
+knobs, spinners, search, file browser and date/time demo.
 
 <table>
   <tr>
@@ -1973,6 +1974,7 @@ AIDE/jni/example/24_spinner_demo/jni/
 AIDE/jni/example/25_search_demo/jni/
 AIDE/jni/example/26_filebrowser_demo/jni/
 AIDE/jni/example/27_datetime_demo/jni/
+AIDE/jni/example/28_timer_demo/jni/
 ```
 
 The two `example-mode-menu` projects are also self-contained AIDE projects:
@@ -2027,7 +2029,7 @@ AIDE/build.sh arm64-v8a example:01_hello_menu
 ```
 
 The AIDE list contains `AIDE main (AIDE/jni/main.cpp)`, every added project
-`AIDE/jni/<name>/` created with `make add-file`, and all 27 ready-to-open AIDE
+`AIDE/jni/<name>/` created with `make add-file`, and all 28 ready-to-open AIDE
 example projects. Each added project stores `<name>.cpp`, `Android.mk` and
 `Application.mk` in `AIDE/jni/<name>/jni/`, generated from the canonical files
 like the example projects with its own source name and relative root. It
@@ -2102,7 +2104,7 @@ make all ABI="$abi" JOBS=4
 make aide ITEM=0 ABI="$abi" JOBS=4
 ```
 
-`make all` builds both workspaces, all 27 examples and both
+`make all` builds both workspaces, all 28 examples and both
 `example-mode-menu` projects; `make aide ITEM=0` builds the AIDE main project,
 every AIDE example and every added AIDE project. All binaries are staged in one
 artifact with unique names:

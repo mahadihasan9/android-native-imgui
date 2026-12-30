@@ -30,6 +30,9 @@
 #include "ANativeWindowCreator.h"
 #include "ani/async.h"
 #include "ani/ui.h"
+#ifdef ANI_FEATURE_TIMER
+#include "ani/timer.h"
+#endif
 #ifdef ANI_FEATURE_NOTIFY
 #include "ani/ui/notify.h"
 #endif
@@ -361,6 +364,9 @@ void run() {
     auto last_display_check = last;
     while (g_running.load() && !ani::async::stopping()) {
         ani::async::pumpMain();
+#ifdef ANI_FEATURE_TIMER
+        ani::detail::pumpTimers();
+#endif
         auto now = std::chrono::steady_clock::now();
         if (now - last_display_check >= std::chrono::milliseconds(250)) {
             last_display_check = now;
@@ -410,6 +416,9 @@ void run() {
         last = now;
     }
 
+#ifdef ANI_FEATURE_TIMER
+    cancelAllTimers();
+#endif
     async::shutdown();
     shutdownInput();
     shutdownRenderer();

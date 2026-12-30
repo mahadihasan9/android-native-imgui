@@ -95,8 +95,8 @@ reaches. A source that includes only
 `ani/ui.h` (plus the base engine) skips imgui-notify, imgui-toggle,
 imgui-wheels, imgui-knobs, imgui-spinner, imgui-search, imgui-filebrowser,
 imgui-datepicker, imgui-datepicker-emarti, config, HTTP/mbedTLS,
-KittyMemoryEx, Keystone, `unityscan`, terminal, logging, images, video, audio
-and font. Optional UI libraries are opt-in through their headers:
+KittyMemoryEx, Keystone, `unityscan`, terminal, logging, timer, images, video,
+audio and font. Optional UI libraries are opt-in through their headers:
 `ani/ui/notify.h` selects `imgui_notify`, `ani/ui/toggle.h` selects
 `imgui_toggle`, `ani/ui/wheel.h` selects `imgui_wheels`, `ani/ui/knob.h`
 selects `imgui_knobs`, `ani/ui/spinner.h` selects `imgui_spinner`,
@@ -104,7 +104,8 @@ selects `imgui_knobs`, `ani/ui/spinner.h` selects `imgui_spinner`,
 `imgui_filebrowser`, `ani/ui/datepicker.h` selects `imgui_datepicker` and
 `ani/ui/datepicker_emarti.h` selects `imgui_datepicker_emarti`.
 `ani/ui/datetime.h` is header-only and `ani/ui/libs.h` aggregates all optional
-UI modules without changing `ani/ui.h`. The header-to-library link is declared with `header=` in each
+UI modules without changing `ani/ui.h`. `ani/timer.h` selects the opt-in
+`timer` feature (main-thread timers and the `ani::Timer` helper). The header-to-library link is declared with `header=` in each
 library's `.txt` metadata. Including `ani/font.h` selects the `font` feature
 (font code, HarfBuzz and bidi); including `ani/ani.h` selects every feature
 header and media library for compatibility.
@@ -112,9 +113,9 @@ header and media library for compatibility.
 Do not include `ani/ani.h` by default. It is the compatibility umbrella that
 pulls every feature header and media library into the translation unit, which
 increases compile time and binary inputs even for a simple ImGui window. All
-27 examples, workspaces and generated `make add-file` templates instead include
+28 examples, workspaces and generated `make add-file` templates instead include
 only the lightweight headers they need (`ani/ui.h`, plus a feature header such
-as `ani/config.h`, `ani/http.h` or `ani/images.h` when required).
+as `ani/config.h`, `ani/http.h`, `ani/images.h` or `ani/timer.h` when required).
 
 Create a new workspace file or AIDE project with an Exit button already wired:
 
@@ -297,6 +298,7 @@ uses to keep compile times down:
 | `ani/video.h` | `ani::video::Player` and `showVideo()`/`showVideoFile()`/`hideVideo()`/`closeVideo()`/`videoVisible()` | `<memory>`, `<string>` |
 | `ani/audio.h` | `ani::audio::Player` and `showAudio()`/`hideAudio()`/`closeAudio()`/`audioVisible()` | `<memory>`, `<string>` |
 | `ani/font.h` | `ani::font::init()` and `ani::font::get()` | `imgui.h` |
+| `ani/timer.h` | `ani::after`, `ani::every`, `ani::cancelTimer`, `ani::timerActive`, `ani::cancelAllTimers`, `ani::Timer` | `<chrono>`, `<cstdint>`, `<functional>` (selects `timer`) |
 
 So `ImGui::` and the lifecycle/display helpers are available after
 `#include "ani/ui.h"`; include the matching UI or feature header for `notify`,
@@ -308,7 +310,7 @@ The compatibility umbrella `ani/ani.h` includes `imgui.h`, `imgui_internal.h`,
 `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`,
 `ani/ui/spinner.h`, `ani/ui/search.h`, `ani/ui/filebrowser.h`,
 `ani/ui/datepicker.h`, `ani/ui/datepicker_emarti.h`, `ani/ui/datetime.h`,
-`KittyMemoryMgr.hpp`,
+`ani/timer.h`, `KittyMemoryMgr.hpp`,
 `<cstdint>`, `<string>`, `<nlohmann/json.hpp>` and every feature header above.
 Avoid it as a
 default: it pulls every feature header and media library into the translation
@@ -548,7 +550,7 @@ after `ui_main()`, so it stays above finger-sized controls.
 Everything below is available from the matching lightweight header under
 `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h` with
 `net.h` as its compatibility alias, `memory.h`, `terminal.h`, `images.h`,
-`video.h`, `audio.h` and `font.h`) or an opt-in UI header under
+`video.h`, `audio.h`, `timer.h` and `font.h`) or an opt-in UI header under
 `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`, `spinner.h`,
 `search.h`, `filebrowser.h`, `datepicker.h`, `datepicker_emarti.h`,
 `datetime.h`; `libs.h` aggregates all of them). The compatibility umbrella `ani/ani.h`
@@ -1977,6 +1979,60 @@ ani::ui::digitalDateTime("digital", now, !ampm);
 - Example 27 has an AM/PM toggle that drives the analog clock label and the
   digital time at the same time.
 
+### 5.22 Timers (`ani/timer.h`)
+
+`ani/timer.h` is an opt-in lightweight timer header that selects the `timer`
+feature (`src/ani/timer.cpp`, `ANI_FEATURE_TIMER`) in both CMake and AIDE.
+Callbacks run on the main/render thread at the start of the frame, so they can
+safely call `notify()`, `LOGI()`, `ani::swipe()` or update UI state.
+
+```cpp
+#include "ani/log.h"
+#include "ani/timer.h"
+#include "ani/ui/notify.h"
+
+ani::TimerId oneShot = ani::after(3000, [] {
+    notify("3 seconds passed!", NotifyType::Success);
+});
+
+ani::TimerId loop = ani::every(2000, [] {
+    LOGI("Running every 2 seconds...");
+});
+ani::cancelTimer(loop);
+
+static ani::Timer cooldown(5.0f);
+if (ImGui::Button("Start")) cooldown.start();
+if (cooldown.running()) {
+    ImGui::Text("Remaining: %.1f s", cooldown.remaining());
+    ImGui::ProgressBar(cooldown.progress());
+}
+```
+
+| Function | Arguments | Returns | Description |
+| --- | --- | --- | --- |
+| `ani::after` | `int delay_ms`, `std::function<void()> callback` | `ani::TimerId` | Run the callback once on the main thread after the delay. |
+| `ani::every` | `int interval_ms`, `std::function<void()> callback` | `ani::TimerId` | Run the callback repeatedly at the fixed interval on the main thread. |
+| `ani::cancelTimer` | `TimerId id` | `bool` | Cancel a pending or repeating timer; `true` if it was active. |
+| `ani::timerActive` | `TimerId id` | `bool` | Check whether a timer is still scheduled. |
+| `ani::cancelAllTimers` | none | `void` | Cancel every scheduled timer. |
+
+- `after()` and `every()` use milliseconds, matching the email API; `every()`
+  clamps intervals below `1 ms` to `1 ms`. When a frame is slow, a repeating
+  timer fires at most once for that frame instead of bursting missed ticks.
+- `TimerId` is `std::uint64_t`; `ani::kInvalidTimer` (`0`) is returned for an
+  empty callback and can be passed safely to `cancelTimer`/`timerActive`.
+- Callbacks can call `cancelTimer()`, `after()` or `every()` themselves.
+  Pending callbacks are cancelled automatically when the engine exits.
+- `ani::Timer` is a stateful countdown helper using `steady_clock` and works
+  without engine hooks: `Timer()`, `Timer(float seconds)`, `start()`,
+  `start(seconds)`, `pause()`, `resume()`, `stop()`, `reset()`,
+  `setDuration(seconds)`, `running()`, `paused()`, `finished()`, `duration()`,
+  `elapsed()`, `remaining()` and `progress()` (`0.0` to `1.0`). `Timer` takes
+  seconds, matching `Timer(5.0f)` in the API.
+- The timer registry is thread-safe; `cancelAllTimers()` also runs when the
+  engine loop shuts down. Example 28 shows delayed notifications, a repeating
+  log loop and the progress helper.
+
 `ani/ui/libs.h` includes every optional `ani/ui/*.h` library wrapper at once
 for code that wants all of them; it is not included by the lightweight
 `ani/ui.h`. It also exposes the included module list as
@@ -2589,6 +2645,15 @@ scanner selects both date picker libraries from the wrapper headers while
 `datetime.h` adds no library source; check the result in CMake and AIDE with the
 same include set. The screenshot is a real device capture.
 
+### 28: timers
+
+`28_timer_demo.cpp` includes `ani/timer.h` and shows a one-shot 3-second
+notification (`ani::after`), a repeating 2-second log loop (`ani::every`) with
+cancel buttons, and the stateful `ani::Timer` countdown with Start, Pause,
+Resume, Reset and progress bar. The `timer` feature compiles and links
+`src/ani/timer.cpp` only when a source includes `ani/timer.h`, and the engine
+pumps timer callbacks on the main/render thread before each frame.
+
 ---
 
 ## 10. Create a new window
@@ -3128,7 +3193,7 @@ make aide
 
 - Public functions are declared in the matching header under `include/ani/`
   (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h`/`net.h`, `memory.h`,
-  `terminal.h`, `images.h`, `video.h`, `audio.h`, `font.h`) or an opt-in UI
+  `terminal.h`, `images.h`, `video.h`, `audio.h`, `timer.h`, `font.h`) or an opt-in UI
   header under `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`,
   `spinner.h`, `search.h`, `filebrowser.h`, `datepicker.h`, `datepicker_emarti.h`,
   `datetime.h`; `libs.h` includes the optional UI wrappers). The umbrella
@@ -3277,7 +3342,7 @@ sets `-std=c++17`.
 
 `.github/workflows/build.yaml` installs NDK r28c, runs `make check`, then runs
 `make all ABI="$abi" JOBS=4` and `make aide ITEM=0 ABI="$abi" JOBS=4` for each
-of the four ABIs. That builds both workspaces, all 27 examples, both
+of the four ABIs. That builds both workspaces, all 28 examples, both
 `example-mode-menu` projects, the AIDE main project and every AIDE project and
 example for all four ABIs. Everything is uploaded in the
 `android-native-imgui-all-abis` artifact with unique `-<abi>` file names. A tag
@@ -3567,7 +3632,7 @@ android-native-imgui/
     tmp.cpp                   pure ImGui scratch workspace
     jni/Android.mk            wrapper that builds workspace/main.cpp in AIDE
     jni/Application.mk        wrapper for the workspace AIDE project
-  examples/                   27 standalone examples
+  examples/                   28 standalone examples
   docs/screenshots/           real device screenshots for the README (01-20, 22-27)
   scripts/
     colors.sh                 shared terminal banner, color and status helpers

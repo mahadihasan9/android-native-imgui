@@ -168,6 +168,7 @@ scan_file() {
 
         case "$child" in
             include/ani/log.h) add_builtin log ;;
+            include/ani/timer.h) add_builtin timer ;;
             include/ani/config.h|src/ani/crypto.h) add_builtin config ;;
             include/ani/http.h|include/ani/net.h) add_builtin http ;;
             include/ani/memory.h) add_builtin memory ;;

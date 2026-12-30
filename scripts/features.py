@@ -15,6 +15,7 @@ INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 
 BUILTIN_HEADERS = {
     "include/ani/log.h": "log",
+    "include/ani/timer.h": "timer",
     "include/ani/config.h": "config",
     "src/ani/crypto.h": "config",
     "include/ani/http.h": "http",

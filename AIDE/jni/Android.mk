@@ -38,6 +38,7 @@ LOCAL_SRC_FILES := \
     $(if $(filter http,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/net.cpp) \
     $(if $(filter memory,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/memory.cpp) \
     $(if $(filter log,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/log.cpp) \
+    $(if $(filter timer,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/timer.cpp) \
     $(if $(filter terminal,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/terminal.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/font.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/shaping.cpp) \
@@ -74,6 +75,10 @@ LOCAL_CPPFLAGS := \
 
 ifneq ($(filter images,$(ANI_FEATURES)),)
 LOCAL_CPPFLAGS += -DANI_FEATURE_IMAGES
+endif
+
+ifneq ($(filter timer,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_TIMER
 endif
 
 ifneq ($(filter video,$(ANI_FEATURES)),)
