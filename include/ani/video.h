@@ -11,6 +11,9 @@
 
 namespace ani {
 
+constexpr float kMaxVideoWidth = 400.0f;
+constexpr float kMaxVideoHeight = 300.0f;
+
 void showVideo(const char *path, float height = 0.0f, float width = 0.0f,
                bool separateWindow = false);
 void showVideo(const char *path, bool separateWindow);

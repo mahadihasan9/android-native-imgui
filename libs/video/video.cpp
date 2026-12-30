@@ -272,6 +272,17 @@ void computeDrawSize(int sourceWidth, int sourceHeight, float height, float widt
     if (drawHeight < 1.0f) {
         drawHeight = 1.0f;
     }
+    if (drawWidth > ani::kMaxVideoWidth || drawHeight > ani::kMaxVideoHeight) {
+        float scale = 1.0f;
+        if (drawWidth > ani::kMaxVideoWidth) {
+            scale = ani::kMaxVideoWidth / drawWidth;
+        }
+        if (drawHeight * scale > ani::kMaxVideoHeight) {
+            scale = ani::kMaxVideoHeight / drawHeight;
+        }
+        drawWidth *= scale;
+        drawHeight *= scale;
+    }
 }
 
 inline unsigned char clampByte(int value) {
@@ -282,6 +293,39 @@ inline unsigned char clampByte(int value) {
         return 255;
     }
     return static_cast<unsigned char>(value);
+}
+
+struct YuvTables {
+    int y[256];
+    int rv[256];
+    int gu[256];
+    int gv[256];
+    int bu[256];
+
+    YuvTables() {
+        for (int i = 0; i < 256; ++i) {
+            int chroma = i - 128;
+            y[i] = 298 * (i - 16) + 128;
+            rv[i] = 409 * chroma;
+            gu[i] = -100 * chroma;
+            gv[i] = -208 * chroma;
+            bu[i] = 516 * chroma;
+        }
+    }
+};
+
+const YuvTables &yuvTables() {
+    static const YuvTables tables;
+    return tables;
+}
+
+inline void writeRgba(unsigned char *dst, unsigned char luma, unsigned char u,
+                      unsigned char v, const YuvTables &tables) {
+    int yy = tables.y[luma];
+    dst[0] = clampByte((yy + tables.rv[v]) >> 8);
+    dst[1] = clampByte((yy + tables.gu[u] + tables.gv[v]) >> 8);
+    dst[2] = clampByte((yy + tables.bu[u]) >> 8);
+    dst[3] = 255;
 }
 
 std::string playerTitle(const std::string &path, const void *instance) {
@@ -399,6 +443,10 @@ struct Player::Impl {
     bool hasPending = false;
     Frame pending;
     std::vector<unsigned char> rgba;
+    std::vector<int> mapX;
+    std::vector<int> chromaX;
+    std::vector<int> mapY;
+    std::vector<int> chromaY;
     int frameWidth = 0;
     int frameHeight = 0;
 
@@ -1221,18 +1269,15 @@ struct Player::Impl {
             return;
         }
         int nativeMax = std::max(nativeWidth, nativeHeight);
-        double scale = 1.0;
-        if ((height > 0.0f && std::isfinite(height)) || (width > 0.0f && std::isfinite(width))) {
-            float drawWidth = 0.0f;
-            float drawHeight = 0.0f;
-            computeDrawSize(nativeWidth, nativeHeight,
-                            std::isfinite(height) ? height : 0.0f,
-                            std::isfinite(width) ? width : 0.0f,
-                            drawWidth, drawHeight);
-            double scaleX = static_cast<double>(drawWidth) / static_cast<double>(nativeWidth);
-            double scaleY = static_cast<double>(drawHeight) / static_cast<double>(nativeHeight);
-            scale = std::min(scale, std::min(scaleX, scaleY));
-        }
+        float drawWidth = 0.0f;
+        float drawHeight = 0.0f;
+        computeDrawSize(nativeWidth, nativeHeight,
+                        std::isfinite(height) ? height : 0.0f,
+                        std::isfinite(width) ? width : 0.0f,
+                        drawWidth, drawHeight);
+        double scaleX = static_cast<double>(drawWidth) / static_cast<double>(nativeWidth);
+        double scaleY = static_cast<double>(drawHeight) / static_cast<double>(nativeHeight);
+        double scale = std::min(scaleX, scaleY);
         double edgeScale = static_cast<double>(kMaxVideoDecodeEdge) /
                            static_cast<double>(nativeMax);
         double pixelScale = std::sqrt(static_cast<double>(kMaxVideoDecodePixels) /
@@ -1296,9 +1341,9 @@ struct Player::Impl {
             return false;
         }
 
-        bool rotate = rotationDegrees == 90 || rotationDegrees == 270;
-        int nativeWidth = rotate ? croppedHeight : croppedWidth;
-        int nativeHeight = rotate ? croppedWidth : croppedHeight;
+        bool swapAxes = rotationDegrees == 90 || rotationDegrees == 270;
+        int nativeWidth = swapAxes ? croppedHeight : croppedWidth;
+        int nativeHeight = swapAxes ? croppedWidth : croppedHeight;
         int outputWidth = 0;
         int outputHeight = 0;
         computeTargetSize(nativeWidth, nativeHeight, outputWidth, outputHeight);
@@ -1307,81 +1352,136 @@ struct Player::Impl {
         out.ptsUs = ptsUs;
         out.rgba.resize(static_cast<size_t>(outputWidth) * static_cast<size_t>(outputHeight) * 4);
 
-        for (int y = 0; y < outputHeight; ++y) {
-            int rotatedY = static_cast<int>(
-                static_cast<int64_t>(y) * static_cast<int64_t>(nativeHeight) /
-                static_cast<int64_t>(outputHeight));
+        mapX.resize(static_cast<size_t>(outputWidth));
+        chromaX.resize(static_cast<size_t>(outputWidth));
+        mapY.resize(static_cast<size_t>(outputHeight));
+        chromaY.resize(static_cast<size_t>(outputHeight));
+
+        if (!swapAxes) {
             for (int x = 0; x < outputWidth; ++x) {
                 int rotatedX = static_cast<int>(
                     static_cast<int64_t>(x) * static_cast<int64_t>(nativeWidth) /
                     static_cast<int64_t>(outputWidth));
-                int sx = rotatedX;
-                int sy = rotatedY;
-                switch (rotationDegrees) {
-                    case 90:
-                        sx = rotatedY;
-                        sy = croppedHeight - 1 - rotatedX;
-                        break;
-                    case 180:
-                        sx = croppedWidth - 1 - rotatedX;
-                        sy = croppedHeight - 1 - rotatedY;
-                        break;
-                    case 270:
-                        sx = croppedWidth - 1 - rotatedY;
-                        sy = rotatedX;
-                        break;
-                    default:
-                        break;
-                }
+                int sx = rotationDegrees == 180 ? croppedWidth - 1 - rotatedX : rotatedX;
                 int sourceX = cropLeft + sx;
-                int sourceY = cropTop + sy;
                 if (sourceX < 0) {
                     sourceX = 0;
-                }
-                if (sourceY < 0) {
-                    sourceY = 0;
-                }
-                if (sourceX >= rowStride) {
+                } else if (sourceX >= rowStride) {
                     sourceX = rowStride - 1;
                 }
-                if (sourceY >= rows) {
+                mapX[static_cast<size_t>(x)] = sourceX;
+                chromaX[static_cast<size_t>(x)] = sourceX / 2;
+            }
+            for (int y = 0; y < outputHeight; ++y) {
+                int rotatedY = static_cast<int>(
+                    static_cast<int64_t>(y) * static_cast<int64_t>(nativeHeight) /
+                    static_cast<int64_t>(outputHeight));
+                int sy = rotationDegrees == 180 ? croppedHeight - 1 - rotatedY : rotatedY;
+                int sourceY = cropTop + sy;
+                if (sourceY < 0) {
+                    sourceY = 0;
+                } else if (sourceY >= rows) {
                     sourceY = rows - 1;
                 }
-
-                int chromaX = sourceX / 2;
-                int chromaY = sourceY / 2;
-                unsigned char luma = data[static_cast<size_t>(sourceY) *
-                                              static_cast<size_t>(rowStride) +
-                                          static_cast<size_t>(sourceX)];
-                unsigned char u = 128;
-                unsigned char v = 128;
-                if (semiPlanar) {
-                    size_t index = uvStart + static_cast<size_t>(chromaY) *
-                                                 static_cast<size_t>(rowStride) +
-                                   static_cast<size_t>(chromaX) * 2;
-                    u = data[index];
-                    v = data[index + 1];
-                } else {
-                    size_t index = static_cast<size_t>(chromaY) *
-                                       static_cast<size_t>(chromaStride) +
-                                   static_cast<size_t>(chromaX);
-                    u = data[uvStart + index];
-                    v = data[vStart + index];
+                mapY[static_cast<size_t>(y)] = sourceY;
+                chromaY[static_cast<size_t>(y)] = sourceY / 2;
+            }
+        } else {
+            for (int x = 0; x < outputWidth; ++x) {
+                int rotatedX = static_cast<int>(
+                    static_cast<int64_t>(x) * static_cast<int64_t>(nativeWidth) /
+                    static_cast<int64_t>(outputWidth));
+                int sy = rotationDegrees == 90 ? croppedHeight - 1 - rotatedX : rotatedX;
+                int sourceY = cropTop + sy;
+                if (sourceY < 0) {
+                    sourceY = 0;
+                } else if (sourceY >= rows) {
+                    sourceY = rows - 1;
                 }
+                mapX[static_cast<size_t>(x)] = sourceY;
+                chromaX[static_cast<size_t>(x)] = sourceY / 2;
+            }
+            for (int y = 0; y < outputHeight; ++y) {
+                int rotatedY = static_cast<int>(
+                    static_cast<int64_t>(y) * static_cast<int64_t>(nativeHeight) /
+                    static_cast<int64_t>(outputHeight));
+                int sx = rotationDegrees == 90 ? rotatedY : croppedWidth - 1 - rotatedY;
+                int sourceX = cropLeft + sx;
+                if (sourceX < 0) {
+                    sourceX = 0;
+                } else if (sourceX >= rowStride) {
+                    sourceX = rowStride - 1;
+                }
+                mapY[static_cast<size_t>(y)] = sourceX;
+                chromaY[static_cast<size_t>(y)] = sourceX / 2;
+            }
+        }
 
-                int yy = static_cast<int>(luma) - 16;
-                int uu = static_cast<int>(u) - 128;
-                int vv = static_cast<int>(v) - 128;
-                int r = (298 * yy + 409 * vv + 128) >> 8;
-                int g = (298 * yy - 100 * uu - 208 * vv + 128) >> 8;
-                int b = (298 * yy + 516 * uu + 128) >> 8;
-                size_t pixel = (static_cast<size_t>(y) * static_cast<size_t>(outputWidth) +
-                                static_cast<size_t>(x)) *
-                               4;
-                out.rgba[pixel] = clampByte(r);
-                out.rgba[pixel + 1] = clampByte(g);
-                out.rgba[pixel + 2] = clampByte(b);
-                out.rgba[pixel + 3] = 255;
+        const YuvTables &tables = yuvTables();
+        size_t outputStride = static_cast<size_t>(outputWidth) * 4;
+        if (!swapAxes) {
+            for (int y = 0; y < outputHeight; ++y) {
+                int sourceY = mapY[static_cast<size_t>(y)];
+                int chromaRow = chromaY[static_cast<size_t>(y)];
+                const unsigned char *yRow = data + static_cast<size_t>(sourceY) * rowStride;
+                unsigned char *dst = out.rgba.data() + static_cast<size_t>(y) * outputStride;
+                if (semiPlanar) {
+                    const unsigned char *uvRow =
+                        data + uvStart + static_cast<size_t>(chromaRow) * rowStride;
+                    for (int x = 0; x < outputWidth; ++x) {
+                        size_t xi = static_cast<size_t>(x);
+                        unsigned char luma = yRow[mapX[xi]];
+                        size_t chromaOffset = static_cast<size_t>(chromaX[xi]) * 2;
+                        writeRgba(dst, luma, uvRow[chromaOffset], uvRow[chromaOffset + 1], tables);
+                        dst += 4;
+                    }
+                } else {
+                    const unsigned char *uRow =
+                        data + uvStart + static_cast<size_t>(chromaRow) * chromaStride;
+                    const unsigned char *vRow =
+                        data + vStart + static_cast<size_t>(chromaRow) * chromaStride;
+                    for (int x = 0; x < outputWidth; ++x) {
+                        size_t xi = static_cast<size_t>(x);
+                        unsigned char luma = yRow[mapX[xi]];
+                        size_t chromaOffset = static_cast<size_t>(chromaX[xi]);
+                        writeRgba(dst, luma, uRow[chromaOffset], vRow[chromaOffset], tables);
+                        dst += 4;
+                    }
+                }
+            }
+        } else {
+            for (int y = 0; y < outputHeight; ++y) {
+                int sourceX = mapY[static_cast<size_t>(y)];
+                int chromaCol = chromaY[static_cast<size_t>(y)];
+                unsigned char *dst = out.rgba.data() + static_cast<size_t>(y) * outputStride;
+                if (semiPlanar) {
+                    for (int x = 0; x < outputWidth; ++x) {
+                        size_t xi = static_cast<size_t>(x);
+                        int sourceY = mapX[xi];
+                        int chromaRow = chromaX[xi];
+                        const unsigned char *yRow =
+                            data + static_cast<size_t>(sourceY) * rowStride;
+                        size_t chromaOffset =
+                            uvStart + static_cast<size_t>(chromaRow) * rowStride +
+                            static_cast<size_t>(chromaCol) * 2;
+                        writeRgba(dst, yRow[sourceX], data[chromaOffset],
+                                  data[chromaOffset + 1], tables);
+                        dst += 4;
+                    }
+                } else {
+                    for (int x = 0; x < outputWidth; ++x) {
+                        size_t xi = static_cast<size_t>(x);
+                        int sourceY = mapX[xi];
+                        int chromaRow = chromaX[xi];
+                        const unsigned char *yRow =
+                            data + static_cast<size_t>(sourceY) * rowStride;
+                        size_t chromaOffset = static_cast<size_t>(chromaRow) * chromaStride +
+                                              static_cast<size_t>(chromaCol);
+                        writeRgba(dst, yRow[sourceX], data[uvStart + chromaOffset],
+                                  data[vStart + chromaOffset], tables);
+                        dst += 4;
+                    }
+                }
             }
         }
         return true;
@@ -1799,10 +1899,9 @@ struct Player::Impl {
         }
 
         if (!hasFrame && !hasPending && !eos) {
-            Frame frame;
-            if (decodeNextFrame(frame, 100000)) {
-                applyFrame(frame);
-                positionUs = static_cast<double>(frame.ptsUs);
+            if (decodeNextFrame(pending, 100000)) {
+                applyFrame(pending);
+                positionUs = static_cast<double>(pending.ptsUs);
                 wallPositionUs = positionUs;
                 lastPtsUs = positionUs;
             }
@@ -1817,8 +1916,7 @@ struct Player::Impl {
             std::max(0.0, wallPositionUs - std::max(frameIntervalUs * 2.0, 50000.0)));
         while (budget-- > 0) {
             if (!hasPending) {
-                Frame frame;
-                if (!decodeNextFrame(frame, 0, discardBefore)) {
+                if (!decodeNextFrame(pending, 0, discardBefore)) {
                     if (eos) {
                         playing = false;
                         hasLastTick = false;
@@ -1828,7 +1926,6 @@ struct Player::Impl {
                     }
                     break;
                 }
-                pending = std::move(frame);
                 hasPending = true;
             }
             if (static_cast<double>(pending.ptsUs) <= wallPositionUs + 1000.0) {

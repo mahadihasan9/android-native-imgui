@@ -1496,6 +1496,12 @@ or `.`); AIDE builds read runtime files directly.
   persistent window with titlebar minimize/collapse and close buttons; one call
   from a button click is enough. Closing hides the window even if `ani::showVideo()`
   is called every frame.
+- Video drawing is capped to `ani::kMaxVideoWidth` (400 px) and
+  `ani::kMaxVideoHeight` (300 px) while preserving aspect ratio, so `0`/`0`
+  dimensions or large explicit sizes still open a compact window. Frames are
+  converted directly to that capped size with precomputed YUV tables and
+  coordinate maps, and frame buffers are reused, reducing CPU work and texture
+  uploads for large or high-resolution files.
 - Existing readable regular runtime files are preferred automatically. Prefix
   with `file:` or `path:` to force runtime lookup, or `asset:` or `embedded:` to
   force embedded lookup. `ani::showVideoFile(path, ...)` is a convenience wrapper
@@ -2450,8 +2456,8 @@ each example also has an AIDE project under `AIDE/jni/example/`.
 ### 1–5: basic widgets
 
 `01_hello_menu.cpp` is the smallest useful program: one window, an FPS line, an
-MP4 file picker that opens the selected video in a separate window with
-`ani::showVideo(file_path.c_str(), true)`, and a button that calls
+MP4 file picker that opens the selected video in a small separate window with
+`ani::showVideo(file_path.c_str(), true)`, and an Exit button that calls
 `ani::requestExit()`.
 
 `02_button_toggle.cpp` counts button taps and demonstrates `ani::ui::toggle`.

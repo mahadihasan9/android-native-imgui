@@ -286,7 +286,7 @@ check_absent() {
 }
 check_pattern "video audio and file APIs" "include/ani/video.h" "showVideoFile|audioOn|audioOff|audioEnabled|hasAudio"
 check_pattern "audio player and file APIs" "include/ani/audio.h" "showAudio|hideAudio|closeAudio|audioVisible|audioOn|audioOff|audioEnabled"
-check_pattern "video namespace API" "include/ani/video.h" "namespace ani|void showVideo\(const char \*path, bool separateWindow\)"
+check_pattern "video namespace API" "include/ani/video.h" "namespace ani|void showVideo\(const char \*path, bool separateWindow\)|kMaxVideoWidth|kMaxVideoHeight"
 check_pattern "audio namespace API" "include/ani/audio.h" "namespace ani|void showAudio\("
 check_pattern "images namespace API" "include/ani/images.h" "namespace ani|void showImage\("
 check_pattern "volume API" "include/ani/volume.h" "int getVolume\(\)|bool setVolume\(int volume\)"
@@ -295,7 +295,7 @@ check_pattern "CMake volume feature wiring" "CMakeLists.txt" "src/ani/volume\.cp
 check_pattern "AIDE volume feature wiring" "AIDE/jni/Android.mk" "filter volume|ANI_FEATURE_VOLUME"
 check_pattern "docs volume API" "docs.md" "ani/volume\.h|ani::getVolume|ani::setVolume"
 check_pattern "README volume example" "README.md" "29_volume_demo\.cpp"
-check_pattern "example 01 video namespace" "examples/01_hello_menu.cpp" "ani::showVideo|ani/ani\.h|ani/ui\.h"
+check_pattern "example 01 simple video" "examples/01_hello_menu.cpp" "ani::showVideo\(file_path\.c_str\(\), true\)"
 check_pattern "unityscan example API" "examples/21_unityscan_scanner.cpp" "unityscan::Scanner|findClass|findObjects|readValue|write<"
 check_pattern "unityscan example method and value API" "examples/21_unityscan_scanner.cpp" "findMethod\(|invoke<|invokeVoid|unbox<|getStaticField<|newString|newArray|readString|readArray|resolveIcall|makeValueArg|freeRemote"
 check_pattern "AIDE example 21 method and value API" "AIDE/jni/example/21_unityscan_scanner/jni/main.cpp" "findMethod\(|invoke<|invokeVoid|unbox<|getStaticField<|newString|newArray|readString|readArray|resolveIcall|makeValueArg|freeRemote"

@@ -491,7 +491,7 @@ with the same Exit button already included.
 
 | # | File | Demonstrates |
 | --- | --- | --- |
-| 1 | `01_hello_menu.cpp` | window, FPS, MP4 file picker with separate video window, exit |
+| 1 | `01_hello_menu.cpp` | window, FPS, MP4 file picker with simple separate video window, exit |
 | 2 | `02_button_toggle.cpp` | buttons, counter, touch toggle |
 | 3 | `03_slider_color.cpp` | sliders, color picker, foreground drawing |
 | 4 | `04_tabs_menu.cpp` | tab bar with three pages |
@@ -1162,6 +1162,12 @@ public:
 };
 }
 ```
+
+Video drawing is capped to `ani::kMaxVideoWidth` (400 px) and
+`ani::kMaxVideoHeight` (300 px) while preserving aspect ratio, so `0`/`0`
+dimensions or large explicit sizes still open a compact window. Frames are
+converted directly to that capped size with precomputed YUV tables/coordinate
+maps and reused buffers, reducing CPU work and texture uploads on large files.
 
 `showVideo`/`video::Player` decodes MP4 video with Android `MediaExtractor` +
 `MediaCodec` and, when a supported audio track is present, decodes audio with
