@@ -134,7 +134,7 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
     // KittyMemoryEx trace manager: attach to the main thread for a few remote
     // calls, then always detach when this function returns.
     if (!mgr.trace.attach()) {
-        LOGW("trace attach failed base=%#llx", (unsigned long long)base);
+        ani::LOGW("trace attach failed base=%#llx", (unsigned long long)base);
         return false;
     }
     struct TraceDetach {
@@ -166,7 +166,7 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
     kitty_rp_call_t camera =
         mgr.trace.callFunction(base + kRvaLevelControllerGetCamera, inst, 0, 0);
     if (camera.status != KT_RP_CALL_SUCCESS) {
-        LOGW("camera call failed status=%d", static_cast<int>(camera.status));
+        ani::LOGW("camera call failed status=%d", static_cast<int>(camera.status));
         return false;
     }
     const uintptr_t cam = camera.result.ptr;
@@ -274,7 +274,7 @@ static bool fetchEnemies(KittyMemoryMgr &mgr, uintptr_t base, std::vector<Enemy>
         out.push_back(e);
     }
     if (call_failed) {
-        LOGW("enemy loop remote call failed");
+        ani::LOGW("enemy loop remote call failed");
     }
     return !call_failed;
 }
@@ -432,7 +432,7 @@ static void workerLoop() {
         if (!ok) {
             fail_count++;
             if (fail_count == 3) {
-                LOGW("enemy scan failed for pid %d", pid);
+                ani::LOGW("enemy scan failed for pid %d", pid);
             }
             if (fail_count >= 3 && g_scan_gen.load() == gen) {
                 std::lock_guard<std::mutex> lock(g_snapshot_mutex);
@@ -530,7 +530,7 @@ static void finishAttach() {
     const bool ok = g_attach_task.take(result);
     g_attach_task.reset();
     if (!ok || result.error || !result.mgr) {
-        notify(result.error ? result.error : "Attach failed (root required)", NotifyType::Error);
+        ani::notify(result.error ? result.error : "Attach failed (root required)", NotifyType::Error);
         return;
     }
     g_mgr = std::move(result.mgr);
@@ -547,7 +547,7 @@ static void finishAttach() {
     g_detaching = false;
     g_probe_task.reset();
     startWorker();
-    notify("Attached to game", NotifyType::Success);
+    ani::notify("Attached to game", NotifyType::Success);
 }
 
 static void finishDetach() {
@@ -562,8 +562,8 @@ static void finishDetach() {
     g_attached_pid = 0;
     g_il2cpp = ElfScanner{};
     g_probe_task.reset();
-    if (g_detach_game_closed) notify("Game closed", NotifyType::Error);
-    else if (g_detach_announce) notify("Detached", NotifyType::Warning);
+    if (g_detach_game_closed) ani::notify("Game closed", NotifyType::Error);
+    else if (g_detach_announce) ani::notify("Detached", NotifyType::Warning);
 }
 
 static void pollAsync() {
@@ -737,8 +737,8 @@ void ui_main() {
 
     ImGui::Spacing();
     if (ani::ui::toggle("Block screenshot", &s_block_ss)) {
-        blockSS(s_block_ss);
-        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
+        ani::blockSS(s_block_ss);
+        ani::notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
     ImGui::TextDisabled("Hides the overlay from screenshots and recording.");
 

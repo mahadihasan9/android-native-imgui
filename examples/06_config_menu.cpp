@@ -24,7 +24,7 @@ void ui_main() {
 
     if (!s_path_ready) {
         s_path_ready = true;
-        std::snprintf(s_path, sizeof(s_path), "%s", configPath().c_str());
+        std::snprintf(s_path, sizeof(s_path), "%s", ani::configPath().c_str());
     }
 
     ImGui::InputText("Name", s_name, sizeof(s_name));
@@ -39,29 +39,29 @@ void ui_main() {
         data["name"] = s_name;
         data["level"] = s_level;
         const char *password = s_password[0] ? s_password : nullptr;
-        saveConfig(data, s_path, password);
-        notify(password ? "Saved encrypted" : "Saved as plain JSON", NotifyType::Success);
+        ani::saveConfig(data, s_path, password);
+        ani::notify(password ? "Saved encrypted" : "Saved as plain JSON", NotifyType::Success);
     }
     ImGui::SameLine();
     if (ImGui::Button("Load")) {
         const char *password = s_password[0] ? s_password : nullptr;
-        nlohmann::json data = loadConfig(password, s_path);
+        nlohmann::json data = ani::loadConfig(password, s_path);
         if (data.is_object() && !data.empty()) {
             std::snprintf(s_name, sizeof(s_name), "%s",
                           data.value("name", std::string("player")).c_str());
             s_level = data.value("level", 3);
-            notify("Loaded", NotifyType::Success);
+            ani::notify("Loaded", NotifyType::Success);
         } else {
-            notify("No config found or wrong password", NotifyType::Warning);
+            ani::notify("No config found or wrong password", NotifyType::Warning);
         }
     }
     ImGui::SameLine();
     if (ImGui::Button("Reset path")) {
-        std::snprintf(s_path, sizeof(s_path), "%s", configPath().c_str());
+        std::snprintf(s_path, sizeof(s_path), "%s", ani::configPath().c_str());
     }
 
     ImGui::Separator();
-    ImGui::TextDisabled("Default path: %s", configPath().c_str());
+    ImGui::TextDisabled("Default path: %s", ani::configPath().c_str());
 
     ImGui::Separator();
     if (ImGui::Button("Exit")) {

@@ -9,11 +9,16 @@
 #include <memory>
 #include <string>
 
+namespace ani {
+
 void showImage(const char *path, float height = 0.0f, float width = 0.0f,
                bool separateWindow = false);
+void showImage(const char *path, bool separateWindow);
 void hideImage(const char *path);
 void closeImage(const char *path);
 bool imageVisible(const char *path);
+
+}
 
 namespace ani::image {
 

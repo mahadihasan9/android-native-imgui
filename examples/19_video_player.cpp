@@ -29,7 +29,7 @@ void ui_main() {
     ImGui::TextDisabled("Prefixes: file: path: asset: embedded:");
     if (ImGui::InputText("Video path", s_video_path, sizeof(s_video_path))) {
         if (s_active_path != s_video_path) {
-            closeVideo(s_active_path.c_str());
+            ani::closeVideo(s_active_path.c_str());
             s_active_path = s_video_path;
             if (s_player) {
                 s_player->close();
@@ -42,7 +42,7 @@ void ui_main() {
     if (ani::ui::pickFile("Pick runtime video", picked, ".mp4")) {
         std::snprintf(s_video_path, sizeof(s_video_path), "%s", picked.c_str());
         if (s_active_path != s_video_path) {
-            closeVideo(s_active_path.c_str());
+            ani::closeVideo(s_active_path.c_str());
             s_active_path = s_video_path;
             if (s_player) {
                 s_player->close();
@@ -55,19 +55,19 @@ void ui_main() {
     ImGui::Checkbox("Inline video", &s_inline_video);
     ImGui::SameLine();
     if (ImGui::Button("Open separate video")) {
-        showVideo(source, 200.0f, 0.0f, true);
+        ani::showVideo(source, 200.0f, 0.0f, true);
     }
     ImGui::SameLine();
     if (ImGui::Button("Close separate video")) {
-        closeVideo(source);
+        ani::closeVideo(source);
     }
 
     if (s_inline_video) {
-        showVideo(source, 200.0f, 0.0f, false);
+        ani::showVideo(source, 200.0f, 0.0f, false);
     }
-    float sourceVolume = videoVolume(source);
+    float sourceVolume = ani::videoVolume(source);
     if (ani::ui::volumeControl("Video volume", &sourceVolume)) {
-        setVideoVolume(source, sourceVolume);
+        ani::setVideoVolume(source, sourceVolume);
     }
     ImGui::TextDisabled("Volume: %.0f%%", sourceVolume * 100.0f);
 

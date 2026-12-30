@@ -9,15 +9,21 @@
 #include <memory>
 #include <string>
 
+namespace ani {
+
 void showVideo(const char *path, float height = 0.0f, float width = 0.0f,
                bool separateWindow = false);
+void showVideo(const char *path, bool separateWindow);
 void showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
                    bool separateWindow = false);
+void showVideoFile(const char *path, bool separateWindow);
 void hideVideo(const char *path);
 void closeVideo(const char *path);
 bool videoVisible(const char *path);
 void setVideoVolume(const char *path, float volume);
 float videoVolume(const char *path);
+
+}
 
 namespace ani::video {
 

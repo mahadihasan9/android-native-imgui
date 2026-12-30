@@ -2248,6 +2248,8 @@ void drawVideoWindows() {
 
 }
 
+namespace ani {
+
 void showVideo(const char *path, float height, float width, bool separateWindow) {
     std::string key = ani::managedVideoKey(path, separateWindow);
     auto &players = ani::managedPlayers();
@@ -2263,9 +2265,17 @@ void showVideo(const char *path, float height, float width, bool separateWindow)
     found->second->show(true);
 }
 
+void showVideo(const char *path, bool separateWindow) {
+    showVideo(path, 0.0f, 0.0f, separateWindow);
+}
+
 void showVideoFile(const char *path, float height, float width, bool separateWindow) {
     std::string source = ani::forcedVideoFile(path);
     showVideo(source.c_str(), height, width, separateWindow);
+}
+
+void showVideoFile(const char *path, bool separateWindow) {
+    showVideoFile(path, 0.0f, 0.0f, separateWindow);
 }
 
 void hideVideo(const char *path) {
@@ -2336,6 +2346,8 @@ bool videoVisible(const char *path) {
         }
     }
     return false;
+}
+
 }
 
 #ifndef ANI_HAS_EMBEDDED_VIDEOS

@@ -46,7 +46,7 @@ void ui_main() {
         bool ok = false;
         s_task.take(ok);
         s_result = ok ? "patched (async)" : "failed (async)";
-        notify(s_result.c_str(), ok ? NotifyType::Success : NotifyType::Error);
+        ani::notify(s_result.c_str(), ok ? NotifyType::Success : NotifyType::Error);
         s_task.reset();
     }
     if (s_assemble_task.pending()) {
@@ -57,7 +57,7 @@ void ui_main() {
             s_result = patch.isValid()
                            ? "assembled " + std::to_string(patch.get_PatchSize()) + " bytes"
                            : "assembly error";
-            notify(s_result.c_str(), patch.isValid() ? NotifyType::Info : NotifyType::Error);
+            ani::notify(s_result.c_str(), patch.isValid() ? NotifyType::Info : NotifyType::Error);
         } else {
             s_result = "assembly failed";
         }

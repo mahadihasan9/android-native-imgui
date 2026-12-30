@@ -56,6 +56,8 @@ void fillBuffer() {
 
 }
 
+namespace ani {
+
 std::string readTerminal() {
     fillBuffer();
     std::string line;
@@ -80,4 +82,6 @@ void writeTerminal(const char *text) {
     if (text) {
         writeTerminal(std::string(text));
     }
+}
+
 }

@@ -16,19 +16,19 @@ static std::string s_last_result;
 void ui_main() {
     if (!s_prompt_shown) {
         s_prompt_shown = true;
-        writeTerminal("Enter your password:");
+        ani::writeTerminal("Enter your password:");
     }
 
     std::string password;
-    while (!s_authenticated && readTerminal(password)) {
+    while (!s_authenticated && ani::readTerminal(password)) {
         if (password == "admin") {
             s_authenticated = true;
             s_last_result = "Congratulations! Authentication successful.";
-            writeTerminal("Congratulations!");
+            ani::writeTerminal("Congratulations!");
         } else {
             s_last_result = "Wrong password. Try again.";
-            writeTerminal("Wrong password. Try again.");
-            writeTerminal("Enter your password:");
+            ani::writeTerminal("Wrong password. Try again.");
+            ani::writeTerminal("Enter your password:");
         }
     }
 
@@ -47,7 +47,7 @@ void ui_main() {
     ImGui::TextWrapped("writeTerminal() prints text back to the terminal.");
 
     if (ImGui::Button("Send status to terminal")) {
-        writeTerminal(s_last_result);
+        ani::writeTerminal(s_last_result);
     }
 
     ImGui::SameLine();

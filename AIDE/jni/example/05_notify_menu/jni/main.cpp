@@ -12,23 +12,23 @@ void ui_main() {
     ImGui::Begin("Notifications");
 
     if (ImGui::Button("Success")) {
-        notify("Operation completed", NotifyType::Success);
+        ani::notify("Operation completed", NotifyType::Success);
     }
     ImGui::SameLine();
     if (ImGui::Button("Warning")) {
-        notify("Something looks wrong", NotifyType::Warning);
+        ani::notify("Something looks wrong", NotifyType::Warning);
     }
     ImGui::SameLine();
     if (ImGui::Button("Error")) {
-        notify("Operation failed", NotifyType::Error);
+        ani::notify("Operation failed", NotifyType::Error);
     }
     ImGui::SameLine();
     if (ImGui::Button("Info")) {
-        notify("Plain information", NotifyType::Info);
+        ani::notify("Plain information", NotifyType::Info);
     }
 
     if (ImGui::Button("Long message")) {
-        notify("This toast keeps a longer message to show wrapping and timing.", NotifyType::Info, 6000);
+        ani::notify("This toast keeps a longer message to show wrapping and timing.", NotifyType::Info, 6000);
     }
 
     ImGui::Separator();

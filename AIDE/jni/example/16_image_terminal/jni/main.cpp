@@ -26,15 +26,15 @@ static std::unique_ptr<ani::image::Viewer> s_viewer;
 void ui_main() {
     if (!s_announced) {
         s_announced = true;
-        writeTerminal("example_16: terminal ready. Type a line and press Enter.");
-        LOGI("terminal bridge started from ui_main()");
+        ani::writeTerminal("example_16: terminal ready. Type a line and press Enter.");
+        ani::LOGI("terminal bridge started from ui_main()");
     }
 
     std::string line;
-    while (readTerminal(line)) {
+    while (ani::readTerminal(line)) {
         s_last_line = line;
         ++s_line_count;
-        writeTerminal("echo: " + line);
+        ani::writeTerminal("echo: " + line);
     }
 
     ImGui::SetNextWindowPos(ImVec2(40, 110), ImGuiCond_FirstUseEver);
@@ -45,14 +45,14 @@ void ui_main() {
     ImGui::Checkbox("Inline PNG", &s_inline_png);
     ImGui::SameLine();
     if (ImGui::Button("Open separate JPG")) {
-        showImage("sample.jpg", 160.0f, 0.0f, true);
+        ani::showImage("sample.jpg", 160.0f, 0.0f, true);
     }
     ImGui::SameLine();
     if (ImGui::Button("Close separate JPG")) {
-        closeImage("sample.jpg");
+        ani::closeImage("sample.jpg");
     }
     if (s_inline_png) {
-        showImage("sample.png", 160.0f, 0.0f, false);
+        ani::showImage("sample.png", 160.0f, 0.0f, false);
     }
 
     ImGui::Separator();
@@ -61,7 +61,7 @@ void ui_main() {
     std::string picked;
     if (ani::ui::pickFile("Pick runtime image", picked, ".png,.jpg,.jpeg")) {
         if (!s_picked_image.empty()) {
-            closeImage(s_picked_image.c_str());
+            ani::closeImage(s_picked_image.c_str());
         }
         s_picked_image = picked;
         s_show_picked = true;
@@ -71,12 +71,12 @@ void ui_main() {
         ImGui::Checkbox("Show picked image", &s_show_picked);
         ImGui::SameLine();
         if (ImGui::Button("Close picked image")) {
-            closeImage(s_picked_image.c_str());
+            ani::closeImage(s_picked_image.c_str());
             s_picked_image.clear();
             s_show_picked = true;
         }
         if (s_show_picked) {
-            showImage(s_picked_image.c_str(), 160.0f, 0.0f, false);
+            ani::showImage(s_picked_image.c_str(), 160.0f, 0.0f, false);
         }
     } else {
         ImGui::TextDisabled("No runtime image picked yet.");
@@ -112,7 +112,7 @@ void ui_main() {
     ImGui::InputText("Send", s_send, sizeof(s_send));
     ImGui::SameLine();
     if (ImGui::Button("Write")) {
-        writeTerminal(s_send);
+        ani::writeTerminal(s_send);
     }
 
     ImGui::Separator();
@@ -126,19 +126,19 @@ void ui_main() {
     ImGui::Separator();
     ImGui::Text("Colored terminal logs");
     if (ImGui::Button("LOGI")) {
-        LOGI("info message at frame %d", ImGui::GetFrameCount());
+        ani::LOGI("info message at frame %d", ImGui::GetFrameCount());
     }
     ImGui::SameLine();
     if (ImGui::Button("LOGW")) {
-        LOGW("warning message at frame %d", ImGui::GetFrameCount());
+        ani::LOGW("warning message at frame %d", ImGui::GetFrameCount());
     }
     ImGui::SameLine();
     if (ImGui::Button("LOGE")) {
-        LOGE("error message at frame %d", ImGui::GetFrameCount());
+        ani::LOGE("error message at frame %d", ImGui::GetFrameCount());
     }
     ImGui::SameLine();
     if (ImGui::Button("LOGD")) {
-        LOGD("debug message at frame %d", ImGui::GetFrameCount());
+        ani::LOGD("debug message at frame %d", ImGui::GetFrameCount());
     }
 
     ImGui::Separator();

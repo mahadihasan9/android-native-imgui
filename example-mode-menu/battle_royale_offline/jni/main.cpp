@@ -564,7 +564,7 @@ static void finishAttach() {
     const bool ok = g_attach_task.take(result);
     g_attach_task.reset();
     if (!ok || result.error || !result.mgr || !result.scanner) {
-        notify(result.error ? result.error : "Attach failed (root required)", NotifyType::Error);
+        ani::notify(result.error ? result.error : "Attach failed (root required)", NotifyType::Error);
         return;
     }
     g_cfg_esp.store(s_esp);
@@ -576,7 +576,7 @@ static void finishAttach() {
     g_probe_task.reset();
     publishEmpty("starting scan...");
     startWorker();
-    notify("Attached to game", NotifyType::Success);
+    ani::notify("Attached to game", NotifyType::Success);
 }
 
 static void finishDetach() {
@@ -589,8 +589,8 @@ static void finishDetach() {
     g_mgr.reset();
     g_probe_task.reset();
     publishEmpty("not attached");
-    if (g_detach_game_closed) notify("Game closed", NotifyType::Error);
-    else if (g_detach_announce) notify("Detached", NotifyType::Warning);
+    if (g_detach_game_closed) ani::notify("Game closed", NotifyType::Error);
+    else if (g_detach_announce) ani::notify("Detached", NotifyType::Warning);
 }
 
 static void pollAsync() {
@@ -773,8 +773,8 @@ void ui_main() {
 
     ImGui::Spacing();
     if (ani::ui::toggle("Block screenshot", &s_block_ss)) {
-        blockSS(s_block_ss);
-        notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
+        ani::blockSS(s_block_ss);
+        ani::notify(s_block_ss ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
     ImGui::TextDisabled("Hides the overlay from screenshots and recording.");
 

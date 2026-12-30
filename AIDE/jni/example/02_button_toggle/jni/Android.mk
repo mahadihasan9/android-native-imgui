@@ -37,6 +37,7 @@ LOCAL_SRC_FILES := \
     $(if $(filter memory,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/memory.cpp) \
     $(if $(filter log,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/log.cpp) \
     $(if $(filter timer,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/timer.cpp) \
+    $(if $(filter volume,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/volume.cpp) \
     $(if $(filter terminal,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/terminal.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/font.cpp) \
     $(if $(filter font,$(ANI_FEATURES)),$(PROJECT_ROOT)/src/ani/shaping.cpp) \
@@ -85,6 +86,10 @@ endif
 
 ifneq ($(filter audio,$(ANI_FEATURES)),)
 LOCAL_CPPFLAGS += -DANI_FEATURE_AUDIO
+endif
+
+ifneq ($(filter volume,$(ANI_FEATURES)),)
+LOCAL_CPPFLAGS += -DANI_FEATURE_VOLUME
 endif
 
 ifneq ($(filter font,$(ANI_FEATURES)),)

@@ -24,7 +24,7 @@ void ui_main() {
         if (ImGui::BeginTabItem("Settings")) {
             ImGui::Text("Settings live here.");
             if (ImGui::Button("Notify")) {
-                notify("Settings tab", NotifyType::Info);
+                ani::notify("Settings tab", NotifyType::Info);
             }
             ImGui::EndTabItem();
         }

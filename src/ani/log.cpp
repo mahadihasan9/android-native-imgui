@@ -36,6 +36,8 @@ void terminalLog(int priority, const char *label, const char *color, const char 
 
 }
 
+namespace ani {
+
 void LOGI(const char *format, ...) {
     va_list args;
     va_start(args, format);
@@ -62,4 +64,6 @@ void LOGD(const char *format, ...) {
     va_start(args, format);
     terminalLog(ANDROID_LOG_DEBUG, "DEBUG", "\033[36m", format, args);
     va_end(args);
+}
+
 }

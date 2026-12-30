@@ -33,29 +33,29 @@ void ui_main() {
 
     if (ImGui::Button("Show audio")) {
         s_active_path = s_audio_path;
-        showAudio(s_active_path.c_str());
+        ani::showAudio(s_active_path.c_str());
     }
     ImGui::SameLine();
     if (ImGui::Button("Hide audio")) {
         if (!s_active_path.empty()) {
-            hideAudio(s_active_path.c_str());
+            ani::hideAudio(s_active_path.c_str());
         }
     }
     ImGui::SameLine();
     if (ImGui::Button("Close audio")) {
         if (!s_active_path.empty()) {
-            closeAudio(s_active_path.c_str());
+            ani::closeAudio(s_active_path.c_str());
         }
     }
 
     ImGui::Separator();
     ImGui::TextDisabled("Active: %s", s_active_path.empty() ? "(none)" : s_active_path.c_str());
     ImGui::TextDisabled("Visible: %s",
-                        !s_active_path.empty() && audioVisible(s_active_path.c_str()) ? "yes" : "no");
+                        !s_active_path.empty() && ani::audioVisible(s_active_path.c_str()) ? "yes" : "no");
     if (!s_active_path.empty()) {
-        float playerVolume = audioVolume(s_active_path.c_str());
+        float playerVolume = ani::audioVolume(s_active_path.c_str());
         if (ani::ui::volumeControl("Player volume", &playerVolume)) {
-            setAudioVolume(s_active_path.c_str(), playerVolume);
+            ani::setAudioVolume(s_active_path.c_str(), playerVolume);
         }
     }
 

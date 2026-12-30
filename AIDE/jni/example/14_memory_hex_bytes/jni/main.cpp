@@ -35,10 +35,10 @@ static void finishPatch(ani::async::Task<MemoryPatch> &task,
     MemoryPatch patch;
     if (task.take(patch) && patch.isValid() && patch.Modify()) {
         s_result = success;
-        notify(s_result.c_str(), NotifyType::Success);
+        ani::notify(s_result.c_str(), NotifyType::Success);
     } else {
         s_result = failure;
-        notify(s_result.c_str(), NotifyType::Error);
+        ani::notify(s_result.c_str(), NotifyType::Error);
     }
     task.reset();
 }

@@ -19,21 +19,21 @@ void ui_main() {
 
     ImGui::Text("Screen: %d x %d", ani::screenWidth(), ani::screenHeight());
     ImGui::Text("Touch through: %s", ani::touchThrough() ? "true" : "false");
-    ImGui::Text("Config: %s", configPath().c_str());
+    ImGui::Text("Config: %s", ani::configPath().c_str());
 
     ImGui::Separator();
     ImGui::TextWrapped("Touch through false keeps menu touches inside the menu. "
                        "True sends every touch to the app below.");
     if (ani::ui::toggle("Touch through", &s_touch_through)) {
-        setTouchThrough(s_touch_through);
-        notify(s_touch_through ? "All touches pass through" : "Menu touches are captured", NotifyType::Success);
+        ani::setTouchThrough(s_touch_through);
+        ani::notify(s_touch_through ? "All touches pass through" : "Menu touches are captured", NotifyType::Success);
     }
 
     ImGui::Separator();
     ImGui::TextWrapped("Blocking screenshots recreates the surface, so the menu is rebuilt.");
     if (ani::ui::toggle("Block screenshots", &s_block)) {
-        blockSS(s_block);
-        notify(s_block ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
+        ani::blockSS(s_block);
+        ani::notify(s_block ? "Screenshot blocking on" : "Screenshot blocking off", NotifyType::Success);
     }
 
     ImGui::Separator();

@@ -171,38 +171,36 @@ static std::string resolvePath(const std::string &path) {
     return path;
 }
 
-}
-
 void saveConfig(const nlohmann::json &data, bool encrypted) {
     std::string plain = data.dump(2);
     std::string payload =
-        encrypted ? ani::encryptWithKey(plain, ani::configKey(), "ANI1") : plain;
-    ani::savePayload(ani::configFilePath(), payload, encrypted);
+        encrypted ? encryptWithKey(plain, configKey(), "ANI1") : plain;
+    savePayload(configFilePath(), payload, encrypted);
 }
 
 void saveConfig(const nlohmann::json &data, const char *path, const char *password) {
-    std::string file = ani::resolvePath(path);
+    std::string file = resolvePath(path);
     bool encrypted = password && *password;
     std::string plain = data.dump(2);
     std::string payload =
-        encrypted ? ani::encryptWithKey(plain, ani::passwordKey(password), "ANI2") : plain;
-    ani::savePayload(file, payload, encrypted);
+        encrypted ? encryptWithKey(plain, passwordKey(password), "ANI2") : plain;
+    savePayload(file, payload, encrypted);
 }
 
 void saveConfig(const nlohmann::json &data, const std::string &path,
                 const char *password) {
-    saveConfig(data, ani::resolvePath(path).c_str(), password);
+    saveConfig(data, resolvePath(path).c_str(), password);
 }
 
 nlohmann::json loadConfig(const char *password, const std::string &path) {
-    std::string file = ani::resolvePath(path);
-    if (!ani::validConfigFile(file)) {
-        ani::logMessage("config path must include a file name: %s", file.c_str());
+    std::string file = resolvePath(path);
+    if (!validConfigFile(file)) {
+        logMessage("config path must include a file name: %s", file.c_str());
         return nlohmann::json::object();
     }
     std::ifstream stream(file, std::ios::binary);
     if (!stream) {
-        ani::logMessage("config not found: %s", file.c_str());
+        logMessage("config not found: %s", file.c_str());
         return nlohmann::json::object();
     }
 
@@ -211,30 +209,32 @@ nlohmann::json loadConfig(const char *password, const std::string &path) {
     bool encrypted = payload.rfind("ANI1", 0) == 0 || payload.rfind("ANI2", 0) == 0;
     bool passwordFormat = payload.rfind("ANI2", 0) == 0;
     if (payload.rfind("ANI1", 0) == 0) {
-        payload = ani::decryptWithKey(payload.substr(4), ani::configKey());
+        payload = decryptWithKey(payload.substr(4), configKey());
     } else if (passwordFormat) {
         if (!password || !*password) {
-            ani::logMessage("config password required: %s", file.c_str());
+            logMessage("config password required: %s", file.c_str());
             return nlohmann::json::object();
         }
-        payload = ani::decryptWithKey(payload.substr(4), ani::passwordKey(password));
+        payload = decryptWithKey(payload.substr(4), passwordKey(password));
     }
     if (payload.empty()) {
-        ani::logMessage("config load failed: %s", file.c_str());
+        logMessage("config load failed: %s", file.c_str());
         return nlohmann::json::object();
     }
 
     try {
         nlohmann::json data = nlohmann::json::parse(payload);
-        ani::logMessage("config loaded: %s (encrypted=%d)", file.c_str(),
-                        encrypted ? 1 : 0);
+        logMessage("config loaded: %s (encrypted=%d)", file.c_str(),
+                   encrypted ? 1 : 0);
         return data;
     } catch (...) {
-        ani::logMessage("config parse failed: %s", file.c_str());
+        logMessage("config parse failed: %s", file.c_str());
         return nlohmann::json::object();
     }
 }
 
 std::string configPath() {
-    return ani::configFilePath();
+    return configFilePath();
+}
+
 }

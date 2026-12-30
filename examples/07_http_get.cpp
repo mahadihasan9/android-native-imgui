@@ -51,7 +51,7 @@ void ui_main() {
                 std::snprintf(s_body, sizeof(s_body), "%s", response.body.c_str());
             }
         }
-        notify(s_status.c_str(), ok && response.ok() ? NotifyType::Success : NotifyType::Error);
+        ani::notify(s_status.c_str(), ok && response.ok() ? NotifyType::Success : NotifyType::Error);
         s_task.reset();
     }
 

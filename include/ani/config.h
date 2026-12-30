@@ -10,6 +10,8 @@
 
 #include <nlohmann/json.hpp>
 
+namespace ani {
+
 void saveConfig(const nlohmann::json &data, bool encrypted = false);
 void saveConfig(const nlohmann::json &data, const char *path, const char *password);
 void saveConfig(const nlohmann::json &data, const std::string &path,
@@ -17,3 +19,5 @@ void saveConfig(const nlohmann::json &data, const std::string &path,
 nlohmann::json loadConfig(const char *password = nullptr,
                           const std::string &path = std::string());
 std::string configPath();
+
+}

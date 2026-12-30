@@ -20,10 +20,9 @@ bool appOpen(const char *package);
 bool appClose(const char *package);
 void setFPS(int fps);
 int FPS();
-}
-
-void ui_main();
-
 void blockSS(bool enable);
 void setTouchThrough(bool enable);
 void debug(bool enable);
+}
+
+void ui_main();

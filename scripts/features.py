@@ -25,6 +25,7 @@ BUILTIN_HEADERS = {
     "include/ani/images.h": "images",
     "include/ani/video.h": "video",
     "include/ani/audio.h": "audio",
+    "include/ani/volume.h": "volume",
     "include/ani/font.h": "font",
 }
 

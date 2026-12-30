@@ -130,25 +130,25 @@ void ui_main() {
                 ani::ui::analogClock("display_clock", now, clockDiameter);
                 ImGui::TableSetColumnIndex(1);
                 if (optionToggle("Touch through", "Pass touches to the app below.", &s_touch_through)) {
-                    setTouchThrough(s_touch_through);
+                    ani::setTouchThrough(s_touch_through);
                     std::snprintf(s_status, sizeof(s_status), "%s",
                                   s_touch_through ? "Touch-through enabled"
                                                   : "Touch-through disabled");
-                    notify(s_status, NotifyType::Success);
+                    ani::notify(s_status, NotifyType::Success);
                 }
                 if (optionToggle("Block screenshots", "Apply FLAG_SECURE to the surface.", &s_block_ss)) {
-                    blockSS(s_block_ss);
+                    ani::blockSS(s_block_ss);
                     std::snprintf(s_status, sizeof(s_status), "%s",
                                   s_block_ss ? "Screenshot blocking enabled"
                                              : "Screenshot blocking disabled");
-                    notify(s_status, NotifyType::Success);
+                    ani::notify(s_status, NotifyType::Success);
                 }
                 if (optionToggle("Terminal log", "Mirror engine logs to stderr.", &s_debug)) {
-                    debug(s_debug);
+                    ani::debug(s_debug);
                     std::snprintf(s_status, sizeof(s_status), "%s",
                                   s_debug ? "Terminal logging enabled"
                                           : "Terminal logging disabled");
-                    notify(s_status, NotifyType::Success);
+                    ani::notify(s_status, NotifyType::Success);
                 }
                 ImGui::EndTable();
             }
@@ -218,13 +218,13 @@ void ui_main() {
                 data["speed"] = s_speed;
                 data["enabled"] = s_enabled;
                 data["touch_through"] = s_touch_through;
-                saveConfig(data, configPath(), config_password);
+                ani::saveConfig(data, ani::configPath(), config_password);
                 std::snprintf(s_status, sizeof(s_status), "Configuration saved");
-                notify(s_status, NotifyType::Success);
+                ani::notify(s_status, NotifyType::Success);
             }
 
             if (ImGui::Button("Load", ImVec2(-1.0f, 0.0f))) {
-                nlohmann::json data = loadConfig(config_password, configPath());
+                nlohmann::json data = ani::loadConfig(config_password, ani::configPath());
                 if (data.is_object() && !data.empty()) {
                     s_name[0] = '\0';
                     std::string name = data.value("name", std::string("player"));
@@ -232,18 +232,18 @@ void ui_main() {
                     s_speed = data.value("speed", 1.0f);
                     s_enabled = data.value("enabled", true);
                     s_touch_through = data.value("touch_through", false);
-                    setTouchThrough(s_touch_through);
+                    ani::setTouchThrough(s_touch_through);
                     std::snprintf(s_status, sizeof(s_status), "Configuration loaded");
-                    notify(s_status, NotifyType::Success);
+                    ani::notify(s_status, NotifyType::Success);
                 } else {
                     std::snprintf(s_status, sizeof(s_status), "No configuration found");
-                    notify(s_status, NotifyType::Warning);
+                    ani::notify(s_status, NotifyType::Warning);
                 }
             }
 
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-            ImGui::TextWrapped("%s", configPath().c_str());
+            ImGui::TextWrapped("%s", ani::configPath().c_str());
             ImGui::PopStyleColor();
             ImGui::EndTabItem();
         }
@@ -256,13 +256,13 @@ void ui_main() {
             ImGui::Text("Screenshot blocking: %s", s_block_ss ? "ON" : "OFF");
 
             sectionHeader("NOTIFICATIONS");
-            if (ImGui::Button("Info")) notify("Information toast", NotifyType::Info);
+            if (ImGui::Button("Info")) ani::notify("Information toast", NotifyType::Info);
             ImGui::SameLine();
-            if (ImGui::Button("Warning")) notify("Warning toast", NotifyType::Warning);
+            if (ImGui::Button("Warning")) ani::notify("Warning toast", NotifyType::Warning);
             ImGui::SameLine();
-            if (ImGui::Button("Error")) notify("Error toast", NotifyType::Error);
+            if (ImGui::Button("Error")) ani::notify("Error toast", NotifyType::Error);
             ImGui::SameLine();
-            if (ImGui::Button("Success")) notify("Success toast", NotifyType::Success);
+            if (ImGui::Button("Success")) ani::notify("Success toast", NotifyType::Success);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();

@@ -618,20 +618,18 @@ bool appClose(const char *package) {
     return runAmCommand(false, package);
 }
 
-}
-
 void blockSS(bool enable) {
-    if (ani::g_block_ss.exchange(enable) != enable) {
-        ani::requestSurfaceRecreate();
+    if (g_block_ss.exchange(enable) != enable) {
+        requestSurfaceRecreate();
     }
 }
 
 void setTouchThrough(bool enable) {
-    ani::g_touch_through = enable;
+    g_touch_through = enable;
 }
 
 void debug(bool enable) {
-    ani::setDebugLogging(enable);
+    setDebugLogging(enable);
 }
 
 #ifdef ANI_FEATURE_NOTIFY
@@ -649,3 +647,5 @@ void notify(const char *message, NotifyType type, int duration_ms) {
     ImGui::InsertNotification(toast);
 }
 #endif
+
+}

@@ -260,6 +260,10 @@ check_file "video header" "include/ani/video.h"
 check_file "audio" "libs/audio/audio.cpp"
 check_file "audio metadata" "libs/audio/audio.txt"
 check_file "audio header" "include/ani/audio.h"
+check_file "volume header" "include/ani/volume.h"
+check_file "volume implementation" "src/ani/volume.cpp"
+check_file "example 29" "examples/29_volume_demo.cpp"
+check_file "AIDE example 29" "AIDE/jni/example/29_volume_demo/jni/Android.mk"
 check_pattern() {
     local label="$1"
     local file="$2"
@@ -282,6 +286,16 @@ check_absent() {
 }
 check_pattern "video audio and file APIs" "include/ani/video.h" "showVideoFile|audioOn|audioOff|audioEnabled|hasAudio"
 check_pattern "audio player and file APIs" "include/ani/audio.h" "showAudio|hideAudio|closeAudio|audioVisible|audioOn|audioOff|audioEnabled"
+check_pattern "video namespace API" "include/ani/video.h" "namespace ani|void showVideo\(const char \*path, bool separateWindow\)"
+check_pattern "audio namespace API" "include/ani/audio.h" "namespace ani|void showAudio\("
+check_pattern "images namespace API" "include/ani/images.h" "namespace ani|void showImage\("
+check_pattern "volume API" "include/ani/volume.h" "int getVolume\(\)|bool setVolume\(int volume\)"
+check_pattern "volume example API" "examples/29_volume_demo.cpp" "ani::getVolume\(|ani::setVolume\("
+check_pattern "CMake volume feature wiring" "CMakeLists.txt" "src/ani/volume\.cpp|ANI_FEATURE_VOLUME"
+check_pattern "AIDE volume feature wiring" "AIDE/jni/Android.mk" "filter volume|ANI_FEATURE_VOLUME"
+check_pattern "docs volume API" "docs.md" "ani/volume\.h|ani::getVolume|ani::setVolume"
+check_pattern "README volume example" "README.md" "29_volume_demo\.cpp"
+check_pattern "example 01 video namespace" "examples/01_hello_menu.cpp" "ani::showVideo|ani/ani\.h|ani/ui\.h"
 check_pattern "unityscan example API" "examples/21_unityscan_scanner.cpp" "unityscan::Scanner|findClass|findObjects|readValue|write<"
 check_pattern "unityscan example method and value API" "examples/21_unityscan_scanner.cpp" "findMethod\(|invoke<|invokeVoid|unbox<|getStaticField<|newString|newArray|readString|readArray|resolveIcall|makeValueArg|freeRemote"
 check_pattern "AIDE example 21 method and value API" "AIDE/jni/example/21_unityscan_scanner/jni/main.cpp" "findMethod\(|invoke<|invokeVoid|unbox<|getStaticField<|newString|newArray|readString|readArray|resolveIcall|makeValueArg|freeRemote"
@@ -405,7 +419,8 @@ check_absent "toggle wrapper only direct call" "examples/23_knobs_demo.cpp" "ImG
 check_absent "spinner example direct namespace" "examples/24_spinner_demo.cpp" "ImSpinner::"
 check_absent "search example direct namespace" "examples/25_search_demo.cpp" "ImSearch::SearchBar"
 check_absent "datepicker example direct call" "examples/27_datetime_demo.cpp" "ImGui::DatePicker"
-check_pattern "notify stays global" "include/ani/ui/notify.h" 'void notify\(const char \*message, NotifyType'
+check_pattern "notify in ani namespace" "include/ani/ui/notify.h" 'namespace ani|void notify\(const char \*message, NotifyType'
+check_pattern "notify forwarding helper" "include/ani/ui/notify.h" 'ani::notify\(message, type, duration_ms\)'
 check_absent "notify no nested enum alias" "include/ani/ui/notify.h" "using ::NotifyType|ani::ui::NotifyType"
 check_pattern "search json overload" "include/ani/ui/search.h" "data\.is_object\(\)"
 check_pattern "search json key display" "include/ani/ui/search.h" 'key \+ ": " \+ value'
@@ -653,6 +668,7 @@ probe_features "terminal.h selection" "terminal" "ani/terminal.h"
 probe_features "images.h selection" "images" "ani/images.h"
 probe_features "video.h selection" "video" "ani/video.h"
 probe_features "audio.h selection" "audio" "ani/audio.h"
+probe_features "volume.h selection" "volume" "ani/volume.h"
 probe_features "font.h selection" "bidi font harfbuzz" "ani/font.h"
 probe_features "json header selection" "nlohmann" "nlohmann/json.hpp"
 probe_features "notify header selection" "imgui_notify" "ani/ui/notify.h"
@@ -667,7 +683,7 @@ probe_features "emarti datepicker header selection" "imgui_datepicker_emarti" "a
 probe_features "datetime header selection" "" "ani/ui/datetime.h"
 probe_features "libs aggregate selection" "imgui_datepicker imgui_datepicker_emarti imgui_filebrowser imgui_knobs imgui_notify imgui_search imgui_spinner imgui_toggle imgui_wheels nlohmann" "ani/ui/libs.h"
 probe_features "examplelibs header selection" "examplelibs" "examplelibs/examplelibs.h"
-probe_features "ani.h selection" "audio bidi config font harfbuzz http images imgui_datepicker imgui_datepicker_emarti imgui_filebrowser imgui_knobs imgui_notify imgui_search imgui_spinner imgui_toggle imgui_wheels keystone kittymemoryex log mbedtls memory nlohmann terminal timer unityscan video" "ani/ani.h"
+probe_features "ani.h selection" "audio bidi config font harfbuzz http images imgui_datepicker imgui_datepicker_emarti imgui_filebrowser imgui_knobs imgui_notify imgui_search imgui_spinner imgui_toggle imgui_wheels keystone kittymemoryex log mbedtls memory nlohmann terminal timer unityscan video volume" "ani/ani.h"
 
 probe_features_sh() {
     local label="$1"
@@ -689,6 +705,7 @@ probe_features_sh() {
 probe_features_sh "shell ui.h selection" "" "ani/ui.h"
 probe_features_sh "shell font.h selection" "bidi font harfbuzz" "ani/font.h"
 probe_features_sh "shell timer.h selection" "timer" "ani/timer.h"
+probe_features_sh "shell volume.h selection" "volume" "ani/volume.h"
 probe_features_sh "shell memory.h selection" "keystone kittymemoryex memory unityscan" "ani/memory.h"
 probe_features_sh "shell notify header selection" "imgui_notify" "ani/ui/notify.h"
 probe_features_sh "shell toggle header selection" "imgui_toggle" "ani/ui/toggle.h"
@@ -702,7 +719,7 @@ probe_features_sh "shell emarti datepicker header selection" "imgui_datepicker_e
 probe_features_sh "shell datetime header selection" "" "ani/ui/datetime.h"
 probe_features_sh "shell libs aggregate selection" "imgui_datepicker imgui_datepicker_emarti imgui_filebrowser imgui_knobs imgui_notify imgui_search imgui_spinner imgui_toggle imgui_wheels nlohmann" "ani/ui/libs.h"
 probe_features_sh "shell examplelibs header selection" "examplelibs" "examplelibs/examplelibs.h"
-probe_features_sh "shell ani.h selection" "audio bidi config font harfbuzz http images imgui_datepicker imgui_datepicker_emarti imgui_filebrowser imgui_knobs imgui_notify imgui_search imgui_spinner imgui_toggle imgui_wheels keystone kittymemoryex log mbedtls memory nlohmann terminal timer unityscan video" "ani/ani.h"
+probe_features_sh "shell ani.h selection" "audio bidi config font harfbuzz http images imgui_datepicker imgui_datepicker_emarti imgui_filebrowser imgui_knobs imgui_notify imgui_search imgui_spinner imgui_toggle imgui_wheels keystone kittymemoryex log mbedtls memory nlohmann terminal timer unityscan video volume" "ani/ani.h"
 
 ani_section "AIDE modules"
 aide_root_probe() {

@@ -478,6 +478,8 @@ void drawImageWindows() {
 
 }
 
+namespace ani {
+
 void showImage(const char *path, float height, float width, bool separateWindow) {
     std::string key = path ? path : "";
     auto &viewers = ani::managedViewers();
@@ -495,6 +497,10 @@ void showImage(const char *path, float height, float width, bool separateWindow)
         found->second->setSize(height, width);
     }
     found->second->show(true);
+}
+
+void showImage(const char *path, bool separateWindow) {
+    showImage(path, 0.0f, 0.0f, separateWindow);
 }
 
 void hideImage(const char *path) {
@@ -522,6 +528,8 @@ bool imageVisible(const char *path) {
     auto &viewers = ani::managedViewers();
     auto found = viewers.find(path);
     return found != viewers.end() && found->second->visible();
+}
+
 }
 
 #ifndef ANI_HAS_EMBEDDED_IMAGES

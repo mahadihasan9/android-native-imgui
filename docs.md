@@ -276,7 +276,7 @@ uses to keep compile times down:
 | --- | --- | --- |
 | `ani/ani.h` | all public declarations | every feature header plus `imgui.h`, `imgui_internal.h`, `nlohmann/json.hpp` and `KittyMemoryMgr.hpp` |
 | `ani/ui.h` | lifecycle, display, touch, `requestExit`, `debug` | `imgui.h` only |
-| `ani/ui/notify.h` | `NotifyType` enum and `notify()` | `imgui_notify.h` (selects `imgui-notify`) |
+| `ani/ui/notify.h` | `NotifyType` enum and `ani::notify()` | `imgui_notify.h` (selects `imgui-notify`) |
 | `ani/ui/toggle.h` | `ani::ui::toggle` (wraps `ImGui::Toggle`) | `imgui.h`, `imgui_toggle.h` (selects `imgui-toggle`) |
 | `ani/ui/wheel.h` | `ani::ui::wheelFloat*`/`wheelInt*` helpers and `ImGuiWheels::` | `imgui.h`, `imgui-wheels.h` (selects `imgui-wheels`) |
 | `ani/ui/knob.h` | `ani::ui::knob`/`knobInt` (wrap `ImGuiKnobs::Knob`/`KnobInt`) | `imgui.h`, `imgui-knobs.h` (selects `imgui-knobs`) |
@@ -294,17 +294,18 @@ uses to keep compile times down:
 | `ani/net.h` | compatibility wrapper for the HTTP API | `ani/http.h` |
 | `ani/memory.h` | `KittyMemoryEx` helpers and `unityscan` | `KittyMemoryMgr.hpp`, `unityscan/unityscan.h` |
 | `ani/terminal.h` | terminal input/output helpers | `<string>` |
-| `ani/images.h` | `ani::image::Viewer` and `showImage()`/`hideImage()`/`closeImage()`/`imageVisible()` | `<memory>`, `<string>` |
-| `ani/video.h` | `ani::video::Player` and `showVideo()`/`showVideoFile()`/`hideVideo()`/`closeVideo()`/`videoVisible()` | `<memory>`, `<string>` |
-| `ani/audio.h` | `ani::audio::Player` and `showAudio()`/`hideAudio()`/`closeAudio()`/`audioVisible()` | `<memory>`, `<string>` |
+| `ani/images.h` | `ani::image::Viewer` and `ani::showImage()`/`ani::hideImage()`/`ani::closeImage()`/`ani::imageVisible()` | `<memory>`, `<string>` |
+| `ani/video.h` | `ani::video::Player` and `ani::showVideo()`/`ani::showVideoFile()`/`ani::hideVideo()`/`ani::closeVideo()`/`ani::videoVisible()` | `<memory>`, `<string>` |
+| `ani/audio.h` | `ani::audio::Player` and `ani::showAudio()`/`ani::hideAudio()`/`ani::closeAudio()`/`ani::audioVisible()` | `<memory>`, `<string>` |
+| `ani/volume.h` | `ani::getVolume()` and `ani::setVolume()` for system media volume | nothing (selects `volume`) |
 | `ani/font.h` | `ani::font::init()` and `ani::font::get()` | `imgui.h` |
 | `ani/timer.h` | `ani::after`, `ani::every`, `ani::cancelTimer`, `ani::timerActive`, `ani::cancelAllTimers`, `ani::Timer` | `<chrono>`, `<cstdint>`, `<functional>` (selects `timer`) |
 
 So `ImGui::` and the lifecycle/display helpers are available after
 `#include "ani/ui.h"`; include the matching UI or feature header for `notify`,
 `NotifyType`, `ani::ui::toggle`, wheels, `ani::http`, `KittyMemoryEx`, images,
-video, audio, fonts and the rest. `NotifyType` and `notify()` remain in the
-global namespace; the optional UI modules expose their `ani::ui::` helpers.
+video, audio, volume, fonts and the rest. `NotifyType` and `ui_main()` remain at
+global scope; the optional UI modules expose their `ani::ui::` helpers.
 
 The compatibility umbrella `ani/ani.h` includes `imgui.h`, `imgui_internal.h`,
 `ani/ui/notify.h`, `ani/ui/toggle.h`, `ani/ui/wheel.h`, `ani/ui/knob.h`,
@@ -550,14 +551,14 @@ after `ui_main()`, so it stays above finger-sized controls.
 Everything below is available from the matching lightweight header under
 `include/ani/` (`ui.h`, `keyboard.h`, `log.h`, `config.h`, `http.h` with
 `net.h` as its compatibility alias, `memory.h`, `terminal.h`, `images.h`,
-`video.h`, `audio.h`, `timer.h` and `font.h`) or an opt-in UI header under
+`video.h`, `audio.h`, `volume.h`, `timer.h` and `font.h`) or an opt-in UI header under
 `include/ani/ui/` (`notify.h`, `toggle.h`, `wheel.h`, `knob.h`, `spinner.h`,
 `search.h`, `filebrowser.h`, `datepicker.h`, `datepicker_emarti.h`,
 `datetime.h`; `libs.h` aggregates all of them). The compatibility umbrella `ani/ani.h`
 includes all of them plus `nlohmann/json.hpp` and `KittyMemoryMgr.hpp`, which
 selects every feature/media library and slows compilation; include only the
-specific headers a source uses. Functions in `namespace ani` must be written as
-`ani::...`; the remaining helpers are at global scope.
+specific headers a source uses. Public functions live in `namespace ani` and
+are written as `ani::...`; only `NotifyType` and `ui_main()` are at global scope.
 
 ### 5.1 Lifecycle, display and touch injection
 
@@ -619,7 +620,7 @@ if (ImGui::Button("Swipe up")) {
     bool ok = ani::swipe(ani::screenWidth() * 0.5f, ani::screenHeight() * 0.8f,
                          ani::screenWidth() * 0.5f, ani::screenHeight() * 0.2f);
     if (!ok) {
-        notify("swipe device unavailable", NotifyType::Error);
+        ani::notify("swipe device unavailable", NotifyType::Error);
     }
 }
 ```
@@ -651,24 +652,24 @@ if (ImGui::Button("Close Settings")) {
 ### 5.2 Touch and screenshots
 
 ```cpp
-void setTouchThrough(bool enable);
-void blockSS(bool enable);
+void ani::setTouchThrough(bool enable);
+void ani::blockSS(bool enable);
 ```
 
-`setTouchThrough(false)` (default) keeps a gesture that starts on a menu window
+`ani::setTouchThrough(false)` (default) keeps a gesture that starts on a menu window
 inside the menu. A gesture that starts outside every window passes through to the
-app underneath. `setTouchThrough(true)` forwards every touch to the app while the
+app underneath. `ani::setTouchThrough(true)` forwards every touch to the app while the
 menu still receives it. The current value is returned by `ani::touchThrough()`.
 
-`blockSS(true)` recreates the native/EGL surface with `FLAG_SECURE`, which blocks
-screenshots and screen recording. `blockSS(false)` removes it. The ImGui context
+`ani::blockSS(true)` recreates the native/EGL surface with `FLAG_SECURE`, which blocks
+screenshots and screen recording. `ani::blockSS(false)` removes it. The ImGui context
 is preserved, so window positions and active input state remain intact. The same
 surface recreation happens when the display size or rotation changes.
 
-### 5.3 Automatic logs: `debug(bool)`
+### 5.3 Automatic logs: `ani::debug(bool)`
 
 ```cpp
-void debug(bool enable);
+void ani::debug(bool enable);
 ```
 
 The engine logs display setup, fonts, input devices, gestures, config, HTTP,
@@ -678,24 +679,24 @@ memory patches and shutdown. These messages always go to logcat:
 adb logcat -s android-native-imgui:V
 ```
 
-`debug(true)` mirrors the **same automatic messages** to stderr. `debug(false)`
+`ani::debug(true)` mirrors the **same automatic messages** to stderr. `ani::debug(false)`
 stops the mirror. A normal launch leaves the terminal clean. `ANI_DEBUG=1`
 (also `true` or `on`) enables the mirror from startup; any other value keeps it
 disabled.
 
 ```cpp
-debug(true);
+ani::debug(true);
 ```
 
-`debug()` does not affect your own `LOGI()`/`LOGW()`/`LOGE()`/`LOGD()` calls.
+`ani::debug()` does not affect your own `ani::LOGI()`/`ani::LOGW()`/`ani::LOGE()`/`ani::LOGD()` calls.
 
 ### 5.4 Explicit logs: `LOGI`, `LOGW`, `LOGE`, `LOGD`
 
 ```cpp
-void LOGI(const char *format, ...);
-void LOGW(const char *format, ...);
-void LOGE(const char *format, ...);
-void LOGD(const char *format, ...);
+void ani::LOGI(const char *format, ...);
+void ani::LOGW(const char *format, ...);
+void ani::LOGE(const char *format, ...);
+void ani::LOGD(const char *format, ...);
 ```
 
 They take printf-style arguments, always print when called, and also go to
@@ -709,41 +710,41 @@ logcat. On a terminal, the label is colored:
 ANSI colors are omitted automatically when stderr is redirected to a file.
 
 ```cpp
-LOGI("loaded %d entries", count);
-LOGW("retrying in %d ms", delay);
-LOGE("patch failed at 0x%llx", static_cast<unsigned long long>(address));
+ani::LOGI("loaded %d entries", count);
+ani::LOGW("retrying in %d ms", delay);
+ani::LOGE("patch failed at 0x%llx", static_cast<unsigned long long>(address));
 ```
 
 ### 5.5 Config
 
 ```cpp
-void saveConfig(const nlohmann::json &data, const char *path, const char *password);
-void saveConfig(const nlohmann::json &data, const std::string &path,
+void ani::saveConfig(const nlohmann::json &data, const char *path, const char *password);
+void ani::saveConfig(const nlohmann::json &data, const std::string &path,
                 const char *password);
-nlohmann::json loadConfig(const char *password = nullptr,
+nlohmann::json ani::loadConfig(const char *password = nullptr,
                           const std::string &path = std::string());
-std::string configPath();
+std::string ani::configPath();
 ```
 
 The default config path is `<directory of the executable>/config/config.json`
-(shown by `configPath()`), and its parent directory is created when needed. A
+(shown by `ani::configPath()`), and its parent directory is created when needed. A
 custom `path` must be a full file path including the filename; it is never
 expanded by appending `config.json`. Directory paths and paths ending in `/` or
 `\\` are rejected with a log message. Pass `nullptr` or an empty string to use
 the default path.
 
-- `saveConfig(data, path, nullptr)` writes readable JSON (unencrypted). An empty
+- `ani::saveConfig(data, path, nullptr)` writes readable JSON (unencrypted). An empty
   password string also means unencrypted.
-- `saveConfig(data, path, "mypass")` encrypts with that password. It writes the
+- `ani::saveConfig(data, path, "mypass")` encrypts with that password. It writes the
   `ANI2` format: ChaCha20 with a key derived from the password, a random 96-bit
   nonce and a truncated 16-byte SHA-256 tag.
-- `loadConfig(nullptr, path)` accepts plain JSON, where an empty/null path uses
+- `ani::loadConfig(nullptr, path)` accepts plain JSON, where an empty/null path uses
   the default path. If the file is password-encrypted (`ANI2`), it fails and
   logs a password-required message, returning an empty JSON object. Pass the
-  same password with `loadConfig("mypass", path)` to decrypt it; a wrong password
+  same password with `ani::loadConfig("mypass", path)` to decrypt it; a wrong password
   also fails.
-- Use `loadConfig("mypass", "/path/to/config.json")` for a custom encrypted file
-  and `loadConfig(nullptr, "/path/to/config.json")` for a custom plain file.
+- Use `ani::loadConfig("mypass", "/path/to/config.json")` for a custom encrypted file
+  and `ani::loadConfig(nullptr, "/path/to/config.json")` for a custom plain file.
 
 The old boolean save overload and zero-argument load overload remain only for
 source compatibility with the default path and legacy `ANI1` fixed-key files; do
@@ -760,12 +761,12 @@ nlohmann::json data;
 data["name"] = name;
 data["speed"] = speed;
 
-saveConfig(data, "/data/local/tmp/settings.json", nullptr);
-nlohmann::json plain = loadConfig(nullptr, "/data/local/tmp/settings.json");
+ani::saveConfig(data, "/data/local/tmp/settings.json", nullptr);
+nlohmann::json plain = ani::loadConfig(nullptr, "/data/local/tmp/settings.json");
 
-saveConfig(data, "/data/local/tmp/settings.json", "mypass");
-nlohmann::json secure = loadConfig("mypass", "/data/local/tmp/settings.json");
-nlohmann::json needsPassword = loadConfig(nullptr, "/data/local/tmp/settings.json");
+ani::saveConfig(data, "/data/local/tmp/settings.json", "mypass");
+nlohmann::json secure = ani::loadConfig("mypass", "/data/local/tmp/settings.json");
+nlohmann::json needsPassword = ani::loadConfig(nullptr, "/data/local/tmp/settings.json");
 ```
 
 ### 5.6 Notifications, toggles and wheels
@@ -782,19 +783,19 @@ enum class NotifyType {
     Info = 3
 };
 
-void notify(const char *message, NotifyType type = NotifyType::Success,
+void ani::notify(const char *message, NotifyType type = NotifyType::Success,
             int duration_ms = 3000);
 ```
 
 `NotifyType::Success` is the default. Use the enum names instead of numeric
-literals. `NotifyType` and `notify()` stay in the global namespace as before
-(an `ani::ui::notify` forwarding helper also exists). The engine renders the
-toast queue after `ui_main()` when `ANI_FEATURE_NOTIFY` is enabled; do not
-render notifications yourself.
+literals. `NotifyType` stays at global scope, while `ani::notify()` lives in
+`namespace ani` (an `ani::ui::notify` forwarding helper also exists). The engine
+renders the toast queue after `ui_main()` when `ANI_FEATURE_NOTIFY` is enabled;
+do not render notifications yourself.
 
 ```cpp
-notify("Config saved");                          // NotifyType::Success
-notify("File not found", NotifyType::Error, 5000);
+ani::notify("Config saved");                          // NotifyType::Success
+ani::notify("File not found", NotifyType::Error, 5000);
 ```
 
 Include `ani/ui/toggle.h` for the animated toggle from `imgui-toggle`
@@ -864,23 +865,23 @@ if (ImGui::BeginTable("wheels", 2, ImGuiTableFlags_SizingStretchSame)) {
 ### 5.7 Terminal input and output
 
 ```cpp
-std::string readTerminal();
-bool readTerminal(std::string &line);
-void writeTerminal(const std::string &text);
-void writeTerminal(const char *text);
+std::string ani::readTerminal();
+bool ani::readTerminal(std::string &line);
+void ani::writeTerminal(const std::string &text);
+void ani::writeTerminal(const char *text);
 ```
 
 These functions use the real process terminal, never an ImGui window.
 
-- `readTerminal()` polls stdin without blocking.
-- `readTerminal(std::string &line)` returns `true` when a complete line was read.
+- `ani::readTerminal()` polls stdin without blocking.
+- `ani::readTerminal(std::string &line)` returns `true` when a complete line was read.
   Use this overload if an empty line must be distinguished from "no line yet".
-- `writeTerminal()` appends a newline and flushes stdout.
+- `ani::writeTerminal()` appends a newline and flushes stdout.
 
 ```cpp
 std::string line;
-while (readTerminal(line)) {
-    writeTerminal("echo: " + line);
+while (ani::readTerminal(line)) {
+    ani::writeTerminal("echo: " + line);
 }
 ```
 
@@ -889,11 +890,11 @@ See [Terminal input, output and logs](#6-terminal-input-output-and-logs).
 ### 5.8 Images
 
 ```cpp
-void showImage(const char *path, float height = 0.0f, float width = 0.0f,
+void ani::showImage(const char *path, float height = 0.0f, float width = 0.0f,
                bool separateWindow = false);
-void hideImage(const char *path);
-void closeImage(const char *path);
-bool imageVisible(const char *path);
+void ani::hideImage(const char *path);
+void ani::closeImage(const char *path);
+bool ani::imageVisible(const char *path);
 
 namespace ani::image {
 class Viewer {
@@ -918,15 +919,15 @@ public:
 }
 ```
 
-`showImage()` draws a PNG or JPEG. The `separateWindow` flag chooses the mode:
+`ani::showImage()` draws a PNG or JPEG. The `separateWindow` flag chooses the mode:
 
 - `false` (default): draw **inline** inside the current ImGui window. Call
-  `showImage(..., false)` every frame while the image should be visible.
+  `ani::showImage(..., false)` every frame while the image should be visible.
 - `true`: open a persistent, auto-sized window titled `Image <file name>` with
   titlebar minimize/collapse and close buttons. The engine draws registered
   windows after `ui_main()`, so a single call from a button-click block is
-  enough. Closing hides the window even if `showImage()` is called every frame;
-  `hideImage(path)` and `closeImage(path)` turn a free-function image off.
+  enough. Closing hides the window even if `ani::showImage()` is called every frame;
+  `ani::hideImage(path)` and `ani::closeImage(path)` turn a free-function image off.
 
 The class form keeps state per object. `show()` shows the viewer; `show(false)`
 or `hide()` turns it off; `close()` also drops the error/loading state. For a
@@ -964,7 +965,7 @@ example `128x128 embedded` or `128x128 file`. Only PNG and JPEG are supported in
 both modes. Relative runtime paths are resolved against the process working
 directory, not the executable directory: either change to the image folder
 before launching or pass an absolute path. Cached textures are released when the
-surface is recreated (`blockSS()` or a display size/rotation change), after
+surface is recreated (`ani::blockSS()` or a display size/rotation change), after
 which images reload on the next draw.
 
 See [Images and video](#8-images-and-video) for both flows.
@@ -1010,9 +1011,9 @@ lower-case header keys.
 ani::http::Response r =
     ani::http::get("https://httpbin.org/anything", {{"Accept", "application/json"}});
 if (!r.error.empty()) {
-    LOGE("request failed: %s", r.error.c_str());
+    ani::LOGE("request failed: %s", r.error.c_str());
 } else {
-    LOGI("HTTP %d, %zu bytes", r.status, r.body.size());
+    ani::LOGI("HTTP %d, %zu bytes", r.status, r.body.size());
     nlohmann::json data = r.json();
 }
 ```
@@ -1068,7 +1069,7 @@ Example flow:
 
 MemoryPatch patch = KittyMemoryEx::asmPatch(address, "mov x0, #0\nret");
 if (patch.isValid() && patch.Modify()) {
-    notify("patched", NotifyType::Success);
+    ani::notify("patched", NotifyType::Success);
 }
 ```
 
@@ -1432,15 +1433,15 @@ counting enemies.
 ### 5.13 Video player
 
 ```cpp
-void showVideo(const char *path, float height = 0.0f, float width = 0.0f,
+void ani::showVideo(const char *path, float height = 0.0f, float width = 0.0f,
                bool separateWindow = false);
-void showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
+void ani::showVideoFile(const char *path, float height = 0.0f, float width = 0.0f,
                    bool separateWindow = false);
-void hideVideo(const char *path);
-void closeVideo(const char *path);
-bool videoVisible(const char *path);
-void setVideoVolume(const char *path, float volume);
-float videoVolume(const char *path);
+void ani::hideVideo(const char *path);
+void ani::closeVideo(const char *path);
+bool ani::videoVisible(const char *path);
+void ani::setVideoVolume(const char *path, float volume);
+float ani::videoVolume(const char *path);
 
 namespace ani::video {
 class Player {
@@ -1490,19 +1491,19 @@ a file path, so CMake builds embed `assets/videos/*.mp4` and materialize the
 bytes to a temporary file on first use (`$TMPDIR`, executable directory, `/tmp`
 or `.`); AIDE builds read runtime files directly.
 
-- `showVideo(..., false)` draws inline inside the current ImGui window every time
-  it is called; call it every frame. `showVideo(..., true)` opens a separate
+- `ani::showVideo(..., false)` draws inline inside the current ImGui window every time
+  it is called; call it every frame. `ani::showVideo(..., true)` opens a separate
   persistent window with titlebar minimize/collapse and close buttons; one call
-  from a button click is enough. Closing hides the window even if `showVideo()`
+  from a button click is enough. Closing hides the window even if `ani::showVideo()`
   is called every frame.
 - Existing readable regular runtime files are preferred automatically. Prefix
   with `file:` or `path:` to force runtime lookup, or `asset:` or `embedded:` to
-  force embedded lookup. `showVideoFile(path, ...)` is a convenience wrapper
+  force embedded lookup. `ani::showVideoFile(path, ...)` is a convenience wrapper
   that forces runtime lookup and works with both build systems.
-- `hideVideo()`/`closeVideo()` match the normalized source path across inline
+- `ani::hideVideo()`/`ani::closeVideo()` match the normalized source path across inline
   and separate-window instances. Inline and separate views can coexist. A
   separate window closes from its titlebar close button (minimize/collapse stays
-  in the titlebar), `hideVideo()` or `closeVideo()`.
+  in the titlebar), `ani::hideVideo()` or `ani::closeVideo()`.
 - Every view has **Play/Pause**, **-10s**, **+10s** and **Audio ON/OFF** controls.
   The class methods `audioOn()` and `audioOff()` toggle audio programmatically;
   `audioEnabled()` and `hasAudio()` report its state/capability. OpenSL playback
@@ -1536,12 +1537,12 @@ only caps converted frames, not input bitrate or file size.
 ### 5.14 Audio player
 
 ```cpp
-void showAudio(const char *path, bool separateWindow = true);
-void hideAudio(const char *path);
-void closeAudio(const char *path);
-bool audioVisible(const char *path);
-void setAudioVolume(const char *path, float volume);
-float audioVolume(const char *path);
+void ani::showAudio(const char *path, bool separateWindow = true);
+void ani::hideAudio(const char *path);
+void ani::closeAudio(const char *path);
+bool ani::audioVisible(const char *path);
+void ani::setAudioVolume(const char *path, float volume);
+float ani::audioVolume(const char *path);
 
 namespace ani::audio {
 class Player {
@@ -1601,9 +1602,9 @@ the audio codec and resets the OpenSL ES queue to continue from the new
 position (MP3-frame approximate); the same controls are exposed through
 `pause()`, `resume()`, `paused()`, `seekBy(seconds)` and `seekTo(seconds)`.
 The default `separateWindow = true` opens a persistent window with titlebar
-minimize/collapse and close buttons; closing hides it even if `showAudio()` is
-called every frame. `showAudio(path, false)` draws inline every time it is
-called. `showAudio()`/`hideAudio()`/`closeAudio()` manage the shared instances,
+minimize/collapse and close buttons; closing hides it even if `ani::showAudio()` is
+called every frame. `ani::showAudio(path, false)` draws inline every time it is
+called. `ani::showAudio()`/`ani::hideAudio()`/`ani::closeAudio()` manage the shared instances,
 while `ani::audio::Player` exposes the same state per object. Surface
 recreation releases decoder and audio output resources.
 
@@ -1989,7 +1990,7 @@ ani::ui::digitalDateTime("digital", now, !ampm);
 `ani/timer.h` is an opt-in lightweight timer header that selects the `timer`
 feature (`src/ani/timer.cpp`, `ANI_FEATURE_TIMER`) in both CMake and AIDE.
 Callbacks run on the main/render thread at the start of the frame, so they can
-safely call `notify()`, `LOGI()`, `ani::swipe()` or update UI state.
+safely call `ani::notify()`, `ani::LOGI()`, `ani::swipe()` or update UI state.
 
 ```cpp
 #include "ani/log.h"
@@ -1997,11 +1998,11 @@ safely call `notify()`, `LOGI()`, `ani::swipe()` or update UI state.
 #include "ani/ui/notify.h"
 
 ani::TimerId oneShot = ani::after(3000, [] {
-    notify("3 seconds passed!", NotifyType::Success);
+    ani::notify("3 seconds passed!", NotifyType::Success);
 });
 
 ani::TimerId loop = ani::every(2000, [] {
-    LOGI("Running every 2 seconds...");
+    ani::LOGI("Running every 2 seconds...");
 });
 ani::cancelTimer(loop);
 
@@ -2044,6 +2045,28 @@ for code that wants all of them; it is not included by the lightweight
 `ani::ui::uiModules()` and `ani::ui::libs()`, both returning
 `const std::vector<ani::ui::UiModule> &` with `name` and `header` fields.
 
+### 5.23 System volume (`ani/volume.h`)
+
+`ani/volume.h` is an opt-in lightweight header that selects the `volume`
+feature (`src/ani/volume.cpp`, `ANI_FEATURE_VOLUME`) in both CMake and AIDE.
+
+```cpp
+#include "ani/volume.h"
+
+int current = ani::getVolume();
+bool ok = ani::setVolume(60);
+```
+
+| Function | Arguments | Returns | Description |
+| --- | --- | --- | --- |
+| `ani::getVolume()` | none | `int` | Current system media volume as a percentage clamped to 1–100, or `0` on failure. |
+| `ani::setVolume(volume)` | `int volume` | `bool` | Sets the media volume; values are clamped to 1–100 and mapped to the device volume steps. Returns `true` on success. |
+
+`ani::kMinVolume` (`1`) and `ani::kMaxVolume` (`100`) expose the valid range.
+The implementation runs as root on the device and calls
+`/system/bin/cmd media_session volume --stream 3 --get/--set` (falling back to
+`/system/bin/media volume ...`), so the command works without a JNI context.
+
 ---
 
 ## 6. Terminal input, output and logs
@@ -2069,19 +2092,19 @@ cd /data/local/tmp
 ```
 
 The Android window opens while the shell remains attached to the process. Type
-in that shell; `readTerminal()` receives complete lines. Anything you pass to
-`writeTerminal()` appears in that same shell.
+in that shell; `ani::readTerminal()` receives complete lines. Anything you pass to
+`ani::writeTerminal()` appears in that same shell.
 
 ### Why the terminal may look empty
 
 By design the engine does not spam the terminal with its automatic logs. You have
 two independent ways to get output:
 
-1. Call `LOGI()`, `LOGW()`, `LOGE()` or `LOGD()` in your code. They always print.
-2. Call `debug(true)` (or launch with `ANI_DEBUG=1`) to mirror the engine's
+1. Call `ani::LOGI()`, `ani::LOGW()`, `ani::LOGE()` or `ani::LOGD()` in your code. They always print.
+2. Call `ani::debug(true)` (or launch with `ANI_DEBUG=1`) to mirror the engine's
    automatic logs.
 
-If neither is active, only your explicit `writeTerminal()` output appears.
+If neither is active, only your explicit `ani::writeTerminal()` output appears.
 logcat always receives everything, regardless of the terminal settings:
 
 ```sh
@@ -2102,7 +2125,7 @@ labels stay readable and the colors are skipped.
 
 ### Passwords and hidden input
 
-`readTerminal()` reads through the normal terminal line discipline. If you want
+`ani::readTerminal()` reads through the normal terminal line discipline. If you want
 to hide typed characters, switch the terminal to no-echo mode yourself with
 `termios` before reading and restore it afterwards. The helper API intentionally
 does not change terminal modes because that would also affect the shell after the
@@ -2186,7 +2209,7 @@ ani::http::Response r2 = ani::http::post(
 
 CMake builds can compile PNG/JPEG images and MP4 videos into the executable.
 AIDE Plus builds instead load those media files from runtime paths through the
-same `showImage()` and `showVideo()` calls.
+same `ani::showImage()` and `ani::showVideo()` calls.
 
 ### CMake embedded image flow
 
@@ -2207,10 +2230,10 @@ cmake/embed_images.cmake
 build/<abi>/generated/embedded_images.cpp
         |
         v
-showImage("sample.png", height, width, separateWindow)
+ani::showImage("sample.png", height, width, separateWindow)
 ```
 
-At runtime `showImage()`:
+At runtime `ani::showImage()`:
 
 1. In CMake builds, finds an embedded image by full path, path suffix at a
    directory boundary, or file name; otherwise treats the path as a runtime file.
@@ -2219,7 +2242,7 @@ At runtime `showImage()`:
 4. Draws it inline in the current window (`separateWindow = false`) or in its
    own auto-sized window titled `Image <file name>` (`separateWindow = true`,
    with titlebar minimize/collapse and close buttons; close hides it even if
-   `showImage()` is called every frame).
+   `ani::showImage()` is called every frame).
 
 Embedded images need no file after the build; you can delete or move the
 original asset and the binary still works. Runtime files (including files
@@ -2227,7 +2250,7 @@ picked at runtime with `ani::ui::pickFile`) are opened from disk in both CMake
 and AIDE builds. A successful window shows an info line like `128x128 embedded`
 or `128x128 file`. A lookup miss shows `not found: <name>`; undecodable bytes
 show `cannot decode: <file name>`. Textures (and the runtime image order in
-AIDE builds) are released when the surface is recreated by `blockSS()` or a
+AIDE builds) are released when the surface is recreated by `ani::blockSS()` or a
 display size/rotation change.
 
 Sizing rules:
@@ -2242,12 +2265,12 @@ Sizing rules:
 ### Runtime image files in AIDE builds
 
 AIDE/ndk-build defines neither `ANI_HAS_EMBEDDED_IMAGES` nor
-`ANI_HAS_EMBEDDED_CERTS`. On that path `showImage(path, height, width, separateWindow)` treats
+`ANI_HAS_EMBEDDED_CERTS`. On that path `ani::showImage(path, height, width, separateWindow)` treats
 `path` as a real PNG/JPEG file:
 
 ```cpp
-showImage("/sdcard/Pictures/logo.png", 160.0f, 0.0f, false);
-showImage("sample.jpg", 0.0f, 240.0f, true);
+ani::showImage("/sdcard/Pictures/logo.png", 160.0f, 0.0f, false);
+ani::showImage("sample.jpg", 0.0f, 240.0f, true);
 ```
 
 - The file is decoded with stb_image; only PNG and JPEG are supported.
@@ -2263,7 +2286,7 @@ showImage("sample.jpg", 0.0f, 240.0f, true);
   textures and the placement list are cleared on surface recreation, so the file
   must still exist when the image is next drawn.
 
-The `path` parameter and `showImage()` signature are identical in both builds,
+The `path` parameter and `ani::showImage()` signature are identical in both builds,
 so the same UI source can run in CMake and AIDE without conditional code. See
 [section 5.8](#58-images) for the API summary.
 
@@ -2282,8 +2305,8 @@ assets/videos/*.mp4
 cmake/embed_videos.cmake -> generated/embedded_videos.cpp
         |
         v
-showVideo("Lana-Del-Rey.mp4", height, width, separateWindow)
-showVideoFile("/data/local/tmp/clip.mp4", height, width, separateWindow)
+ani::showVideo("Lana-Del-Rey.mp4", height, width, separateWindow)
+ani::showVideoFile("/data/local/tmp/clip.mp4", height, width, separateWindow)
         |
         v
 extract to $TMPDIR / executable directory / /tmp / . -> MediaExtractor + MediaCodec
@@ -2292,11 +2315,11 @@ extract to $TMPDIR / executable directory / /tmp / . -> MediaExtractor + MediaCo
 `cmake/embed_videos.cmake` checks the size of every MP4 before reading it.
 `ANI_VIDEO_MAX_BYTES` (CMake cache option, default `16777216` = 16 MiB) limits
 embedding: larger files are skipped with a warning and must be loaded from a
-runtime path (for example `showVideoFile("/data/local/tmp/clip.mp4", ...)` or
+runtime path (for example `ani::showVideoFile("/data/local/tmp/clip.mp4", ...)` or
 `file:clip.mp4`). `Lana-Del-Rey.mp4` (8,078,018 bytes) is embedded by default.
 The embed target checks asset size and timestamps on each build and rewrites
 `embedded_videos.cpp` when files are added, removed or replaced, so no clean
-rebuild is needed. `showVideo()` uses Android `MediaExtractor` and a `MediaCodec`
+rebuild is needed. `ani::showVideo()` uses Android `MediaExtractor` and a `MediaCodec`
 decoder for the video track, converts YUV420 output (planar or semi-planar) to
 RGBA on the CPU with size-aware downscaling, uploads a GL texture and draws it. If the file contains a supported audio track,
 a second platform `MediaCodec` decodes PCM for OpenSL ES playback. Audio can be
@@ -2305,10 +2328,10 @@ without supported audio remain video-only. Inline mode draws in the current
 window every call; separate-window mode persists across frames and is managed by
 `ani::video::Player`. Controls are **Play/Pause**, **-10s**, **+10s** and
 **Audio ON/OFF**; a separate window uses titlebar minimize/collapse and close
-buttons (close hides it even if `showVideo()` is called every frame). Seeking
+buttons (close hides it even if `ani::showVideo()` is called every frame). Seeking
 is keyframe based and approximate. CMake builds auto-prefer an existing readable runtime file, then
 look for an embedded asset; use `file:`/`path:` to force runtime lookup and
-`asset:`/`embedded:` to force embedded lookup. `showVideoFile()` forces runtime
+`asset:`/`embedded:` to force embedded lookup. `ani::showVideoFile()` forces runtime
 lookup, including in CMake. AIDE uses runtime paths. Surface recreation releases
 the decoder and texture; the next draw reopens the video.
 
@@ -2331,10 +2354,10 @@ assets/audio/*.mp3
 cmake/embed_audio.cmake -> generated/embedded_audio.cpp
         |
         v
-showAudio("Lana-Del-Rey.mp3")                // CMake embedded asset
-showAudio("/data/local/tmp/song.mp3", false) // runtime file, inline controls
-hideAudio("/data/local/tmp/song.mp3");
-closeAudio("/data/local/tmp/song.mp3");
+ani::showAudio("Lana-Del-Rey.mp3")                // CMake embedded asset
+ani::showAudio("/data/local/tmp/song.mp3", false) // runtime file, inline controls
+ani::hideAudio("/data/local/tmp/song.mp3");
+ani::closeAudio("/data/local/tmp/song.mp3");
 ```
 
 AIDE builds use runtime paths only. The embed target checks asset size and
@@ -2347,7 +2370,7 @@ materialized embedded bytes, selects the first audio track from
 anything except MP3 MIME (`audio/mpeg` / `audio/mp3`), decodes with `MediaCodec`
 and queues 16-bit PCM to OpenSL ES (`libmediandk` + `libOpenSLES`). The
 separate window has titlebar minimize/collapse and close buttons when it has
-content or an error; closing hides it even when `showAudio()` is called every
+content or an error; closing hides it even when `ani::showAudio()` is called every
 frame. Controls mirror the video transport: **Play/Pause** pauses/resumes the
 OpenSL ES queue without releasing the decoder, **-10s** and **+10s** seek by
 repositioning the extractor and flushing the codec/queue, and **Audio ON/OFF**
@@ -2372,7 +2395,7 @@ Executable Project`; browsing into `AIDE/jni` directly gives AIDE Plus no
 project to build. AIDE builds do not run the CMake embed steps, so
 `ANI_HAS_EMBEDDED_IMAGES`, `ANI_HAS_EMBEDDED_VIDEOS`,
 `ANI_HAS_EMBEDDED_AUDIO`, `ANI_HAS_EMBEDDED_FONTS` and
-`ANI_HAS_EMBEDDED_CERTS` stay undefined: `showImage()`/`showVideo()`/`showAudio()`
+`ANI_HAS_EMBEDDED_CERTS` stay undefined: `ani::showImage()`/`ani::showVideo()`/`ani::showAudio()`
 load runtime files as described above, `font` loads runtime font files, and
 HTTPS uses only the Android system CA store. Use the CMake build when you need
 embedded media or font bytes or the portable Mozilla CA bundle. Ready-made AIDE
@@ -2385,7 +2408,7 @@ and Android 17 `mirrorSurface` 3-arg and `createSurface` const-ref symbols) is
 available in AIDE builds too. The AIDE module binary was verified on rooted
 Android 17 (API 37).
 
-![embedded PNG and JPEG rendered by showImage()](docs/preview-images.png)
+![embedded PNG and JPEG rendered by ani::showImage()](docs/preview-images.png)
 
 ---
 
@@ -2418,6 +2441,7 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 20 | `20_audio_player.cpp` | MP3-only audio player with volume, music/sound helpers, Play/Pause, ±10s seek and Audio ON/OFF controls | `showAudio`, `hideAudio`, `closeAudio`, `audioVisible`, `ani::audio::Player`, `ani::music`, `ani::sound`, `setVolume` |
 | 21 | `21_unityscan_scanner.cpp` | external Unity IL2CPP class/object scan, field read/write, method invocation and managed values | `unityscan::Scanner`, `findClass`, `findObjects`, `readValue`, `write`, `findMethod`, `invoke`, `invokeVoid`, `unbox`, `newString`, `newArray`, `readString`, `readArray`, `getStaticField`, `resolveIcall` |
 | 22 | `22_font_languages.cpp` | bundled language fonts, alias switching and runtime font lookup | `ani::font::init`, `ani::font::get`, `PushFont(font, 0.0f)`, `PopFont` |
+| 29 | `29_volume_demo.cpp` | system media volume slider, refresh and set | `ani::getVolume`, `ani::setVolume`, `SliderInt` |
 
 Screenshots of examples 01–20 and 22 are in the main
 [README](README.md#screenshots) (example 21 needs a live Unity IL2CPP game);
@@ -2425,11 +2449,13 @@ each example also has an AIDE project under `AIDE/jni/example/`.
 
 ### 1–5: basic widgets
 
-`01_hello_menu.cpp` is the smallest useful program: one window, a pid line and a
-button that calls `ani::requestExit()`.
+`01_hello_menu.cpp` is the smallest useful program: one window, an FPS line, an
+MP4 file picker that opens the selected video in a separate window with
+`ani::showVideo(file_path.c_str(), true)`, and a button that calls
+`ani::requestExit()`.
 
 `02_button_toggle.cpp` counts button taps and demonstrates `ani::ui::toggle`.
-Toggling "Touch through" calls `setTouchThrough()` and shows a toast.
+Toggling "Touch through" calls `ani::setTouchThrough()` and shows a toast.
 
 `03_slider_color.cpp` edits floats and a color, then paints a translucent
 rectangle with `ImGui::GetForegroundDrawList()`.
@@ -2443,9 +2469,9 @@ and info.
 ### 6: config
 
 `06_config_menu.cpp` reads a name and level, then demonstrates the
-`saveConfig(data, path, password)`/`loadConfig(password, path)` API with editable
+`ani::saveConfig(data, path, password)`/`ani::loadConfig(password, path)` API with editable
 path and password fields (empty password saves plain JSON; non-empty saves
-`ANI2`). "Load" repopulates the widgets. The path shown by `configPath()` is next
+`ANI2`). "Load" repopulates the widgets. The path shown by `ani::configPath()` is next
 to the executable, not a fixed Android path.
 
 ### 7 and 13: HTTP and HTTPS
@@ -2489,7 +2515,7 @@ flags. It is the template for building a multi-panel overlay.
 
 ### 16: images and terminal
 
-`16_image_terminal.cpp` shows `showImage()` with the bundled PNG/JPG samples
+`16_image_terminal.cpp` shows `ani::showImage()` with the bundled PNG/JPG samples
 in inline mode and in a separate persistent window, plus `ani::image::Viewer`
 with `show(false)` and `close()` (CMake builds use embedded bytes; AIDE builds
 read `sample.png` and `sample.jpg` from the runtime path, so place them in the
@@ -2525,7 +2551,7 @@ volume control uses `setVolume()`, `volumeUp()`/`volumeDown()`, or
 plain button. Each video view has
 Play/Pause, `-10s`, `+10s` and Audio ON/OFF controls; separate windows have
 titlebar minimize/collapse and close buttons (close stays closed even if
-`showVideo()` is called every frame). AIDE reads the edited runtime path
+`ani::showVideo()` is called every frame). AIDE reads the edited runtime path
 instead of embedding the asset, so push `Lana-Del-Rey.mp4` to a runtime path or
 edit the path field.
 
@@ -2535,9 +2561,9 @@ edit the path field.
 `Lana-Del-Rey.mp3` (embedded in CMake, runtime file in AIDE), press **Show
 audio**, and use the separate window's **Play/Pause**, **-10s**, **+10s** and
 **Audio ON/OFF** controls. **Hide audio** and **Close audio** exercise
-`hideAudio()`/`closeAudio()`, and the window reports whether the path is
+`ani::hideAudio()`/`ani::closeAudio()`, and the window reports whether the path is
 visible. The separate window has titlebar minimize/collapse and close buttons;
-close hides it even if `showAudio()` is called every frame. Only MP3 is accepted; push `Lana-Del-Rey.mp3` for AIDE or
+close hides it even if `ani::showAudio()` is called every frame. Only MP3 is accepted; push `Lana-Del-Rey.mp3` for AIDE or
 enter another runtime MP3 path. The same helper is available from
 `ani::audio::Player` for C++ integration.
 
@@ -2658,6 +2684,16 @@ cancel buttons, and the stateful `ani::Timer` countdown with Start, Pause,
 Resume, Reset and progress bar. The `timer` feature compiles and links
 `src/ani/timer.cpp` only when a source includes `ani/timer.h`, and the engine
 pumps timer callbacks on the main/render thread before each frame.
+
+### 29: system volume
+
+`29_volume_demo.cpp` includes `ani/volume.h` and controls the Android media
+stream with `ani::getVolume()` and `ani::setVolume(int)`. The slider and value
+use the 1–100 range (`ani::kMinVolume`/`ani::kMaxVolume`); Refresh re-reads the
+current volume. The `volume` feature compiles and links `src/ani/volume.cpp`
+only when a source includes `ani/volume.h`, and uses
+`cmd media_session volume --stream 3 --get/--set` with a `media volume`
+fallback.
 
 ---
 
@@ -3396,12 +3432,12 @@ If you re-enable padding, reduce the resize border at the same time. See
 
 ### The terminal stays empty after launch
 
-That is expected. Call `LOGI()`/`LOGW()`/`LOGE()` for your own messages, or call
-`debug(true)` / launch with `ANI_DEBUG=1` to mirror the engine's automatic logs.
+That is expected. Call `ani::LOGI()`/`ani::LOGW()`/`ani::LOGE()` for your own messages, or call
+`ani::debug(true)` / launch with `ANI_DEBUG=1` to mirror the engine's automatic logs.
 If you launched the app in the background with `&` or from a detached shell, it
-may not have a usable stdin for `readTerminal()`.
+may not have a usable stdin for `ani::readTerminal()`.
 
-### `readTerminal()` never returns a line
+### `ani::readTerminal()` never returns a line
 
 It returns only complete lines terminated by Enter. It also requires stdin to be
 connected to the process. Start the app from an interactive terminal, not from a
@@ -3417,7 +3453,7 @@ service or a detached `nohup` process.
 - Redirects are followed up to five hops; more than that returns
   `too many redirects`.
 
-### `showImage()` shows an error or no image
+### `ani::showImage()` shows an error or no image
 
 - `not found: <name>` appears when the file is neither embedded (CMake) nor a
   readable runtime file. Add the file to `assets/images/` (only `.png`, `.jpg`
@@ -3426,9 +3462,9 @@ service or a detached `nohup` process.
   use an absolute path or launch from the file's folder as root.
 - `cannot decode: <name>` means the file was found but stb_image could not decode
   it; use a valid PNG or JPEG.
-- Inline images (`showImage(..., false)`) must be called every frame while you
+- Inline images (`ani::showImage(..., false)`) must be called every frame while you
   want them visible; separate windows (`true`) persist until their titlebar
-  close button, `hideImage()` or `closeImage()`. AIDE builds have no embedded
+  close button, `ani::hideImage()` or `ani::closeImage()`. AIDE builds have no embedded
   samples: edit example 16 paths or place the files on the device.
 
 ### Video shows an error or does not play
@@ -3436,7 +3472,7 @@ service or a detached `nohup` process.
 - CMake builds embed `assets/videos/*.mp4`; rebuild after adding a file. An
   existing readable regular file wins automatically, otherwise the embedded
   table is checked. `file:`/`path:` forces a runtime file and `asset:`/`embedded:`
-  forces an embedded lookup. `showVideoFile()` always selects runtime-file mode.
+  forces an embedded lookup. `ani::showVideoFile()` always selects runtime-file mode.
   AIDE builds use runtime paths. Errors are `video file not found: <path>`,
   `not embedded: <path>` or `not found: <path>` depending on lookup mode.
 - The file must be an MP4 with a video track and a decoder available on the
@@ -3450,7 +3486,7 @@ service or a detached `nohup` process.
   paused frame shows `decoding...` while the decoder warms up.
 - CMake skips MP4 files larger than `ANI_VIDEO_MAX_BYTES` (default 16 MiB) with
   a warning; larger files are never embedded. Keep oversized files as runtime
-  files and load them with `showVideoFile()`/`file:`, but note that runtime
+  files and load them with `ani::showVideoFile()`/`file:`, but note that runtime
   files above 16 MiB are not guaranteed smooth: large/high-resolution/
   high-bitrate clips may lag, drop frames, exhaust memory/decoder resources or
   fail to render on some devices. Decoded frames follow the requested
@@ -3503,7 +3539,7 @@ service or a detached `nohup` process.
 ### The config is not found
 
 The path is relative to the executable, not the current directory. Use
-`configPath()` to print it. Run the binary from any directory; the path still
+`ani::configPath()` to print it. Run the binary from any directory; the path still
 points next to the binary.
 
 ### AIDE build fails after adding a source file
@@ -3584,9 +3620,9 @@ android-native-imgui/
     net.h                     compatibility wrapper including http.h
     memory.h                  KittyMemoryEx helper API and unityscan include
     terminal.h                stdin/stdout helpers API
-    images.h                  image::Viewer and showImage() API
-    video.h                   video::Player and showVideo() API
-    audio.h                   audio::Player and showAudio() API (MP3 only)
+    images.h                  image::Viewer and ani::showImage() API
+    video.h                   video::Player and ani::showVideo() API
+    audio.h                   audio::Player and ani::showAudio() API (MP3 only)
     font.h                    ani::font::init() and ani::font::get() API
   src/
     entry.cpp                 main()

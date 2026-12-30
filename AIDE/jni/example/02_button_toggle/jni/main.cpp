@@ -27,8 +27,8 @@ void ui_main() {
 
     ImGui::Separator();
     if (ani::ui::toggle("Touch through", &s_touch)) {
-        setTouchThrough(s_touch);
-        notify(s_touch ? "Touches pass through" : "Touches captured", NotifyType::Success);
+        ani::setTouchThrough(s_touch);
+        ani::notify(s_touch ? "Touches pass through" : "Touches captured", NotifyType::Success);
     }
 
     ImGui::Separator();

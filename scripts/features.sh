@@ -176,6 +176,7 @@ scan_file() {
             include/ani/images.h) add_builtin images ;;
             include/ani/video.h) add_builtin video ;;
             include/ani/audio.h) add_builtin audio ;;
+            include/ani/volume.h) add_builtin volume ;;
             include/ani/font.h) add_builtin font ;;
         esac
 

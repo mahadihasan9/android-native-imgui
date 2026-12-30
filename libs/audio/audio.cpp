@@ -1725,6 +1725,8 @@ void drawAudioWindows() {
 
 }
 
+namespace ani {
+
 void showAudio(const char *path, bool separateWindow) {
     std::string key = ani::managedAudioKey(path, separateWindow);
     auto &players = ani::managedPlayers();
@@ -1806,6 +1808,8 @@ float audioVolume(const char *path) {
         }
     }
     return 1.0f;
+}
+
 }
 
 #ifndef ANI_HAS_EMBEDDED_AUDIO

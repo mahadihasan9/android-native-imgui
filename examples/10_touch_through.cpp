@@ -18,13 +18,13 @@ void ui_main() {
     ImGui::TextWrapped("Touch through off: touches on this window never reach the app. "
                        "Touch through on: every touch is forwarded.");
     if (ani::ui::toggle("Touch through", &s_touch)) {
-        setTouchThrough(s_touch);
+        ani::setTouchThrough(s_touch);
     }
 
     ImGui::Separator();
     ImGui::TextWrapped("Screenshot blocking recreates the surface, so the menu may flicker once.");
     if (ani::ui::toggle("Block screenshot", &s_block)) {
-        blockSS(s_block);
+        ani::blockSS(s_block);
     }
 
     ImGui::Separator();

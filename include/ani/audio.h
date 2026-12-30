@@ -9,12 +9,16 @@
 #include <memory>
 #include <string>
 
+namespace ani {
+
 void showAudio(const char *path, bool separateWindow = true);
 void hideAudio(const char *path);
 void closeAudio(const char *path);
 bool audioVisible(const char *path);
 void setAudioVolume(const char *path, float volume);
 float audioVolume(const char *path);
+
+}
 
 namespace ani::audio {
 

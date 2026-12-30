@@ -15,15 +15,19 @@ enum class NotifyType {
     Info = 3
 };
 
+namespace ani {
+
 void notify(const char *message, NotifyType type = NotifyType::Success,
             int duration_ms = 3000);
+
+}
 
 namespace ani::ui {
 
 inline void notify(const char *message,
                    NotifyType type = NotifyType::Success,
                    int duration_ms = 3000) {
-    ::notify(message, type, duration_ms);
+    ani::notify(message, type, duration_ms);
 }
 
 }

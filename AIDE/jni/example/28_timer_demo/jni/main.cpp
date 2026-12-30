@@ -22,7 +22,7 @@ void ui_main() {
     ImGui::TextDisabled("ONE-SHOT DELAY");
     if (ImGui::Button("Notify after 3s")) {
         s_delayed = ani::after(3000, [] {
-            notify("3 seconds passed!", NotifyType::Success);
+            ani::notify("3 seconds passed!", NotifyType::Success);
         });
     }
     ImGui::SameLine();
@@ -39,7 +39,7 @@ void ui_main() {
         if (!ani::timerActive(s_loop)) {
             s_loop = ani::every(2000, [] {
                 ++s_ticks;
-                LOGI("Timer tick %d", s_ticks);
+                ani::LOGI("Timer tick %d", s_ticks);
             });
         }
     }
