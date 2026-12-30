@@ -142,8 +142,10 @@ if you want every touch (including menu touches) to reach the game.
 
 ## Notes and limitations
 
-- External reads/calls stop the game thread only for a few milliseconds per
-  scan. Short freezes are possible on slow devices.
+- Process lookup, attach and detach run through `ani::async`, and enemy
+  scanning runs on a background worker thread, so the overlay menu stays
+  responsive. External reads/calls pause the game thread only for a few
+  milliseconds per scan; short game hitches are possible on slow devices.
 - ESP only shows enemies that are spawned, alive, in front of the camera and
   currently loaded by the mission.
 - The box width is estimated from the projected head-to-feet height. Distance

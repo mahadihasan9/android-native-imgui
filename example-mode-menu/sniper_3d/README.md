@@ -144,8 +144,10 @@ adb shell "su -c '/data/local/tmp/esp_example'"
 
 ## Notes and limitations
 
-- External reads/calls stop the main thread only for a few milliseconds per
-  scan. Short freezes are possible on slow devices.
+- Process lookup, attach and detach run through `ani::async`, and enemy
+  scanning runs on a background worker thread, so the overlay menu stays
+  responsive. External reads/calls pause the game main thread only for a few
+  milliseconds per scan; short game hitches are possible on slow devices.
 - ESP only shows enemies that are in front of the camera and currently loaded
   by the mission.
 - Aimbot uses touch movement only; it does not shoot automatically.

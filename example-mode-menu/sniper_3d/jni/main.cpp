@@ -35,6 +35,7 @@
 #include <thread>
 #include <vector>
 
+#include "ani/async.h"
 #include "ani/log.h"
 #include "ani/memory.h"
 #include "ani/ui.h"
@@ -64,6 +65,13 @@ struct Enemy {
 struct Snapshot {
     std::vector<Enemy> enemies;
     bool valid = false;
+};
+
+struct AttachResult {
+    std::unique_ptr<KittyMemoryMgr> mgr;
+    ElfScanner elf;
+    pid_t pid = 0;
+    const char *error = nullptr;
 };
 
 static bool isPlausibleUserPtr(uintptr_t v) {
@@ -371,6 +379,12 @@ static void runAimbot(const std::vector<Enemy> &targets, int dispW, int dispH,
 
 std::atomic<bool> g_worker_stop{false};
 static std::thread g_worker_thread;
+static ani::async::Task<AttachResult> g_attach_task;
+static ani::async::Task<void> g_detach_task;
+static ani::async::Task<pid_t> g_probe_task;
+static bool g_detaching = false;
+static bool g_detach_announce = false;
+static bool g_detach_game_closed = false;
 
 static bool isGameForeground(pid_t pid) {
     char path[64];
@@ -465,11 +479,45 @@ static void startWorker() {
     }
 }
 
-static void stopWorker() {
-    g_worker_stop.store(true);
-    if (g_worker_thread.joinable()) {
-        g_worker_thread.join();
+static AttachResult performAttach(pid_t pid) {
+    AttachResult result;
+    if (pid <= 0) {
+        result.error = "Attach failed (root required)";
+        return result;
     }
+    auto mgr = std::make_unique<KittyMemoryMgr>();
+    if (!mgr->initialize(pid, EK_MEM_OP_SYSCALL, true) || !mgr->isMemValid()) {
+        result.error = "Attach failed (root required)";
+        return result;
+    }
+    mgr->trace.setRemoteCallTimeout(1500);
+    ElfScanner elf = mgr->elfScanner.findElf("libil2cpp.so");
+    if (!elf.isValid()) {
+        result.error = "libil2cpp.so not found";
+        return result;
+    }
+    result.mgr = std::move(mgr);
+    result.elf = elf;
+    result.pid = pid;
+    return result;
+}
+
+static void startAttach(pid_t pid) {
+    if (g_attach_task.valid() || g_detaching || g_mgr) return;
+    g_attach_task = ani::async::run([pid]() {
+        return performAttach(pid);
+    });
+}
+
+static void detachProcess(bool announce = true, bool gameClosed = false) {
+    if (g_detaching) return;
+    g_detaching = true;
+    g_detach_announce = announce;
+    g_detach_game_closed = gameClosed;
+    g_worker_stop.store(true);
+    g_detach_task = ani::async::run([]() {
+        if (g_worker_thread.joinable()) g_worker_thread.join();
+    });
 }
 
 void clearSnapshot() {
@@ -477,39 +525,17 @@ void clearSnapshot() {
     g_snapshot = Snapshot{};
 }
 
-void detachProcess(bool announce = true) {
-    stopWorker();
-    g_scan_gen.fetch_add(1);
-    g_scan_pid.store(0);
-    g_scan_base.store(0);
-    clearSnapshot();
-    g_mgr.reset();
-    g_attached_pid = 0;
-    g_il2cpp = ElfScanner{};
-    if (announce) {
-        notify("Detached", NotifyType::Warning);
+static void finishAttach() {
+    AttachResult result;
+    const bool ok = g_attach_task.take(result);
+    g_attach_task.reset();
+    if (!ok || result.error || !result.mgr) {
+        notify(result.error ? result.error : "Attach failed (root required)", NotifyType::Error);
+        return;
     }
-}
-
-bool attachProcess(pid_t pid) {
-    if (pid <= 0) {
-        return false;
-    }
-    auto mgr = std::make_unique<KittyMemoryMgr>();
-    if (!mgr->initialize(pid, EK_MEM_OP_SYSCALL, true) || !mgr->isMemValid()) {
-        notify("Attach failed (root required)", NotifyType::Error);
-        return false;
-    }
-    // Avoid waiting forever if the game enters a bad state during a remote call.
-    mgr->trace.setRemoteCallTimeout(1500);
-    ElfScanner elf = mgr->elfScanner.findElf("libil2cpp.so");
-    if (!elf.isValid()) {
-        notify("libil2cpp.so not found", NotifyType::Error);
-        return false;
-    }
-    g_mgr = std::move(mgr);
-    g_attached_pid = pid;
-    g_il2cpp = elf;
+    g_mgr = std::move(result.mgr);
+    g_attached_pid = result.pid;
+    g_il2cpp = result.elf;
     clearSnapshot();
     g_cfg_esp.store(s_esp);
     g_cfg_aimbot.store(s_aimbot);
@@ -517,21 +543,58 @@ bool attachProcess(pid_t pid) {
     g_cfg_fov.store(s_fov);
     g_scan_base.store(g_il2cpp.base());
     g_scan_gen.fetch_add(1);
-    g_scan_pid.store(pid);
+    g_scan_pid.store(result.pid);
+    g_detaching = false;
+    g_probe_task.reset();
     startWorker();
     notify("Attached to game", NotifyType::Success);
-    return true;
+}
+
+static void finishDetach() {
+    g_detach_task.take();
+    g_detach_task.reset();
+    g_detaching = false;
+    g_scan_gen.fetch_add(1);
+    g_scan_pid.store(0);
+    g_scan_base.store(0);
+    clearSnapshot();
+    g_mgr.reset();
+    g_attached_pid = 0;
+    g_il2cpp = ElfScanner{};
+    g_probe_task.reset();
+    if (g_detach_game_closed) notify("Game closed", NotifyType::Error);
+    else if (g_detach_announce) notify("Detached", NotifyType::Warning);
+}
+
+static void pollAsync() {
+    if (g_attach_task.valid() && g_attach_task.ready()) {
+        finishAttach();
+    }
+    if (g_detach_task.valid() && g_detach_task.ready()) {
+        finishDetach();
+    }
+    if (g_probe_task.valid() && g_probe_task.ready()) {
+        pid_t pid = 0;
+        if (g_probe_task.take(pid)) {
+            s_live_pid = pid;
+        }
+        g_probe_task.reset();
+    }
 }
 
 void updateLive() {
+    if (g_detaching) return;
     if (g_mgr) {
         if (!g_mgr->trace.isAlive()) {
-            detachProcess(false);
-            notify("Game closed", NotifyType::Error);
+            detachProcess(false, true);
         }
         return;
     }
-    s_live_pid = KittyMemoryEx::getProcessID(kDefaultPackage);
+    if (!g_probe_task.valid()) {
+        g_probe_task = ani::async::run([]() {
+            return KittyMemoryEx::getProcessID(kDefaultPackage);
+        });
+    }
 }
 
 void drawOverlay() {
@@ -593,6 +656,7 @@ void drawOverlay() {
 } // namespace
 
 void ui_main() {
+    pollAsync();
     g_cfg_esp.store(s_esp);
     g_cfg_aimbot.store(s_aimbot);
     g_cfg_maxdist.store(s_max_distance);
@@ -621,20 +685,30 @@ void ui_main() {
 
     ImGui::Spacing();
     if (g_mgr) {
-        if (ImGui::Button("Detach", ImVec2(180.0f, 38.0f))) {
+        ImGui::BeginDisabled(g_detaching);
+        if (ImGui::Button(g_detaching ? "Detaching..." : "Detach", ImVec2(180.0f, 38.0f))) {
             detachProcess();
         }
+        ImGui::EndDisabled();
     } else {
-        ImGui::BeginDisabled(s_live_pid <= 0);
-        if (ImGui::Button("Attach to Sniper 3D", ImVec2(240.0f, 38.0f))) {
-            attachProcess(s_live_pid);
+        const bool attaching = g_attach_task.valid();
+        ImGui::BeginDisabled(s_live_pid <= 0 || attaching || g_detaching);
+        if (ImGui::Button(attaching ? "Attaching..." : "Attach to Sniper 3D",
+                          ImVec2(240.0f, 38.0f))) {
+            startAttach(s_live_pid);
         }
         ImGui::EndDisabled();
     }
     ImGui::SameLine();
     if (ImGui::Button("Exit", ImVec2(90.0f, 38.0f))) {
-        stopWorker();
-        detachProcess(false);
+        g_worker_stop.store(true);
+        if (g_detach_task.valid()) {
+            if (!g_detach_task.ready()) g_detach_task.wait();
+            g_detach_task.take();
+            g_detach_task.reset();
+        }
+        if (g_worker_thread.joinable()) g_worker_thread.join();
+        g_detaching = false;
         ani::requestExit();
     }
 
