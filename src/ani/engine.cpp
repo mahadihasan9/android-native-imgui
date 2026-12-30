@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <thread>
 
 #include <fcntl.h>
@@ -469,11 +470,107 @@ static bool validPackageName(const char *package) {
     return true;
 }
 
+static bool resolveLauncherComponent(const char *package, std::string &component) {
+    int pipe_fds[2];
+    if (pipe(pipe_fds) != 0) {
+        return false;
+    }
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        return false;
+    }
+    if (pid == 0) {
+        close(pipe_fds[0]);
+        int devnull = ::open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) {
+                close(devnull);
+            }
+        }
+        if (pipe_fds[1] != STDOUT_FILENO) {
+            dup2(pipe_fds[1], STDOUT_FILENO);
+            if (pipe_fds[1] > STDERR_FILENO) {
+                close(pipe_fds[1]);
+            }
+        }
+        execl("/system/bin/cmd", "cmd", "package", "resolve-activity",
+              "--brief", "--user", "0", "-a",
+              "android.intent.action.MAIN", "-c",
+              "android.intent.category.LAUNCHER", package,
+              static_cast<char *>(nullptr));
+        _exit(127);
+    }
+    close(pipe_fds[1]);
+    std::string output;
+    char buffer[256];
+    ssize_t count = 0;
+    while ((count = read(pipe_fds[0], buffer, sizeof(buffer))) > 0) {
+        output.append(buffer, static_cast<size_t>(count));
+        if (output.size() > 4096) {
+            break;
+        }
+    }
+    close(pipe_fds[0]);
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            return false;
+        }
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return false;
+    }
+    const std::size_t package_length = std::strlen(package);
+    std::size_t start = 0;
+    while (start < output.size()) {
+        std::size_t end = output.find('\n', start);
+        if (end == std::string::npos) {
+            end = output.size();
+        }
+        std::string line = output.substr(start, end - start);
+        while (!line.empty() &&
+               (line.front() == '\r' || line.front() == ' ' || line.front() == '\t')) {
+            line.erase(line.begin());
+        }
+        while (!line.empty() &&
+               (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
+            line.pop_back();
+        }
+        bool valid = line.size() > package_length + 1 &&
+                     line.compare(0, package_length, package) == 0 &&
+                     line[package_length] == '/';
+        if (valid) {
+            for (char c : line) {
+                unsigned char u = static_cast<unsigned char>(c);
+                if (!std::isalnum(u) && c != '.' && c != '_' && c != '$' &&
+                    c != '/') {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if (valid) {
+            component = line;
+        }
+        if (end == output.size()) {
+            break;
+        }
+        start = end + 1;
+    }
+    return !component.empty();
+}
+
 static bool runAmCommand(bool launch, const char *package) {
     if (!validPackageName(package)) {
         ANI_LOG("invalid package name");
         return false;
     }
+    std::string component;
+    bool resolved = launch && resolveLauncherComponent(package, component);
     pid_t pid = fork();
     if (pid < 0) {
         ANI_LOG("app command fork failed: %s", std::strerror(errno));
@@ -490,10 +587,14 @@ static bool runAmCommand(bool launch, const char *package) {
             }
         }
         if (launch) {
-            execl("/system/bin/am", "am", "start", "-a",
-                  "android.intent.action.MAIN", "-c",
-                  "android.intent.category.LAUNCHER", "-p", package,
-                  static_cast<char *>(nullptr));
+            if (resolved) {
+                execl("/system/bin/am", "am", "start", "--user", "0", "-n",
+                      component.c_str(), static_cast<char *>(nullptr));
+            } else {
+                execl("/system/bin/monkey", "monkey", "-p", package, "-c",
+                      "android.intent.category.LAUNCHER", "1",
+                      static_cast<char *>(nullptr));
+            }
         } else {
             execl("/system/bin/am", "am", "force-stop", package,
                   static_cast<char *>(nullptr));

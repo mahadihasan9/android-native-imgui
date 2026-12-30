@@ -43,7 +43,7 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide push run add-file add-lib font-add font-rename font-remove clean check help ndk
+.PHONY: menu all main examples build allcpu aide push run add-file add-lib font-add font-rename font-remove clean check help ndk vscode
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)" "$(ABI_WAS_SET)"
@@ -126,8 +126,18 @@ ndk:
 	ndk="$$(bash "$(ROOT)/scripts/find_ndk.sh" 2>/dev/null || true)"; \
 	if [ -n "$$ndk" ]; then ani_success "NDK: $$ndk"; else ani_error "Android NDK not found. Set ANDROID_NDK_HOME or run: make NDK=/path/to/ndk"; exit 1; fi
 
+vscode:
+	@source "$(ROOT)/scripts/colors.sh"; \
+	if { [ -n "$${PREFIX:-}" ] && [[ "$$PREFIX" == *com.termux* ]]; } || [ -f /system/build.prop ] || [ -x /system/bin/app_process ]; then \
+		ani_error "VS Code config is generated on desktop PC only"; exit 1; \
+	fi; \
+	if [ -z "$(NDK)" ]; then ani_error "Android NDK not found. Set ANDROID_NDK_HOME or run: make NDK=/path/to/ndk"; exit 1; fi; \
+	out="$$(python3 "$(ROOT)/scripts/vscode_config.py" "$(ROOT)" "$(NDK)" "$(ABI)")" || exit 1; \
+	ani_success "VS Code config ready"; \
+	printf '  %sFile%s  %s\n' "$$C_DIM" "$$C_RESET" "$$out"
+
 check:
-	@bash "$(ROOT)/scripts/check.sh"
+	@bash "$(ROOT)/scripts/check.sh" "$(ABI)"
 
 clean:
 	@source "$(ROOT)/scripts/colors.sh"; \
@@ -164,6 +174,7 @@ help:
 	ani_help_item "make run BINARY=name" "Select a target file without prompting"; \
 	ani_section "Utility"; \
 	ani_help_item "make check" "Validate environment, metadata and wiring"; \
+	ani_help_item "make vscode" "Generate .vscode/c_cpp_properties.json for IntelliSense"; \
 	ani_help_item "make ndk" "Print the detected NDK path"; \
 	ani_help_item "make clean" "Remove build outputs"; \
 	printf '\n  %sOptions:%s ABI=$(ABI) · JOBS=$(JOBS) · ITEM=<n> · DEVICE=<serial> · BINARY=<name> · KIND=<workspace|aide|lib> · NAME=<name> · FORCE=1 · NO_COLOR=1 disables colors\n\n' "$$C_DIM" "$$C_RESET"

@@ -6,12 +6,23 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ABI="${1:-${ABI:-arm64-v8a}}"
 source "$ROOT/scripts/colors.sh"
 
 FAIL=0
 WARN=0
 CHECKS=0
 PASSED=0
+
+is_desktop_host() {
+    if [ -n "${PREFIX:-}" ] && [[ "${PREFIX}" == *com.termux* ]]; then
+        return 1
+    fi
+    if [ -f /system/build.prop ] || [ -x /system/bin/app_process ]; then
+        return 1
+    fi
+    return 0
+}
 
 pass() {
     CHECKS=$((CHECKS + 1))
@@ -67,6 +78,23 @@ else
     printf '      %sSet ANDROID_NDK_HOME or run: make NDK=/path/to/ndk%s\n' "$C_DIM" "$C_RESET"
 fi
 
+if is_desktop_host; then
+    ani_section "VS Code"
+    if [ -n "$NDK" ] && command -v python3 >/dev/null 2>&1; then
+        vscode_out="$(python3 "$ROOT/scripts/vscode_config.py" "$ROOT" "$NDK" "$ABI" 2>&1)"
+        vscode_status=$?
+        if [ "$vscode_status" -eq 0 ]; then
+            pass "VS Code config" "$vscode_out"
+        else
+            fail "VS Code config" "${vscode_out:-generation failed}"
+        fi
+    elif [ -z "$NDK" ]; then
+        warn "VS Code config" "skipped (NDK not found)"
+    else
+        warn "VS Code config" "skipped (python3 missing)"
+    fi
+fi
+
 ani_section "Libraries"
 for file in "$ROOT"/core/*/*.txt "$ROOT"/libs/*/*.txt; do
     [ -f "$file" ] || continue
@@ -107,6 +135,7 @@ check_file() {
 check_file "library metadata tool" "scripts/libraries.py"
 check_file "feature scanner" "scripts/features.py"
 check_file "feature shell fallback" "scripts/features.sh"
+check_file "VS Code config generator" "scripts/vscode_config.py"
 check_file "colors and output helpers" "scripts/colors.sh"
 check_file "generated CMake wiring" "libs/libraries.cmake"
 check_file "generated AIDE wiring" "libs/libraries.mk"
@@ -283,6 +312,11 @@ check_pattern "AIDE POSIX feature fallback" "AIDE/jni/Android.mk" "scripts/featu
 check_absent "AIDE no compile-all fallback" "AIDE/jni/Android.mk" "config font http images log memory terminal video audio"
 check_pattern "AIDE example POSIX feature fallback" "AIDE/jni/example/01_hello_menu/jni/Android.mk" "scripts/features.sh"
 check_absent "add-file no Python dependency" "scripts/add_file.sh" "python3"
+check_pattern "Makefile VS Code target" "Makefile" "^vscode:"
+check_pattern "check auto VS Code config" "scripts/check.sh" "vscode_config.py"
+check_pattern "VS Code config skips Android" "scripts/check.sh" "is_desktop_host|com.termux|system/build.prop"
+check_pattern "VS Code config NDK sysroot" "scripts/vscode_config.py" "sysroot.*usr.*include"
+check_pattern "VS Code config NDK C++ headers" "scripts/vscode_config.py" 'c\+\+.*v1'
 check_pattern "Makefile font-add" "Makefile" "font-add:"
 check_pattern "Makefile font-rename" "Makefile" "font-rename:"
 check_pattern "Makefile font-remove" "Makefile" "font-remove:"
@@ -349,6 +383,8 @@ check_pattern "app close declaration" "include/ani/ui.h" "bool appClose\(const c
 check_pattern "app open implementation" "src/ani/engine.cpp" "bool appOpen\(const char \*package\)"
 check_pattern "app close implementation" "src/ani/engine.cpp" "bool appClose\(const char \*package\)"
 check_pattern "app am launcher intent" "src/ani/engine.cpp" "android.intent.category.LAUNCHER"
+check_pattern "app open resolves launcher component" "src/ani/engine.cpp" "resolve-activity|resolveLauncherComponent"
+check_pattern "app open explicit component start" "src/ani/engine.cpp" '"start", "--user", "0", "-n"'
 check_pattern "app am force-stop" "src/ani/engine.cpp" "force-stop"
 check_pattern "app package validation" "src/ani/engine.cpp" "validPackageName"
 check_pattern "CI all-ABI examples build" ".github/workflows/build.yaml" 'make all ABI="\$abi" JOBS=4'

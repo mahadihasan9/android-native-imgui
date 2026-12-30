@@ -710,9 +710,10 @@ ani::swipe(ani::screenWidth() * 0.5f, ani::screenHeight() * 0.8f,
            ani::screenWidth() * 0.5f, ani::screenHeight() * 0.2f);
 ```
 
-`ani::appOpen("com.example.myapp")` starts the package's launcher activity via
-`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p
-<package>`; `ani::appClose("com.example.myapp")` stops it with `am force-stop`.
+`ani::appOpen("com.example.myapp")` resolves the package's launcher component
+with `cmd package resolve-activity` and starts it explicitly with `am start -n
+<package>/<activity>` (with a `monkey` fallback), so it also works after
+`force-stop` and for apps with multiple launcher icons; `ani::appClose("com.example.myapp")` stops it with `am force-stop`.
 Both return `true` when the `am` command exits successfully and `false` for an
 invalid package name or a failed command. Package names may contain only
 letters, digits, `.` and `_`; the call runs without a shell and briefly waits

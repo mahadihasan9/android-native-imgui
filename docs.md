@@ -584,7 +584,7 @@ bool ani::appClose(const char *package);
 | `ani::screenHeight()` | none | `int` | Surface height in pixels. |
 | `ani::touchRotation()` | none | `int` | Current touch rotation in degrees (`0`, `90`, `180`, `270`). |
 | `ani::swipe(sx, sy, ex, ey)` | surface pixel coordinates | `bool` | Sends one synthetic single-finger swipe to the app below; `false` if the virtual touch device cannot be created. |
-| `ani::appOpen(package)` | Android package name, e.g. `"com.example.myapp"` | `bool` | Starts the package's launcher activity through `am start`; `false` on invalid name or command failure. |
+| `ani::appOpen(package)` | Android package name, e.g. `"com.example.myapp"` | `bool` | Resolves and starts the package's launcher activity explicitly; `false` on invalid name or command failure. |
 | `ani::appClose(package)` | Android package name, e.g. `"com.example.myapp"` | `bool` | Force-stops the package through `am force-stop`; `false` on invalid name or command failure. |
 
 `ani::requestExit()` sets the engine's running flag to `false`. The current
@@ -624,15 +624,20 @@ if (ImGui::Button("Swipe up")) {
 }
 ```
 
-`ani::appOpen()` and `ani::appClose()` run Android's `am` command in a child
-process without invoking a shell. `appOpen("com.example.myapp")` runs
-`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p
-com.example.myapp`; `appClose("com.example.myapp")` runs `am force-stop
+`ani::appOpen()` and `ani::appClose()` run Android commands in child processes
+without invoking a shell. `appOpen("com.example.myapp")` resolves the launcher
+component with `cmd package resolve-activity --brief --user 0 -a
+android.intent.action.MAIN -c android.intent.category.LAUNCHER
+com.example.myapp` and starts it explicitly with `am start --user 0 -n
+<package>/<activity>` (falling back to `monkey -p <package> -c
+android.intent.category.LAUNCHER 1` if resolution fails). Explicit component
+launching also works after `force-stop` and for apps with multiple launcher
+icons such as Nagram. `appClose("com.example.myapp")` runs `am force-stop
 com.example.myapp`. The package name is validated (letters, digits, `.` and `_`
-only) so option injection is rejected. Both functions return `true` when `am`
-exits with status 0 and `false` otherwise. They wait for `am` to finish, so call
-them from button handlers rather than every frame; root is required on devices
-where apps cannot otherwise be force-stopped.
+only) so option injection is rejected. Both functions return `true` when the
+command exits with status 0 and `false` otherwise. They wait for the command to
+finish, so call them from button handlers rather than every frame; root is
+required on devices where apps cannot otherwise be force-stopped.
 
 ```cpp
 if (ImGui::Button("Open Settings")) {
