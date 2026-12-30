@@ -356,23 +356,71 @@ void pumpMain();
 void requestStop();
 void shutdown();
 
+namespace detail {
+
 template <typename F>
-auto run(F &&fn) -> Task<std::decay_t<std::invoke_result_t<std::decay_t<F>>>> {
-    using Result = std::decay_t<std::invoke_result_t<std::decay_t<F>>>;
-    using Callable = std::decay_t<F>;
+struct ResultOf {
+    using Callable = typename std::decay<F>::type;
+    using type = typename std::decay<decltype(std::declval<Callable &>()())>::type;
+};
+
+template <typename Result>
+struct CompleteTask {
+    template <typename Callable, typename State>
+    static void run(Callable &callable, const std::shared_ptr<State> &state) {
+        Result result = callable();
+        state->succeed(std::move(result));
+    }
+};
+
+template <>
+struct CompleteTask<void> {
+    template <typename Callable, typename State>
+    static void run(Callable &callable, const std::shared_ptr<State> &state) {
+        callable();
+        state->succeed();
+    }
+};
+
+template <typename Result>
+struct CompleteCallback {
+    template <typename Callable, typename Done>
+    static void run(Callable &callable, Done &done) {
+        Result result = callable();
+        if (done) {
+            postMain([done = std::move(done), result = std::move(result)]() mutable {
+                done(std::move(result));
+            });
+        }
+    }
+};
+
+template <>
+struct CompleteCallback<void> {
+    template <typename Callable, typename Done>
+    static void run(Callable &callable, Done &done) {
+        callable();
+        if (done) {
+            postMain([done = std::move(done)]() mutable {
+                done();
+            });
+        }
+    }
+};
+
+}
+
+template <typename F>
+auto run(F &&fn) -> Task<typename detail::ResultOf<F>::type> {
+    using Callable = typename std::decay<F>::type;
+    using Result = typename detail::ResultOf<F>::type;
     using State = detail::TaskState<Result>;
 
     auto state = std::make_shared<State>();
     detail::Job job;
     job.run = [callable = Callable(std::forward<F>(fn)), state]() mutable {
         try {
-            if constexpr (std::is_void_v<Result>) {
-                callable();
-                state->succeed();
-            } else {
-                Result result = callable();
-                state->succeed(std::move(result));
-            }
+            detail::CompleteTask<Result>::run(callable, state);
         } catch (...) {
             state->fail(std::current_exception());
         }
@@ -388,9 +436,9 @@ auto run(F &&fn) -> Task<std::decay_t<std::invoke_result_t<std::decay_t<F>>>> {
 
 template <typename F, typename Callback>
 bool run(F &&fn, Callback &&callback) {
-    using Result = std::decay_t<std::invoke_result_t<std::decay_t<F>>>;
-    using Callable = std::decay_t<F>;
-    using Done = std::decay_t<Callback>;
+    using Callable = typename std::decay<F>::type;
+    using Result = typename detail::ResultOf<F>::type;
+    using Done = typename std::decay<Callback>::type;
 
     Callable callable(std::forward<F>(fn));
     Done done(std::forward<Callback>(callback));
@@ -398,21 +446,7 @@ bool run(F &&fn, Callback &&callback) {
     detail::Job job;
     job.run = [callable = std::move(callable), done = std::move(done)]() mutable {
         try {
-            if constexpr (std::is_void_v<Result>) {
-                callable();
-                if (done) {
-                    postMain([done = std::move(done)]() mutable {
-                        done();
-                    });
-                }
-            } else {
-                Result result = callable();
-                if (done) {
-                    postMain([done = std::move(done), result = std::move(result)]() mutable {
-                        done(std::move(result));
-                    });
-                }
-            }
+            detail::CompleteCallback<Result>::run(callable, done);
         } catch (...) {
         }
     };
@@ -421,7 +455,7 @@ bool run(F &&fn, Callback &&callback) {
 
 template <typename F>
 bool post(F &&fn) {
-    using Callable = std::decay_t<F>;
+    using Callable = typename std::decay<F>::type;
     detail::Job job;
     job.run = Callable(std::forward<F>(fn));
     return detail::enqueue(std::move(job));

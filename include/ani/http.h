@@ -17,6 +17,18 @@
 
 namespace ani::http {
 
+namespace detail {
+
+template <typename Callback, typename ResponseT, typename = void>
+struct IsInvocable : std::false_type {};
+
+template <typename Callback, typename ResponseT>
+struct IsInvocable<Callback, ResponseT,
+                   decltype((void)std::declval<Callback &>()(std::declval<ResponseT>()))>
+    : std::true_type {};
+
+}
+
 using Headers = std::map<std::string, std::string>;
 
 struct Response {
@@ -48,7 +60,8 @@ ani::async::Task<Response> requestAsync(const std::string &method, const std::st
                             const Headers &headers = {}, int timeout_ms = 10000);
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void getAsync(const std::string &url, Callback &&callback, const Headers &headers = {}) {
     ani::async::run([url, headers] {
         return get(url, headers);
@@ -56,7 +69,8 @@ void getAsync(const std::string &url, Callback &&callback, const Headers &header
 }
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void postAsync(const std::string &url, const std::string &body, Callback &&callback,
                const Headers &headers = {}) {
     ani::async::run([url, body, headers] {
@@ -65,7 +79,8 @@ void postAsync(const std::string &url, const std::string &body, Callback &&callb
 }
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void putAsync(const std::string &url, const std::string &body, Callback &&callback,
               const Headers &headers = {}) {
     ani::async::run([url, body, headers] {
@@ -74,7 +89,8 @@ void putAsync(const std::string &url, const std::string &body, Callback &&callba
 }
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void patchAsync(const std::string &url, const std::string &body, Callback &&callback,
                 const Headers &headers = {}) {
     ani::async::run([url, body, headers] {
@@ -83,7 +99,8 @@ void patchAsync(const std::string &url, const std::string &body, Callback &&call
 }
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void delAsync(const std::string &url, Callback &&callback, const Headers &headers = {}) {
     ani::async::run([url, headers] {
         return del(url, headers);
@@ -91,7 +108,8 @@ void delAsync(const std::string &url, Callback &&callback, const Headers &header
 }
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void headAsync(const std::string &url, Callback &&callback, const Headers &headers = {}) {
     ani::async::run([url, headers] {
         return head(url, headers);
@@ -99,7 +117,8 @@ void headAsync(const std::string &url, Callback &&callback, const Headers &heade
 }
 
 template <typename Callback,
-          std::enable_if_t<std::is_invocable_v<Callback &, Response>, int> = 0>
+          typename std::enable_if<
+              detail::IsInvocable<Callback, Response>::value, int>::type = 0>
 void requestAsync(const std::string &method, const std::string &url, const std::string &body,
                   const Headers &headers, int timeout_ms, Callback &&callback) {
     ani::async::run([method, url, body, headers, timeout_ms] {
