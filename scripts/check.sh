@@ -264,6 +264,20 @@ check_file "volume header" "include/ani/volume.h"
 check_file "volume implementation" "src/ani/volume.cpp"
 check_file "example 29" "examples/29_volume_demo.cpp"
 check_file "AIDE example 29" "AIDE/jni/example/29_volume_demo/jni/Android.mk"
+check_file "game snake" "game_example/snake/jni/main.cpp"
+check_file "game snake AIDE" "game_example/snake/jni/Android.mk"
+check_file "game hill climb" "game_example/hill_climb/jni/main.cpp"
+check_file "game hill climb AIDE" "game_example/hill_climb/jni/Android.mk"
+check_file "game car" "game_example/car/jni/main.cpp"
+check_file "game car AIDE" "game_example/car/jni/Android.mk"
+check_file "game keypad game" "game_example/keypad_game/jni/main.cpp"
+check_file "game keypad game AIDE" "game_example/keypad_game/jni/Android.mk"
+check_file "workspace only script" "scripts/workspace_only.sh"
+check_file "remove file script" "scripts/remove_file.sh"
+check_file "game snake screenshot" "docs/screenshots/game_snake.png"
+check_file "game hill climb screenshot" "docs/screenshots/game_hill_climb.png"
+check_file "game car traffic screenshot" "docs/screenshots/game_car_traffic.png"
+check_file "game keypad game screenshot" "docs/screenshots/game_keypad_game.png"
 check_pattern() {
     local label="$1"
     local file="$2"
@@ -284,6 +298,33 @@ check_absent() {
         pass "$label" "ok"
     fi
 }
+check_pattern "CMake game wiring" "CMakeLists.txt" 'game_example/\*/jni/main\.cpp|ANI_GAME_SOURCES|game_\$\{game_name\}'
+check_pattern "AIDE game build wiring" "AIDE/build.sh" 'build_game|game_example|game:\*'
+check_pattern "AIDE game menu targets" "scripts/aide_menu.sh" 'game_example|game:\$stem'
+check_pattern "Make menu game targets" "scripts/menu.sh" 'game_example|game_\$stem'
+check_pattern "push run game targets" "scripts/push_run.sh" 'game_example|game_\$stem'
+check_pattern "sync game AIDE projects" "scripts/sync_aide_examples.sh" "game_example"
+check_pattern "README game examples" "README.md" "game_example/"
+check_pattern "docs game examples" "docs.md" "game_example/"
+check_pattern "AIDE README game examples" "AIDE/README.md" "game_example/"
+check_pattern "CI stages game binaries" ".github/workflows/build.yaml" 'game_example/\*/jni/main\.cpp|dist/game_\$stem-\$abi'
+check_pattern "Makefile workspace-only target" "Makefile" 'workspace-only:|workspace_only\.sh'
+check_pattern "workspace-only removes examples" "scripts/workspace_only.sh" 'examples example-mode-menu game_example AIDE/jni/example'
+check_pattern "workspace-only confirmation" "scripts/workspace_only.sh" 'FORCE=1|Type yes'
+check_pattern "README workspace-only" "README.md" 'make workspace-only'
+check_pattern "docs workspace-only" "docs.md" 'make workspace-only'
+check_pattern "AIDE README workspace-only" "AIDE/README.md" 'make workspace-only'
+check_pattern "README game screenshots" "README.md" 'game_snake\.png|game_car_traffic\.png|Mini-game screenshots'
+check_pattern "Makefile remove-file target" "Makefile" 'remove-file:|remove_file\.sh'
+check_pattern "Makefile remove-lib target" "Makefile" 'remove-lib:|remove_file\.sh.*library'
+check_pattern "remove-file removes workspace" "scripts/remove_file.sh" 'workspace/\$NAME\.cpp'
+check_pattern "remove-file removes AIDE project" "scripts/remove_file.sh" 'AIDE/jni/\$NAME'
+check_pattern "remove-file refreshes library wiring" "scripts/remove_file.sh" 'libs/remove\.sh'
+check_pattern "remove-file confirmation" "scripts/remove_file.sh" 'FORCE=1|Type yes'
+check_absent "remove-file no Python dependency" "scripts/remove_file.sh" "python3"
+check_pattern "README remove-file" "README.md" 'make remove-file'
+check_pattern "docs remove-file" "docs.md" 'make remove-file'
+check_pattern "AIDE README remove-file" "AIDE/README.md" 'make remove-file'
 check_pattern "video audio and file APIs" "include/ani/video.h" "showVideoFile|audioOn|audioOff|audioEnabled|hasAudio"
 check_pattern "audio player and file APIs" "include/ani/audio.h" "showAudio|hideAudio|closeAudio|audioVisible|audioOn|audioOff|audioEnabled"
 check_pattern "video namespace API" "include/ani/video.h" "namespace ani|void showVideo\(const char \*path, bool separateWindow\)|kMaxVideoWidth|kMaxVideoHeight"
@@ -769,6 +810,11 @@ if command -v make >/dev/null 2>&1; then
         name="$(basename "$(dirname "$(dirname "$file")")")"
         [ "$name" = "example" ] && continue
         check_aide_module "AIDE project $name" "$file"
+    done
+    for file in "$ROOT"/game_example/*/jni/Android.mk; do
+        [ -f "$file" ] || continue
+        name="$(basename "$(dirname "$(dirname "$file")")")"
+        check_aide_module "AIDE game $name" "$file"
     done
 else
     warn "AIDE modules" "skipped (make missing)"

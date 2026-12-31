@@ -43,7 +43,7 @@ endif
 
 .DEFAULT_GOAL := menu
 
-.PHONY: menu all main examples build allcpu aide push run add-file add-lib font-add font-rename font-remove clean check help ndk vscode
+.PHONY: menu all main examples build allcpu aide push run add-file remove-file workspace-only add-lib remove-lib font-add font-rename font-remove clean check help ndk vscode
 
 menu:
 	@bash "$(ROOT)/scripts/menu.sh" "$(ABI)" "$(JOBS)" "$(ITEM)" "$(ABI_WAS_SET)"
@@ -109,8 +109,17 @@ run:
 add-file:
 	@bash "$(ROOT)/scripts/add_file.sh" "$(KIND)" "$(NAME)"
 
+remove-file:
+	@bash "$(ROOT)/scripts/remove_file.sh" "$(KIND)" "$(NAME)" "$(FORCE)"
+
+workspace-only:
+	@bash "$(ROOT)/scripts/workspace_only.sh" "$(FORCE)"
+
 add-lib:
 	@bash "$(ROOT)/scripts/add_file.sh" library "$(NAME)"
+
+remove-lib:
+	@bash "$(ROOT)/scripts/remove_file.sh" library "$(NAME)" "$(FORCE)"
 
 font-add:
 	@bash "$(ROOT)/scripts/add_font.sh" "$(FONT_SOURCE)" "$(NAME)" "$(FORCE)"
@@ -163,6 +172,9 @@ help:
 	ani_help_item "make add-file KIND=workspace NAME=x" "Create workspace/x.cpp directly"; \
 	ani_help_item "make add-file KIND=aide NAME=x" "Create AIDE/jni/x/jni/ project with cpp and mk files"; \
 	ani_help_item "make add-file KIND=lib NAME=x" "Create libs/x/ with metadata and ani/ui/x.h (alias: make add-lib NAME=x)"; \
+	ani_help_item "make remove-file" "Remove a workspace file, added AIDE project or library created by add-file"; \
+	ani_help_item "make remove-file KIND=workspace|aide|lib NAME=x" "Remove that item and refresh CMake/AIDE wiring (FORCE=1 skips yes)"; \
+	ani_help_item "make workspace-only" "Delete examples, mode-menu, games and AIDE example/added projects, keeping only workspace (FORCE=1 skips prompt)"; \
 	ani_help_item "make font-add path/font.ttf" "Add a font to assets/fonts and FontList.txt (NAME=name, FORCE=1)"; \
 	ani_help_item "make font-add path/font.ttf NAME=x" "Choose the get(\"x\") name explicitly"; \
 	ani_help_item "make font-rename OLD NEW" "Rename a custom font file and its FontList.txt entry"; \

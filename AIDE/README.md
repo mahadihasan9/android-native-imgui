@@ -33,6 +33,17 @@ AIDE/
   build.sh                              command-line wrapper around ndk-build
 ```
 
+The four mini-games in `game_example/<name>/` (`snake`, `hill_climb`, `car`,
+`keypad_game`) are standalone AIDE projects with the same `jni/{Android.mk,
+Application.mk,main.cpp}` layout. Open `game_example/<name>` in AIDE Plus, or
+build with `AIDE/build.sh arm64-v8a game:<name>`.
+
+Run `make workspace-only` to delete `AIDE/jni/example/`, added
+`AIDE/jni/<name>/` projects, `examples/`, `example-mode-menu/` and
+`game_example/` when you want to work with only the workspace projects; the
+canonical `AIDE/jni` project stays and still builds. Pass `FORCE=1` to skip the
+`yes` prompt.
+
 Every folder under `AIDE/jni/example/` is a standalone AIDE project. The folder
 itself is the project root because it contains `jni/`, exactly like AIDE's
 `CppHelloWorld` native template. Every added project folder
@@ -186,6 +197,16 @@ choose Workspace or Library; `make add-file KIND=lib NAME=<name>` or
 The generator uses Bash builtins/tools only (no Python), and the copied
 `Android.mk` includes the same `features.py` → `features.sh` fallback as the
 canonical module.
+
+Remove an added project with the inverse command:
+
+```sh
+make remove-file KIND=aide NAME=<name> FORCE=1
+```
+
+It deletes only `AIDE/jni/<name>/` (plus its `build/aide/<abi>/added/<name>/`
+output), never `AIDE/jni/example/` or the canonical `AIDE/jni` project. The
+`make aide` menu and `make check` pick up the removal automatically.
 
 `$(PROJECT_ROOT)/libs/libraries.mk` is generated from `libs/*/*.txt` metadata
 as per-library `ANI_LIB_<ID>_SOURCES`, `_INCLUDES` and `_LDLIBS` variables. The

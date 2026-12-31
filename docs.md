@@ -125,6 +125,11 @@ make add-file KIND=workspace NAME=demo   # workspace/demo.cpp
 make add-file KIND=aide NAME=demo        # AIDE/jni/demo/ project folder
 make add-file KIND=lib NAME=mylib        # libs/mylib/ + include/ani/ui/mylib.h
 make add-lib NAME=mylib                  # shorthand for KIND=lib
+make remove-file KIND=workspace NAME=demo # removes workspace/demo.cpp
+make remove-file KIND=aide NAME=demo      # removes AIDE/jni/demo/
+make remove-file KIND=lib NAME=mylib      # removes libs/mylib/ + header + refreshes wiring
+make workspace-only            # delete examples, mode-menu, games and AIDE examples
+make workspace-only FORCE=1    # same without the yes prompt
 make aide                      # list AIDE main, added projects and examples
 make aide ITEM=2               # build one AIDE list entry without prompting
 ```
@@ -2449,6 +2454,16 @@ Build one with `make ITEM=<n>` or open the interactive menu with `make`.
 | 22 | `22_font_languages.cpp` | bundled language fonts, alias switching and runtime font lookup | `ani::font::init`, `ani::font::get`, `PushFont(font, 0.0f)`, `PopFont` |
 | 29 | `29_volume_demo.cpp` | system media volume slider, refresh and set | `ani::getVolume`, `ani::setVolume`, `SliderInt` |
 
+`game_example/` contains four standalone ImGui mini-games, each with its own
+AIDE project and CMake target (`game_<name>`):
+
+| Game | File | Gameplay |
+| --- | --- | --- |
+| Snake | `game_example/snake/jni/main.cpp` | grid snake, arrows/WASD/D-pad, pause, best score |
+| Hill Climb | `game_example/hill_climb/jni/main.cpp` | hill climb truck, jumps/airtime, coins, fuel, GAS/BRAKE |
+| Car Traffic | `game_example/car/jni/main.cpp` | three-lane traffic dodge, keys/buttons/tap sides |
+| Keypad Game | `game_example/keypad_game/jni/main.cpp` | retro keypad phone reflex game with 30s timer |
+
 Screenshots of examples 01–20 and 22 are in the main
 [README](README.md#screenshots) (example 21 needs a live Unity IL2CPP game);
 each example also has an AIDE project under `AIDE/jni/example/`.
@@ -2796,7 +2811,21 @@ make add-file KIND=workspace NAME=demo   # creates workspace/demo.cpp
 make add-file KIND=aide NAME=demo        # creates AIDE/jni/demo/
 make add-file KIND=lib NAME=mylib        # creates libs/mylib/ + include/ani/ui/mylib.h
 make add-lib NAME=mylib                  # shorthand for KIND=lib
+make remove-file KIND=workspace NAME=demo # removes workspace/demo.cpp
+make remove-file KIND=aide NAME=demo      # removes AIDE/jni/demo/
+make remove-file KIND=lib NAME=mylib      # removes libs/mylib/ + include/ani/ui/mylib.h
+make remove-lib NAME=mylib                # shorthand for KIND=lib
 ```
+
+`make remove-file` is the inverse of `make add-file`. It asks for `yes` before
+deleting (`FORCE=1` skips the prompt), refuses to remove the built-in
+`workspace/main.cpp` or `workspace/tmp.cpp`, and refuses to remove the bundled
+`AIDE/jni/example/` projects. Removing a workspace file drops its CMake target
+on the next configure; removing an added AIDE project drops it from the
+`make aide` menu automatically; removing a library also deletes its
+`include/ani/ui/<name>.h` header, checks `depends=` users, regenerates
+`libs/libraries.cmake` / `libs/libraries.mk` and resyncs AIDE examples so
+`make check` stays clean.
 
 You can also create the file manually:
 
@@ -2888,7 +2917,8 @@ of the metadata format.
 
 Adding and removing are automatic through `libs/install.sh` and
 `libs/remove.sh`, or fast-track scaffolding with `make add-file KIND=lib
-NAME=<name>` / `make add-lib NAME=<name>`. They regenerate
+NAME=<name>` / `make add-lib NAME=<name>` and removal with
+`make remove-file KIND=lib NAME=<name>` / `make remove-lib NAME=<name>`. They regenerate
 `libs/libraries.cmake` (included by `CMakeLists.txt`) and
 `libs/libraries.mk` (included by the canonical `AIDE/jni/Android.mk`). Both
 build systems scan each executable's include graph (`scripts/features.py`;
@@ -3280,6 +3310,12 @@ make aide
 | `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/jni/` project with `x.cpp`, `Android.mk`, `Application.mk` without prompting |
 | `make add-file KIND=lib NAME=x` | create `libs/x/` metadata/source/header and `include/ani/ui/x.h`, then refresh wiring without prompting |
 | `make add-lib NAME=x` | shorthand for `make add-file KIND=lib NAME=x` |
+| `make remove-file` | remove a workspace file, added AIDE project or library interactively (prompts for `yes`) |
+| `make remove-file KIND=workspace NAME=x` | remove `workspace/x.cpp` and its build output |
+| `make remove-file KIND=aide NAME=x` | remove `AIDE/jni/x/` and its build output |
+| `make remove-file KIND=lib NAME=x` | remove `libs/x/` and `include/ani/ui/x.h` and refresh wiring (alias: `make remove-lib NAME=x`; `FORCE=1` skips the prompt) |
+| `make workspace-only` | delete examples, mode-menu, mini-games and AIDE example/added projects, keeping only workspace projects (prompts for `yes`) |
+| `make workspace-only FORCE=1` | same without prompting |
 | `make font-add path/myfont.ttf` | validate and copy a font into `assets/fonts/` and add it to `FontList.txt` (`NAME=` overrides the stem) |
 | `make font-add path/myfont.ttf FORCE=1` | replace an existing font file/name in `assets/fonts/` and `FontList.txt` |
 | `make font-rename OLD NEW` | rename a custom font file and update its `FontList.txt` entry |
@@ -3309,6 +3345,7 @@ under `build/aide/<abi>/`.
 | Default AIDE project (open `AIDE/` in the app) | `jni/Android.mk`, `jni/Application.mk`, `jni/main.cpp` | AIDE app or `make aide` (item 1) | `build/aide/<abi>/libs/<abi>/android-native-imgui` |
 | Added AIDE project (`make add-file` → AIDE) | `AIDE/jni/<name>/jni/` with `<name>.cpp`, `Android.mk`, `Application.mk` | AIDE app (open `AIDE/jni/<name>`) or `make aide` (list entry `AIDE · <name>`) / `AIDE/build.sh <abi> aide:<name>` | app: `AIDE/jni/<name>/libs/<abi>/android-native-imgui`; CLI: `build/aide/<abi>/added/<name>/libs/<abi>/android-native-imgui` |
 | Synced example project (open `AIDE/jni/example/<name>` in the app) | `jni/Android.mk`, `jni/Application.mk`, `jni/main.cpp` | AIDE app or `make aide` (list entry `Example ...`) | app: `AIDE/jni/example/<name>/libs/<abi>/android-native-imgui`; CLI: `build/aide/<abi>/examples/<name>/libs/<abi>/android-native-imgui` |
+| Game project (open `game_example/<name>` in the app) | `jni/Android.mk`, `jni/Application.mk`, `jni/main.cpp` | AIDE app or `make aide` (list entry `Game ...`) / `AIDE/build.sh <abi> game:<name>` | app: `game_example/<name>/libs/<abi>/android-native-imgui`; CLI: `build/aide/<abi>/games/<name>/libs/<abi>/android-native-imgui` |
 
 Each AIDE project's `jni/Application.mk` controls the ABI when building in the
 AIDE app (`APP_ABI := arm64-v8a` by default). To build another ABI inside AIDE,
@@ -3375,9 +3412,9 @@ sets `-std=c++17`.
 | `JOBS` | `min(nproc, 4)` | parallel build jobs |
 | `DEVICE` | auto | adb serial for `make push`/`make run` |
 | `BINARY` | auto | binary number or name for `make push`/`make run` |
-| `KIND` | prompt | `workspace`, `aide` or `lib` (also `1`, `2`, `3`) for `make add-file` |
+| `KIND` | prompt | `workspace`, `aide` or `lib` (also `1`, `2`, `3`) for `make add-file` and `make remove-file` |
 | `NAME` | prompt | source file name (without `.cpp`) for `make add-file`; destination name for `make font-add`, optionally `make font-rename` and `make font-remove` |
-| `FORCE` | `0` | set to `1` to overwrite an existing font file or registry name in `make font-add` |
+| `FORCE` | `0` | set to `1` to overwrite an existing font file or registry name in `make font-add`, or to skip the `make workspace-only` / `make remove-file` confirmation prompt |
 | `NDK` | auto | NDK path override for Make |
 | `CMAKE_FLAGS` | empty | extra flags passed to CMake configure (for example `-DANI_FONT_MAX_BYTES=67108864`) |
 | `ANDROID_ABI` | `arm64-v8a` | CMake ABI cache variable (set from `ABI` by Make) |

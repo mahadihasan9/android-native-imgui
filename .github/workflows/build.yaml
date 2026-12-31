@@ -84,6 +84,11 @@ jobs:
               install -m 0755 "build/$abi/examples/example_battle_royale_esp" "dist/example_battle_royale_esp-$abi"
               count=$((count + 1))
             fi
+            for src in game_example/*/jni/main.cpp; do
+              stem="$(basename "$(dirname "$(dirname "$src")")")"
+              install -m 0755 "build/$abi/examples/game_$stem" "dist/game_$stem-$abi"
+              count=$((count + 1))
+            done
             if [ "$count" -lt 4 ]; then
               echo "No binaries staged for $abi" >&2
               exit 1

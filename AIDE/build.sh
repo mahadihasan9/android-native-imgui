@@ -103,6 +103,27 @@ build_mode_menu() {
     ani_ok "Mode-menu · $stem" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
 }
 
+build_game() {
+    local stem="$1"
+    local project="$ROOT/game_example/$stem"
+    if [ ! -f "$project/jni/Android.mk" ]; then
+        ani_error "Game project not found: game_example/$stem"
+        exit 1
+    fi
+    local out="$OUT_ROOT/games/$stem"
+    ani_heading "Build" "Game $stem · game_example/$stem · ABI=$ABI"
+    "$NDK/ndk-build" \
+        -C "$ROOT" \
+        NDK_PROJECT_PATH="$project" \
+        APP_BUILD_SCRIPT="$project/jni/Android.mk" \
+        NDK_APPLICATION_MK="$project/jni/Application.mk" \
+        APP_ABI="$ABI" \
+        NDK_OUT="$out/obj" \
+        NDK_LIBS_OUT="$out/libs" \
+        -j"$JOBS"
+    ani_ok "Game · $stem" "$(output_rel "$out/libs/$ABI/android-native-imgui")"
+}
+
 ani_banner "android-native-imgui" "AIDE Plus / ndk-build · $ABI"
 ani_kv "ABI" "$ABI"
 ani_kv "NDK" "$(basename "$NDK")"
@@ -129,6 +150,11 @@ case "$TARGET" in
             stem="$(basename "$(dirname "$(dirname "$mk")")")"
             build_mode_menu "$stem"
         done
+        for mk in "$ROOT"/game_example/*/jni/Android.mk; do
+            [ -f "$mk" ] || continue
+            stem="$(basename "$(dirname "$(dirname "$mk")")")"
+            build_game "$stem"
+        done
         ;;
     aide:*)
         build_aide_file "${TARGET#aide:}"
@@ -138,6 +164,9 @@ case "$TARGET" in
         ;;
     mode-menu:*)
         build_mode_menu "${TARGET#mode-menu:}"
+        ;;
+    game:*)
+        build_game "${TARGET#game:}"
         ;;
     *)
         ani_error "Unknown AIDE target: $TARGET"

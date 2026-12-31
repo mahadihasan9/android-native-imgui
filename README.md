@@ -294,8 +294,9 @@ To download prebuilt binaries without a PC, open the repository's **Actions**
 tab, select the latest **Build all ABIs** run on `main` (pushing to `main` or
 using **Run workflow** starts one), download the `android-native-imgui-all-abis`
 artifact, and pick the file for your device ABI. The artifact contains every
-workspace, all 28 examples, both `example-mode-menu` projects, the AIDE main
-project, every AIDE example and any added AIDE project, each built for
+workspace, all 29 examples, the four `game_example` mini-games, both
+`example-mode-menu` projects, the AIDE main project, every AIDE example and any
+added AIDE project, each built for
 `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`; file names end with `-<abi>`.
 
 ---
@@ -356,6 +357,12 @@ non-interactively:
 | `make add-file KIND=aide NAME=x` | create `AIDE/jni/x/` project (`jni/x.cpp` + mk files) without prompting |
 | `make add-file KIND=lib NAME=x` | create `libs/x/` metadata, sources and `include/ani/ui/x.h` without prompting |
 | `make add-lib NAME=x` | shorthand for `make add-file KIND=lib NAME=x` |
+| `make remove-file` | remove a workspace file, added AIDE project or library created with `make add-file` (asks `yes`; `FORCE=1` skips) |
+| `make remove-file KIND=workspace NAME=x` | delete `workspace/x.cpp` and its build output without prompting |
+| `make remove-file KIND=aide NAME=x` | delete `AIDE/jni/x/` and its build output without prompting |
+| `make remove-file KIND=lib NAME=x` | delete `libs/x/` and `include/ani/ui/x.h`, then regenerate library wiring (alias: `make remove-lib NAME=x`) |
+| `make workspace-only` | delete `examples/`, `example-mode-menu/`, `game_example/`, `AIDE/jni/example/` and added `AIDE/jni/<name>/` projects, keeping only the workspace projects (asks `yes`; restore in a git checkout with `git checkout .`) |
+| `make workspace-only FORCE=1` | same without the confirmation prompt |
 | `make font-add path/myfont.ttf` | copy a TTF/OTF/TTC into `assets/fonts/myfont.ttf` and add it to `FontList.txt` for `ani::font::get("myfont")` |
 | `make font-add path/myfont.ttf NAME=x` | store it as `assets/fonts/x.<ext>` (`NAME` overrides the file stem) |
 | `make font-add path/myfont.ttf FORCE=1` | replace an existing `assets/fonts/<name>.<ext>` |
@@ -413,6 +420,36 @@ choice creates `libs/<name>/` with source, public header, metadata
 project folders and libraries are never overwritten; non-interactive use is
 `make add-file KIND=workspace|aide|lib NAME=<name>` (or
 `make add-lib NAME=<name>`).
+
+`make remove-file` is the inverse: it removes the workspace file (CMake picks up the removal on the next configure), the added AIDE project folder (the AIDE menus discover projects dynamically) or the library folder plus its `include/ani/ui/<name>.h` header, and refreshes `libs/libraries.cmake`, `libs/libraries.mk` and the synced AIDE examples so `make check` stays green. It asks for `yes` before deleting; pass `FORCE=1` to skip the prompt:
+
+```sh
+make remove-file KIND=workspace NAME=demo FORCE=1
+make remove-file KIND=aide NAME=demo FORCE=1
+make remove-file KIND=lib NAME=mylib FORCE=1
+make remove-lib NAME=mylib FORCE=1
+```
+
+Built-in `workspace/main.cpp`, `workspace/tmp.cpp` and `AIDE/jni/example/` are protected and cannot be removed with this command.
+
+### Keep only workspace projects
+
+```sh
+make workspace-only
+```
+
+`make workspace-only` removes every example and extra UI project so only the
+workspace projects remain and there is nothing else to distract while working
+on `workspace/`: it deletes `examples/`, `example-mode-menu/`, `game_example/`,
+`AIDE/jni/example/` and any added `AIDE/jni/<name>/` projects created by
+`make add-file`. It keeps `workspace/`, `src/`, `include/`, `core/`, `libs/`,
+`scripts/` and the canonical `AIDE/jni` project, so `make main` (or `make`)
+still builds the workspace binaries. The command prints the folders it will
+delete and requires typing `yes`; pass `FORCE=1` for scripted use
+(`make workspace-only FORCE=1`). In a git checkout the deleted files can be
+restored with `git checkout .`; in a copy without `.git` the deletion is
+permanent, so back up first. `make check` validates the full repository with
+examples and is not meant to pass after stripping them.
 
 ---
 
@@ -485,7 +522,8 @@ adb logcat -s android-native-imgui:V
 Every workspace, example and synced AIDE example has an **Exit** button that
 calls `ani::requestExit()`, so the menu can be closed from the screen without
 killing the process or restarting the phone. `make add-file` creates new files
-with the same Exit button already included.
+with the same Exit button already included, and `make remove-file` removes them
+again without leaving stale CMake or AIDE wiring.
 
 `examples/` holds 29 small standalone menus, one per feature (plus the standalone [Sniper 3D example](example-mode-menu/sniper_3d/README.md) and [Battle Royale ESP example](example-mode-menu/battle_royale_offline/README.md)):
 
@@ -522,6 +560,16 @@ with the same Exit button already included.
 | 29 | `29_volume_demo.cpp` | system media volume slider, refresh and set with `ani::getVolume`/`ani::setVolume` |
 | — | `example-mode-menu/sniper_3d/jni/main.cpp` | external root ESP + aimbot overlay for offline Sniper 3D ([guide](example-mode-menu/sniper_3d/README.md), [APK](https://t.me/android_native_imgui/2), AIDE project) |
 | — | `example-mode-menu/battle_royale_offline/jni/main.cpp` | external root ESP overlay for offline SWAT Fire Battleground / Battle Royale League ([guide](example-mode-menu/battle_royale_offline/README.md), AIDE project) |
+
+`game_example/` holds four standalone ImGui mini-games, each in its own AIDE
+project and CMake target (`game_<name>`):
+
+| Game | File | Gameplay |
+| --- | --- | --- |
+| Snake | `game_example/snake/jni/main.cpp` | grid snake with arrows/WASD/D-pad, pause and best score |
+| Hill Climb | `game_example/hill_climb/jni/main.cpp` | hill climb truck with jumps, airtime, coins, fuel and GAS/BRAKE |
+| Car Traffic | `game_example/car/jni/main.cpp` | three-lane dodge traffic with keys, buttons or tap left/right |
+| Keypad Game | `game_example/keypad_game/jni/main.cpp` | retro keypad phone, tap the target key before 30s runs out |
 
 Build one with `make ITEM=<n>` or all with `make all`; they land in
 `build/<abi>/examples/`. Each file defines exactly one function:
@@ -645,6 +693,19 @@ knobs, spinners, search, file browser and date/time demo.
     <td align="center"><img src="docs/screenshots/26_filebrowser_demo.png" width="280" alt="26 - file browser"><br><sub>26 - file browser</sub></td>
     <td align="center"><img src="docs/screenshots/27_datetime_demo.png" width="280" alt="27 - date and time"><br><sub>27 - date and time</sub></td>
     <td></td>
+  </tr>
+</table>
+
+### Mini-game screenshots
+
+Real device captures of the four `game_example/` mini-games:
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/game_snake.png" width="190" alt="Snake"><br><sub>Snake</sub></td>
+    <td align="center"><img src="docs/screenshots/game_hill_climb.png" width="190" alt="Hill Climb"><br><sub>Hill Climb</sub></td>
+    <td align="center"><img src="docs/screenshots/game_car_traffic.png" width="190" alt="Car Traffic"><br><sub>Car Traffic</sub></td>
+    <td align="center"><img src="docs/screenshots/game_keypad_game.png" width="190" alt="Keypad Game"><br><sub>Keypad Game</sub></td>
   </tr>
 </table>
 
@@ -2008,6 +2069,11 @@ open `example-mode-menu/sniper_3d` or `example-mode-menu/battle_royale_offline`
 directly in AIDE Plus (their `jni/Android.mk` uses `ANI_PROJECT_DIR := .` and
 `PROJECT_ROOT := $(abspath $(LOCAL_PATH)/../../..)`), or build them from the
 repo root with `AIDE/build.sh arm64-v8a mode-menu:<stem>`.
+
+The four `game_example` projects are self-contained AIDE projects too: open
+`game_example/snake`, `game_example/hill_climb`, `game_example/car` or
+`game_example/keypad_game` directly in AIDE Plus, or build them from the repo
+root with `AIDE/build.sh arm64-v8a game:<stem>`.
 
 Added projects from `make add-file` use the same complete AIDE project layout:
 

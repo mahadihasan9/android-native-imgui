@@ -166,6 +166,14 @@ if [ -f "$ROOT/example-mode-menu/battle_royale_offline/jni/main.cpp" ]; then
     add_target "example_battle_royale_esp" "Example - Battle Royale ESP" \
         "$BUILD_ABS/examples/example_battle_royale_esp" "example_battle_royale_esp"
 fi
+for path in "$ROOT"/game_example/*/jni/main.cpp; do
+    if [ ! -f "$path" ]; then
+        continue
+    fi
+    stem="$(basename "$(dirname "$(dirname "$path")")")"
+    add_target "game_$stem" "Game - ${stem//_/ }" \
+        "$BUILD_ABS/examples/game_$stem" "game_$stem"
+done
 
 count=${#bin_keys[@]}
 

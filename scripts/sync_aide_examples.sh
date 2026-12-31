@@ -60,4 +60,9 @@ for main in sorted((root / 'example-mode-menu').glob('*/jni/main.cpp')):
     project = main.parent
     (project / 'Application.mk').write_text(application)
     (project / 'Android.mk').write_text(mode_source)
+
+for main in sorted((root / 'game_example').glob('*/jni/main.cpp')):
+    project = main.parent
+    (project / 'Application.mk').write_text(application)
+    (project / 'Android.mk').write_text(mode_source)
 PY

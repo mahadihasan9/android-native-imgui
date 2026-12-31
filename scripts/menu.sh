@@ -62,6 +62,13 @@ if [ -f "$ROOT/example-mode-menu/battle_royale_offline/jni/main.cpp" ]; then
     targets+=("example_battle_royale_esp")
 fi
 
+for path in "$ROOT"/game_example/*/jni/main.cpp; do
+    [ -f "$path" ] || continue
+    stem="$(basename "$(dirname "$(dirname "$path")")")"
+    names+=("Game ${stem//_/ }")
+    targets+=("game_$stem")
+done
+
 count=${#names[@]}
 NDK="${ANDROID_NDK_HOME:-}"
 if [ -z "$NDK" ]; then

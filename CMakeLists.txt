@@ -544,6 +544,19 @@ if(ANI_BUILD_EXAMPLES)
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
         )
     endif()
+    file(GLOB ANI_GAME_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/game_example/*/jni/main.cpp"
+    )
+    list(SORT ANI_GAME_SOURCES)
+    foreach(game_source IN LISTS ANI_GAME_SOURCES)
+        get_filename_component(game_jni "${game_source}" DIRECTORY)
+        get_filename_component(game_dir "${game_jni}" DIRECTORY)
+        get_filename_component(game_name "${game_dir}" NAME)
+        ani_add_ui_executable("game_${game_name}" "${game_source}")
+        set_target_properties("game_${game_name}" PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"
+        )
+    endforeach()
     message(STATUS "Examples: ${CMAKE_BINARY_DIR}/examples")
 endif()
 
